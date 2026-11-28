@@ -107,7 +107,9 @@ git pull --ff-only
 
 The server needs Bash, Git, Go 1.26 or later, Node.js 22.12 or later, npm, pnpm, rsync, flock, runuser, and Python with venv. Run as root. The application runs as `www` by default, configurable with `DEPLOY_USER`. The script builds the checked-out commit in a temporary worktree for the server's architecture, then publishes the binary, admin app, and documentation.
 
-Deployment runs installation and full database schema sync first. If a service manager is running, it gracefully reloads HTTP and WS and restarts cron and Horizon. After the application is ready, the script installs and starts the local embedding service. Once the model is ready, `app:support-docs --index` syncs the Chinese Dawn and PrismGo docs and rebuilds the website support index.
+Deployment automatically syncs backward-compatible schema changes. Back up the database before release and make sure pending migrations also support the previous version. The script gracefully reloads active HTTP and WS services and restarts active cron and Horizon services. Any of these four services that were manually stopped stay stopped. Once the application is ready, the script updates the admin app and docs, starts the local embedding service, and runs `app:support-docs --index` to sync the Chinese docs and rebuild the support index.
+
+On failure, the script restores the previous binary and assets and restores services affected by the release. Use the database backup and migration procedure to recover database migrations or index writes. If automatic rollback cannot finish, the script reports the location of the retained backup.
 
 Keep `database/migrations` and `database/seeders` sources matching the binary. Run installation from one instance. Set production SQL, Redis, and `APP_KEY`; instances share connections, the application key, and file storage.
 

@@ -24,9 +24,7 @@ pnpm --dir admin install --frozen-lockfile
 
 Replace `my-app` and `example.com/my-app` with your directory name and Go module path. The server extension's `dawn:rename` command uses the final module-path segment as the project name. It updates `go.mod`, Go imports, `config/dawn.go`, application-name defaults, the frontend package name, Supervisor examples, and application names and original cache/session/queue prefixes in `.env.example` and an existing `.env`. Database connections and keys keep their values. Choose the directory name when cloning. Run this before installation; no database or Redis connection is required.
 
-`main` uses released framework dependencies. Use `dev` for framework development; see [Local framework integration](testing.md#local-framework-integration).
-
-`dev` uses Go `replace` and npm `link` for adjacent framework sources. A local `go.work` can also override Go dependency sources.
+`main` pins released framework versions. For framework development, temporarily use local extensions on the same branch. See [Local framework integration](testing.md#local-framework-integration).
 
 To integrate the framework into a base application, see [Create a project](create-project.md).
 

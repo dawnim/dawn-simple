@@ -24,9 +24,7 @@ pnpm --dir admin install --frozen-lockfile
 
 将`my-app`和`example.com/my-app`换成自己的目录名与Go模块路径。`dawn:rename`由server扩展提供，以模块路径最后一段作为项目名，更新`go.mod`、Go源码导入、`config/dawn.go`、应用默认名、前端包名、Supervisor示例，以及`.env.example`和已存在`.env`中的应用名与原项目缓存、会话、队列前缀。数据库连接和密钥保持原值，目录名在克隆时指定。此命令在首次安装前执行，无需先配置数据库或Redis。
 
-`main` 使用已发布的框架依赖；参与框架开发时使用 `dev`，见[框架联调](testing.md#框架联调)。
-
-`dev`通过Go `replace`和npm `link`引用相邻框架源码；本地`go.work`也可能覆盖Go依赖来源。
+`main` 固定正式发布的框架版本。参与框架开发时，在同一分支临时接入本地扩展，见[框架联调](testing.md#框架联调)。
 
 从基础应用独立接入框架，见[创建空白项目](create-project.md)。
 

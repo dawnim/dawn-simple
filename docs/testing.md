@@ -48,16 +48,20 @@ DAWN_TEST_DRIVER=pgsql DAWN_TEST_DSN='专用测试库DSN' \
 
 ## 框架联调
 
-`dawn-server`、`dawn-admin`、`dawn-simple`放在同级目录。`main`使用已发布的Go模块和npm包；`dev`通过Go `replace`和npm `link`引用相邻框架源码。切换到`dev`后，确认相邻仓库包含要联调的源码，再安装依赖：
+将三个仓库放在同一目录下。在 `dawn-simple` 的 `main` 上用本地 `go.work` 引用相邻的服务端源码，用 `file:` 依赖接入本地构建的后台扩展：
 
 ```sh
-git switch dev
-go mod download
+go work init . ../dawn-server
 pnpm --dir ../dawn-admin install --frozen-lockfile
-pnpm --dir admin install --frozen-lockfile
+pnpm --dir ../dawn-admin build
+pnpm --dir admin add '@dawnim/admin@file:../../dawn-admin'
+npm --prefix tools ci
+go run . dawn:start local
 ```
 
-在`dev`运行`pnpm --dir admin dev:lib`监听前端库构建，另开终端运行`go run . dawn:start local`。Go源码由`replace`或显式启用的`go.work`决定，不能仅凭分支名判断；即使在`main`，启用本地`go.work`也会加载相邻`dawn-server`源码。前端由`admin/package.json`中的`link:`决定，未链接时仍使用发布包。用`go env GOWORK`和`realpath admin/node_modules/@dawnim/admin`确认实际依赖来源。发布构建使用`main`，关闭本地`go.work`并安装锁定的发布依赖。
+已有 `go.work` 时使用 `go work use . ../dawn-server`。修改后台扩展后重新构建，再安装本地依赖。用 `go list -m -json github.com/dawnim/dawn-server` 输出的 `Dir` 和 `admin/pnpm-lock.yaml` 确认依赖来源。
+
+联调通过后，发布有改动的扩展。待 Go Module 与 npm 上的版本可安装后，在 `main` 上关闭或移除本次联调用的 `go.work`，将 `go.mod` 和 `admin/package.json` 切换到正式版本并同步锁文件。使用正式包重跑测试、构建和业务验收，确认通过后提交 `dawn-simple`。已提交的依赖配置使用正式版本。
 
 ## 运行验收
 

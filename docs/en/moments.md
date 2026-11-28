@@ -140,7 +140,7 @@ pnpm --dir admin build
 go run . dawn:start local
 ```
 
-After changing `tools/moment_markdown.mjs` or the extension's `markdown.css`, run `sh tools/build_moment_markdown.sh` on `dev`, rebuild both artifacts, and commit them. `main` uses the committed artifacts directly.
+After changing `tools/moment_markdown.mjs` or the extension's `markdown.css`, run `sh tools/build_moment_markdown.sh` on `main` to rebuild both artifacts. Verify and commit them after switching back to released dependencies. See [Local framework integration](testing.md#local-framework-integration).
 
 HTTP serves the website/APIs and WS delivers messages. Horizon and cron process automated posts. `local` includes these services and the admin development frontend. See [Service runtime](runtime.md) for deployment and [Database schema](schema.md) for full schema synchronization.
 

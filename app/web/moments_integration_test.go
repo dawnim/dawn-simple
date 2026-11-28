@@ -33,13 +33,17 @@ import (
 )
 
 func newCommunityTestApp(t *testing.T) *admin.App {
+	return newCommunityTestDatabase(t, "sqlite", ":memory:")
+}
+
+func newCommunityTestDatabase(t *testing.T, driver, dsn string) *admin.App {
 	t.Helper()
 	store := miniredis.RunT(t)
 	root := t.TempDir()
 	configs := map[string]map[string]any{
 		"app":        {"name": "community-test", "env": "testing", "locale": "zh", "key": "base64:MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=", "server": map[string]any{"host": "127.0.0.1", "port": 5129}},
 		"dawn":       {"module": "example.com/community", "geoip": map[string]any{"enabled": false}},
-		"database":   {"default": "test", "connections": map[string]any{"test": map[string]any{"driver": "sqlite", "dsn": ":memory:", "max_open_conns": 1}}, "redis": map[string]any{"default": map[string]any{"url": "redis://" + store.Addr()}}},
+		"database":   {"default": "test", "connections": map[string]any{"test": map[string]any{"driver": driver, "dsn": dsn, "max_open_conns": 1}}, "redis": map[string]any{"default": map[string]any{"url": "redis://" + store.Addr()}}},
 		"session":    {"driver": "redis", "connection": "default", "prefix": "community-test:session", "encoding": "json"},
 		"cache":      {"default": "redis", "prefix": "community-test:", "stores": map[string]any{"redis": map[string]any{"driver": "redis", "connection": "default"}}},
 		"horizon":    {"path": "/admin/horizon"},
@@ -297,8 +301,85 @@ func TestCommunityJourney(t *testing.T) {
 	call(429, "POST", "/api/moments", alice, map[string]any{"content": "Over quota"})
 	call(204, "DELETE", path, alice, nil)
 	call(404, "GET", path, "", nil)
+	overview := call(200, "GET", "/api/moment-overview", "", nil)["data"].(map[string]any)
+	if overview["replies"] != float64(0) {
+		t.Fatalf("deleted post still contributes replies: %#v", overview)
+	}
 	var deleted models.Moment
 	if err := a.DB.Unscoped().First(&deleted, id).Error; err != nil || deleted.DeletedAt == 0 {
 		t.Fatal("post was not soft deleted", err)
+	}
+}
+
+func TestCommunityHotSort(t *testing.T) {
+	for _, driver := range []string{"sqlite", "pgsql"} {
+		t.Run(driver, func(t *testing.T) {
+			dsn := ":memory:"
+			if driver == "pgsql" {
+				if os.Getenv("DAWN_TEST_DRIVER") != driver || os.Getenv("DAWN_TEST_DSN") == "" {
+					t.Skip("未指定PostgreSQL专用空库")
+				}
+				dsn = os.Getenv("DAWN_TEST_DSN")
+			}
+			a := newCommunityTestDatabase(t, driver, dsn)
+			member, err := a.Customer.Register(context.Background(), customer.Session{}, "hot-sort", "123456", "Hot Sort")
+			if err != nil {
+				t.Fatal(err)
+			}
+			rows := []models.Moment{
+				{UserID: member.User.ID, Title: "Popular", Board: "showcase", Content: "Dawn", Images: "[]"},
+				{UserID: member.User.ID, Title: "Newer", Board: "showcase", Content: "Dawn", Images: "[]"},
+				{UserID: member.User.ID, Title: "Newest", Board: "showcase", Content: "Dawn", Images: "[]"},
+				{UserID: member.User.ID, Title: "Other board", Board: "help", Content: "Other", Images: "[]"},
+			}
+			if err := a.DB.Create(&rows).Error; err != nil {
+				t.Fatal(err)
+			}
+			if err := a.DB.Create(&models.MomentComment{MomentID: rows[0].ID, UserID: member.User.ID, Content: "Reply"}).Error; err != nil {
+				t.Fatal(err)
+			}
+			if err := a.DB.Create(&models.MomentReaction{MomentID: rows[1].ID, UserID: member.User.ID, Flowers: 1}).Error; err != nil {
+				t.Fatal(err)
+			}
+			if err := a.DB.Create(&models.MomentReaction{MomentID: rows[2].ID, UserID: member.User.ID, Eggs: 1}).Error; err != nil {
+				t.Fatal(err)
+			}
+			handler, err := a.Handler()
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, path := range []string{"/api/moments?sort_by=hot&board=showcase&query=Dawn&page_size=3", "/api/moment-overview"} {
+				res := httptest.NewRecorder()
+				handler.ServeHTTP(res, httptest.NewRequest("GET", path, nil))
+				if res.Code != 200 {
+					t.Fatalf("%s: %d %s", path, res.Code, res.Body.String())
+				}
+				var result struct {
+					Data json.RawMessage
+					Meta struct{ Total int64 }
+				}
+				if err := json.Unmarshal(res.Body.Bytes(), &result); err != nil {
+					t.Fatal(err)
+				}
+				var ranked []momentView
+				if path == "/api/moment-overview" {
+					var overview struct{ Hot []momentView }
+					if err := json.Unmarshal(result.Data, &overview); err != nil {
+						t.Fatal(err)
+					}
+					ranked = overview.Hot
+				} else {
+					if err := json.Unmarshal(result.Data, &ranked); err != nil {
+						t.Fatal(err)
+					}
+					if result.Meta.Total != 3 || len(ranked) != 3 {
+						t.Fatalf("incorrect filtered page: %s", res.Body.String())
+					}
+				}
+				if len(ranked) < 3 || ranked[0].ID != rows[0].ID || ranked[1].ID != rows[2].ID || ranked[2].ID != rows[1].ID {
+					t.Fatalf("incorrect heat ranking or tie-break: %s", res.Body.String())
+				}
+			}
+		})
 	}
 }

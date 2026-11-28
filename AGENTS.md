@@ -28,6 +28,8 @@ main.go与bootstrap负责入口和装配；后台菜单、路由、控制器、�
 
 运行与改动相符的测试，分别报告代码检查、服务联调和界面验收。提交、推送、发布和部署按用户指令执行。
 
+dawn-simple只维护main分支。联调在main临时使用本地扩展；扩展发布后，切回正式Go模块和npm包并重新验证，再提交示例仓库。操作见[框架联调](docs/testing.md#框架联调)。
+
 ## 队列
 
 - 固定使用config/horizon.go中的supervisor和multiples两组。

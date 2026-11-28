@@ -184,6 +184,10 @@ func registerMoments(a *admin.App) {
 			Select("moments.*, users.unique_id, users.nickname, users.avatar, users.type AS user_type, (SELECT COALESCE(SUM(flowers),0) FROM moment_reactions WHERE moment_id = moments.id) AS flowers, (SELECT COALESCE(SUM(eggs),0) FROM moment_reactions WHERE moment_id = moments.id) AS eggs, (SELECT COUNT(*) FROM moment_comments WHERE moment_id = moments.id AND deleted_at = 0) AS comments, COALESCE((SELECT MAX(created_at) FROM moment_comments WHERE moment_id = moments.id AND deleted_at = 0), moments.created_at) AS activity_at").
 			Joins("JOIN users ON users.id = moments.user_id")
 	}
+	orderByHeat := func(c *gin.Context, query *gorm.DB) *gorm.DB {
+		return a.DB.WithContext(c.Request.Context()).Table("(?) AS ranked_moments", query).
+			Order("comments * 3 + flowers + eggs DESC, ranked_moments.id DESC")
+	}
 	// 附件归属使用用户身份；公开读取仅限已发布动态引用的图片。
 	uploader := &controllers.Controller{App: a}
 	route.Get("/api/moment-location", func(c *gin.Context) {
@@ -311,23 +315,23 @@ func registerMoments(a *admin.App) {
 	// This is a business query; the shared customer widget has no forum knowledge.
 	route.Get("/api/moment-overview", func(c *gin.Context) {
 		var posts, replies, members int64
-		for _, item := range []struct {
-			model any
-			count *int64
-		}{
-			{&models.Moment{}, &posts}, {&models.MomentComment{}, &replies},
-		} {
-			if err := a.DB.WithContext(c.Request.Context()).Model(item.model).Count(item.count).Error; err != nil {
-				response.Report(c, err)
-				return
-			}
+		db := a.DB.WithContext(c.Request.Context())
+		visiblePosts := view(c).Select("moments.id")
+		if err := visiblePosts.Session(&gorm.Session{}).Count(&posts).Error; err != nil {
+			response.Report(c, err)
+			return
 		}
-		if err := a.DB.WithContext(c.Request.Context()).Model(&sdk.User{}).Where("type = ?", sdk.UserMember).Count(&members).Error; err != nil {
+		if err := db.Model(&models.MomentComment{}).Where("moment_id IN (?)", visiblePosts).Count(&replies).Error; err != nil {
+			response.Report(c, err)
+			return
+		}
+		if err := db.Model(&sdk.User{}).Where("type = ?", sdk.UserMember).Count(&members).Error; err != nil {
 			response.Report(c, err)
 			return
 		}
 		hot := []momentView{}
-		if err := view(c).Where("moments.created_at >= ?", time.Now().AddDate(0, 0, -7).UnixMilli()).Order("comments * 3 + flowers + eggs DESC, moments.id DESC").Limit(5).Scan(&hot).Error; err != nil {
+		recent := view(c).Where("moments.created_at >= ?", time.Now().AddDate(0, 0, -7).UnixMilli())
+		if err := orderByHeat(c, recent).Limit(5).Scan(&hot).Error; err != nil {
 			response.Report(c, err)
 			return
 		}
@@ -358,16 +362,17 @@ func registerMoments(a *admin.App) {
 			response.Report(c, err)
 			return
 		}
-		order := "moments.id DESC"
 		switch sortBy {
 		case "activity_at":
-			order = "activity_at DESC, moments.id DESC"
+			db = db.Order("activity_at DESC, moments.id DESC")
 		case "hot":
-			order = "comments * 3 + flowers + eggs DESC, moments.id DESC"
+			db = orderByHeat(c, db)
+		default:
+			db = db.Order("moments.id DESC")
 		}
 		page, size := response.Page(c)
 		rows := []momentView{}
-		if err := db.Order(order).Offset((page - 1) * size).Limit(size).Scan(&rows).Error; err != nil {
+		if err := db.Offset((page - 1) * size).Limit(size).Scan(&rows).Error; err != nil {
 			response.Report(c, err)
 			return
 		}

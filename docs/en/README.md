@@ -1,6 +1,6 @@
 # Dawn documentation
 
-Online documentation: [https://dawnim.github.io/dawn-simple/en/](https://dawnim.github.io/dawn-simple/en/)
+[Official Dawn website](https://space.dawnai.im) · [GitHub Pages documentation](https://dawnim.github.io/dawn-simple/en/)
 
 Start with [dawn-simple](https://github.com/dawnim/dawn-simple) and extend its models, APIs, menus, and pages for your product. [Documentation home](index.md) · [Website and embedded docs](frontend.md#website-and-embedded-documentation) · [Build the docs](testing.md#documentation-site)
 

@@ -140,7 +140,7 @@ pnpm --dir admin build
 go run . dawn:start local
 ```
 
-修改`tools/moment_markdown.mjs`或框架的`markdown.css`后，在`dev`分支执行`sh tools/build_moment_markdown.sh`重建两份产物并提交；`main`分支直接使用已提交产物。
+修改`tools/moment_markdown.mjs`或框架的`markdown.css`后，在`main`执行`sh tools/build_moment_markdown.sh`重建两份产物。依赖切回正式版本后验证并提交产物，见[框架联调](testing.md#框架联调)。
 
 HTTP提供官网与接口，WS负责实时消息；Horizon和cron负责自动动态。`local`包含这些服务及后台开发前端。正式部署见[服务运行](runtime.md)，已有表的完整定义同步见[数据库结构](schema.md)。
 

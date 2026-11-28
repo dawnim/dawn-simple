@@ -1,6 +1,6 @@
 # Dawn 开发文档
 
-在线文档：[https://dawnim.github.io/dawn-simple/](https://dawnim.github.io/dawn-simple/)
+[Dawn 官网](https://space.dawnai.im) · [GitHub Pages 文档](https://dawnim.github.io/dawn-simple/)
 
 从 [dawn-simple](https://github.com/dawnim/dawn-simple) 开始，按业务需要扩展模型、接口、菜单和页面。[文档首页](index.md) · [示例官网与同站文档](frontend.md#示例官网与同站文档) · [文档站构建](testing.md#文档站)
 

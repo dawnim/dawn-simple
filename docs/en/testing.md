@@ -48,16 +48,20 @@ Supported drivers are `mysql`, `mariadb`, and `pgsql`. Tests create fixed accoun
 
 ## Local framework integration
 
-Place `dawn-server`, `dawn-admin`, and `dawn-simple` side by side. `main` uses released Go modules and npm packages. `dev` uses Go `replace` and npm `link` to load adjacent sources. After switching to `dev`, confirm those repositories contain the intended sources and install dependencies:
+Place the three repositories side by side. On `dawn-simple`'s `main` branch, use a local `go.work` to load the adjacent server source and a `file:` dependency to load the locally built admin extension:
 
 ```sh
-git switch dev
-go mod download
+go work init . ../dawn-server
 pnpm --dir ../dawn-admin install --frozen-lockfile
-pnpm --dir admin install --frozen-lockfile
+pnpm --dir ../dawn-admin build
+pnpm --dir admin add '@dawnim/admin@file:../../dawn-admin'
+npm --prefix tools ci
+go run . dawn:start local
 ```
 
-On `dev`, run `pnpm --dir admin dev:lib` to watch the frontend library and `go run . dawn:start local` in another terminal. Go sources come from `replace` or an explicitly active `go.work`; the branch name alone is insufficient. Even `main` loads adjacent dawn-server sources if a local workspace enables them. Frontend linking comes from `link:` in `admin/package.json`; otherwise it uses a released package. Check actual sources with `go env GOWORK` and `realpath admin/node_modules/@dawnim/admin`. Release builds use `main`, disable local `go.work`, and install locked released dependencies.
+If you already have a `go.work`, run `go work use . ../dawn-server`. After changing the admin extension, rebuild it and reinstall the local dependency. Check the `Dir` from `go list -m -json github.com/dawnim/dawn-server` and the dependency in `admin/pnpm-lock.yaml`.
+
+Publish the extensions that changed after local integration passes. Once the Go module and npm releases are installable, disable or remove the local `go.work` used for integration, pin the released versions in `go.mod` and `admin/package.json`, and update the lockfiles. Rerun tests, builds, and acceptance checks with the published packages before committing `dawn-simple` on `main`. Commit the released dependency versions.
 
 ## Runtime acceptance
 
