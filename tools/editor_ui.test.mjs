@@ -537,8 +537,11 @@ test('详情页仅展示一次正文图片，编辑仍保留图库 ID 和文件�
     const fetch = window.fetch
     let sent
     window.fetch = async (path, options) => {
-        if (String(path).startsWith('/api/moments/14/comments')) {
-            return { ok: true, json: async () => ({ data: [], meta: { page_size: 10, total: 0 } }) }
+        if (path === '/moments/14') {
+            return { ok: true, text: async () => `<div id="forum-content"><article class="moment-detail" data-id="14" data-format="post">
+                <div class="moment-content" data-source="[attachment://3]" data-images='{"3":"原图.png"}' data-image-path="/api/moments/14/images"></div>
+                <div class="moment-images"><a href="/api/moments/14/images/8"><img src="/api/moments/14/images/8"></a></div>
+                <div class="moment-actions" data-manage data-flowers="0" data-eggs="0"></div></article><section class="moment-comments"></section></div>` }
         }
         if (path === '/api/moments/14') {
             if (options.method === 'PUT') sent = JSON.parse(options.body)

@@ -6,6 +6,10 @@ The forum runs at `/`. The product introduction and docs entry are at `/dawn`. S
 
 Guests can browse boards, search, and open topic details. The site and support widget share guest identity. Registered users can post, upload images, reply, and chat. Public pages use `unique_id` as the user number.
 
+Go serves the topic lists, boards, posts, and replies as HTML. Readers can browse and paginate with JavaScript disabled. Deleted posts return HTTP 404. The browser adds sign-in, editing, chat, and rich Markdown features. Reply links use `?page=2#comment-123`. Existing chat links open the page containing the target reply.
+
+Set `APP_URL` to the public site URL. Each topic has a canonical URL and `DiscussionForumPosting` structured data. The `/robots.txt` file points to `/sitemap.xml`, which lists the home page, boards, and public topics. Search, author filters, and alternate sort orders use `noindex`.
+
 | Tab | List behavior |
 |---|---|
 | New posts | Default tab, most recently published first |

@@ -1,10 +1,15 @@
 <!doctype html>
-<html lang="zh-CN" data-page="moments">
+<html lang="zh-CN" data-page="{{.View}}">
     <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width,initial-scale=1" />
         <meta name="referrer" content="strict-origin-when-cross-origin" />
-        <title>Dawn</title>
+        <title>{{.Title}}</title>
+        {{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+        {{if .Description}}<meta name="description" content="{{.Description}}">{{end}}
+        {{if .NoIndex}}<meta name="robots" content="noindex">{{end}}
+        {{if .Schema}}<script type="application/ld+json">{{.Schema}}</script>{{end}}
+        <noscript><style>.nav-actions > :not(a), #moment-compose, .sidebar-chat, .forum-right { display: none }</style></noscript>
         <link rel="icon" type="image/svg+xml" href="/site-assets/logo.svg" />
         <script>
             const initialTheme = localStorage.getItem("dawn.site.theme") || "system";
@@ -20,7 +25,6 @@
         <style>
             html { background: #f6f7f9; color: #20242c; }
             html[data-theme="dark"] { background: #14171c; color: #e7e9ed; }
-            #site-startup { position: fixed; inset: 0; z-index: 9999; display: grid; place-items: center; background: inherit; font: 600 18px system-ui; }
         </style>
         <link rel="stylesheet" href="/site-assets/site.css" />
         <link rel="stylesheet" href="/site-assets/moment-markdown.css" />
@@ -29,12 +33,11 @@
         <script src="/site-assets/site.js" defer></script>
     </head>
     <body>
-        <div id="site-startup" role="status">Dawn</div>
         <iframe id="documentation" title="Dawn 文档" hidden></iframe>
         <button id="moment-ai" class="moment-ai" type="button" data-t="AI写动态" hidden></button>
         <aside id="community-chat" class="community-chat" hidden aria-label="聊天">
-            <header><strong data-t="聊天"></strong><button id="chat-close" type="button" data-title="关闭">×</button></header>
-            <div class="chat-layout"><div id="chat-list" class="chat-list"></div><div class="chat-main"><div id="chat-title"></div><div id="chat-messages" class="chat-messages"></div><form id="chat-form"><input id="chat-input" maxlength="4000" data-placeholder="输入消息" required><button id="chat-send" class="primary" data-t="发送"></button></form></div></div>
+            <header><strong data-t="聊天">聊天</strong><button id="chat-close" type="button" data-title="关闭">×</button></header>
+            <div class="chat-layout"><div id="chat-list" class="chat-list"></div><div class="chat-main"><div id="chat-title"></div><div id="chat-messages" class="chat-messages"></div><form id="chat-form"><input id="chat-input" maxlength="4000" data-placeholder="输入消息" required><button id="chat-send" class="primary" data-t="发送">发送</button></form></div></div>
             <p id="chat-error" role="alert"></p>
         </aside>
         <header class="site-header"><nav>
@@ -47,13 +50,13 @@
                     height="36"
                 />Dawn</a
             >
-            <form id="forum-search" class="forum-search" role="search"><span data-icon="search"></span><input id="forum-query" type="search" maxlength="100" data-placeholder="搜索主题和内容"><button type="submit" data-t="搜索"></button></form>
+            <form id="forum-search" class="forum-search" role="search" action="/"><span data-icon="search"></span><input id="forum-query" name="query" type="search" maxlength="100" data-placeholder="搜索主题和内容"><button type="submit" data-t="搜索">搜索</button></form>
             <div class="nav-actions">
-                <a id="nav-dawn" href="/dawn" data-t="黎明"></a>
+                <a id="nav-dawn" href="/dawn" data-t="黎明">黎明</a>
                 <button id="nav-chat" class="theme-toggle" type="button" data-title="聊天"><span data-icon="chat"></span><span id="nav-chat-unread" class="chat-unread" hidden></span></button>
                 <select id="language" class="site-select" aria-label="语言 / Language"><option value="zh">简体中文</option><option value="en">English</option></select
                 ><button id="theme" type="button" class="theme-toggle"></button
-                ><button id="account" type="button" data-t="登录"></button
+                ><button id="account" type="button" data-t="登录">登录</button
                 ><button
                     id="logout"
                     type="button"
@@ -125,29 +128,28 @@
                 </div>
             </section>
         </main>
-        <section id="moments" class="moments" hidden>
+        <section id="moments" class="moments">
             <aside class="forum-sidebar">
-                <a class="forum-home" href="/"><span data-icon="home"></span><span data-t="社区首页"></span></a>
-                <button class="sidebar-chat" type="button" data-open-chat><span data-icon="chat"></span><span data-t="聊天大厅"></span></button>
-                <p class="sidebar-caption" data-t="交流板块"></p>
-                <div id="forum-boards" class="forum-boards"></div>
-                <div class="sidebar-bottom"><span class="live-dot"></span><span data-t="灵感在这里相遇"></span></div>
+                <a class="forum-home" href="/"><span data-icon="home"></span><span data-t="社区首页">社区首页</span></a>
+                <button class="sidebar-chat" type="button" data-open-chat><span data-icon="chat"></span><span data-t="聊天大厅">聊天大厅</span></button>
+                <p class="sidebar-caption" data-t="交流板块">交流板块</p>
+                <div id="forum-boards" class="forum-boards">{{range $key,$name := boards}}<a href="/?board={{$key}}" data-t="{{$name}}">{{$name}}</a>{{end}}</div>
+                <div class="sidebar-bottom"><span class="live-dot"></span><span data-t="灵感在这里相遇">灵感在这里相遇</span></div>
             </aside>
             <div class="forum-main">
-                <header class="forum-heading"><div><h1 id="forum-title" data-t="网友动态"></h1><p data-t="分享此刻，发现有趣的人和事"></p></div><button id="moment-compose" class="primary" type="button"><span data-icon="plus"></span><span data-t="发布动态"></span></button></header>
+                <header class="forum-heading"><div><h1 id="forum-title" {{if .Post}}hidden{{end}}>{{.Heading}}</h1><p data-t="分享此刻，发现有趣的人和事">分享此刻，发现有趣的人和事</p></div><button id="moment-compose" class="primary" type="button"><span data-icon="plus"></span><span data-t="发布动态">发布动态</span></button></header>
                 <div id="forum-tabs" class="forum-tabs" role="tablist"></div>
                 <p id="moment-error" role="alert"></p>
-                <div id="moment-list" class="moment-list"></div>
-                <div id="moment-pages" class="moment-pages"></div>
+                <div id="forum-content">{{if eq .View "moments"}}{{template "forum.html" .}}{{end}}</div>
             </div>
             <aside class="forum-right">
                 <section class="forum-widget profile-widget">
                     <div class="community-profile"><span id="community-avatar">D</span><div><strong id="community-name"></strong><p id="community-id"></p><small id="community-region"></small></div></div>
-                    <p class="profile-caption" data-t="让每一个想法，都有回响"></p>
+                    <p class="profile-caption" data-t="让每一个想法，都有回响">让每一个想法，都有回响</p>
                 </section>
-                <section class="forum-widget"><h2><span data-icon="spark"></span><span data-t="社区公约"></span></h2><p class="widget-text" data-t="分享经验，认真提问，友善交流。鲜花送给灵感，鸡蛋留给玩笑"></p><a class="widget-link" href="/dawn"><span data-t="认识黎明"></span><span>↗</span></a></section>
-                <section class="forum-widget"><h2><span data-icon="fire"></span><span data-t="本周热议"></span></h2><div id="forum-hot" class="forum-hot"></div></section>
-                <section class="forum-widget"><h2><span data-icon="people"></span><span data-t="社区足迹"></span></h2><div class="forum-stats"><div><strong id="stat-posts">—</strong><span data-t="主题"></span></div><div><strong id="stat-replies">—</strong><span data-t="回复"></span></div><div><strong id="stat-members">—</strong><span data-t="成员"></span></div></div></section>
+                <section class="forum-widget"><h2><span data-icon="spark"></span><span data-t="社区公约">社区公约</span></h2><p class="widget-text" data-t="分享经验，认真提问，友善交流。鲜花送给灵感，鸡蛋留给玩笑">分享经验，认真提问，友善交流。鲜花送给灵感，鸡蛋留给玩笑</p><a class="widget-link" href="/dawn"><span data-t="认识黎明">认识黎明</span><span>↗</span></a></section>
+                <section class="forum-widget"><h2><span data-icon="fire"></span><span data-t="本周热议">本周热议</span></h2><div id="forum-hot" class="forum-hot"></div></section>
+                <section class="forum-widget"><h2><span data-icon="people"></span><span data-t="社区足迹">社区足迹</span></h2><div class="forum-stats"><div><strong id="stat-posts">—</strong><span data-t="主题">主题</span></div><div><strong id="stat-replies">—</strong><span data-t="回复">回复</span></div><div><strong id="stat-members">—</strong><span data-t="成员">成员</span></div></div></section>
                 <p class="community-footer">Dawn Community · <a href="https://github.com/dawnim/dawn-simple" target="_blank" rel="noopener">GitHub ↗</a></p>
             </aside>
         </section>

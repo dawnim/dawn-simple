@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
+	"github.com/prismgo/framework/config"
 	"github.com/prismgo/framework/container"
 	"github.com/prismgo/framework/route"
 )
@@ -35,6 +36,9 @@ func TestDocsSupport(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := registry.Instance("route.router", route.New()); err != nil {
+		t.Fatal(err)
+	}
+	if err := registry.Instance("config.default", config.New()); err != nil {
 		t.Fatal(err)
 	}
 	Register(nil)

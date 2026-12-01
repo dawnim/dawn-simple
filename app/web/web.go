@@ -4,18 +4,20 @@ package web
 import (
 	"crypto/sha256"
 	"embed"
+	"encoding/json"
 	"fmt"
+	"html/template"
 	"io/fs"
 	"net/http"
 	"os"
 	"path"
 	"strings"
-
-	"github.com/dawnim/dawn-server/app/admin/response"
-	"github.com/dawnim/dawn-server/constants"
+	"time"
 
 	"github.com/dawnim/dawn-server/app/admin"
+	"github.com/dawnim/dawn-server/app/admin/response"
 	"github.com/dawnim/dawn-server/app/models"
+	"github.com/dawnim/dawn-server/constants"
 	"github.com/dawnim/dawn-server/support/customer"
 	appconst "github.com/dawnim/dawn-simple/app/constants"
 	"github.com/gin-gonic/gin"
@@ -26,32 +28,35 @@ import (
 //go:embed assets/*
 var files embed.FS
 
+var siteTemplate = func() *template.Template {
+	data, err := files.ReadFile("assets/index.html")
+	if err != nil {
+		panic(err)
+	}
+	html := string(data)
+	for _, name := range []string{"site.js", "site.css", "moment-markdown.js", "moment-markdown.css", "logo.svg"} {
+		asset, _ := files.ReadFile("assets/" + name)
+		html = strings.ReplaceAll(html, name+`"`, fmt.Sprintf(`%s?v=%x"`, name, sha256.Sum256(asset)))
+	}
+	// 官网使用公共脚本的可选能力；内容版本避免升级后仍执行旧缓存。
+	widget, _ := customer.Web.ReadFile("web/widget.js")
+	html = strings.ReplaceAll(html, `/support-assets/widget.js"`, fmt.Sprintf(`/support-assets/widget.js?v=%x"`, sha256.Sum256(widget)))
+
+	t := template.New("index.html").Funcs(template.FuncMap{
+		"boards": func() map[string]string { return forumBoards },
+		"date":   func(ms int64) time.Time { return time.UnixMilli(ms).UTC() },
+		"json":   json.Marshal,
+	})
+	template.Must(t.Parse(html))
+	return template.Must(t.ParseFS(files, "assets/forum.html"))
+}()
+
 func Register(a *admin.App) {
 	registerMoments(a)
 	registerMomentImages(a)
 	registerMomentAI(a)
 	registerMomentChat(a)
 	route.Get("/favicon.ico", func(c *gin.Context) { c.Redirect(302, "/site-assets/logo.svg") })
-	page := func(c *gin.Context) {
-		data, _ := files.ReadFile("assets/index.html")
-		html := string(data)
-		view := "moments"
-		if strings.HasPrefix(c.Request.URL.Path, "/docs/") {
-			view = "docs"
-		} else if c.Request.URL.Path == "/dawn" {
-			view = "home"
-		}
-		html = strings.Replace(html, `data-page="moments"`, `data-page="`+view+`"`, 1)
-		for _, name := range []string{"site.js", "site.css", "moment-markdown.js", "moment-markdown.css", "logo.svg"} {
-			asset, _ := files.ReadFile("assets/" + name)
-			html = strings.ReplaceAll(html, name+`"`, fmt.Sprintf(`%s?v=%x"`, name, sha256.Sum256(asset)))
-		}
-		// 官网使用公共脚本的可选能力；内容版本避免升级后仍执行旧缓存。
-		widget, _ := customer.Web.ReadFile("web/widget.js")
-		html = strings.ReplaceAll(html, `/support-assets/widget.js"`, fmt.Sprintf(`/support-assets/widget.js?v=%x"`, sha256.Sum256(widget)))
-		c.Header("Cache-Control", "no-cache")
-		c.Data(200, "text/html; charset=utf-8", []byte(html))
-	}
 	route.Get("/docs", func(c *gin.Context) { c.Redirect(302, "/docs/") })
 	docs := os.DirFS(support.PublicPath("docs"))
 	asset, _ := files.ReadFile("assets/docs-support.js")
@@ -78,7 +83,7 @@ func Register(a *admin.App) {
 			return
 		}
 		if c.Query("__content") != "1" && c.GetHeader("Sec-Fetch-Dest") != "iframe" {
-			page(c)
+			renderSite(c, 200, sitePage{View: "docs", Title: "Dawn"})
 			return
 		}
 		data, err := fs.ReadFile(docs, name)
@@ -98,10 +103,8 @@ func Register(a *admin.App) {
 		c.Header("Cache-Control", "no-cache")
 		c.Data(200, "text/html; charset=utf-8", []byte(strings.Replace(string(data), "</body>", scripts+"</body>", 1)))
 	}).Where("filepath", ".*")
-	route.Get("/", page)
-	route.Get("/dawn", page)
-	route.Get("/moments", page)
-	route.Get("/moments/{id}", page)
+	registerForum(a)
+	route.Get("/dawn", func(c *gin.Context) { renderSite(c, 200, sitePage{View: "home", Title: "Dawn"}) })
 	route.Get("/site-assets/{name}", func(c *gin.Context) {
 		name := c.Param("name")
 		kind := "text/javascript; charset=utf-8"

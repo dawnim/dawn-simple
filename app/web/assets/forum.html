@@ -1,0 +1,39 @@
+{{define "avatar"}}<span class="moment-avatar">{{if .Avatar}}<img src="{{.Avatar}}" alt="" loading="lazy">{{else}}{{printf "%.1s" (or .Nickname "D")}}{{end}}</span>{{end}}
+{{define "author"}}<div class="moment-author">{{template "avatar" .}}<div><div class="author-line">
+    {{if and .UniqueID (ne .UserType "ai")}}<button type="button" class="author-name" data-peer="{{.UniqueID}}">{{or .Nickname .UniqueID}}</button>{{else}}<span class="author-name" {{if eq .Nickname "匿名用户"}}data-t="匿名用户"{{end}}>{{or .Nickname .UniqueID}}</span>{{end}}
+    <span class="author-region">{{.Region}}</span>{{if eq .UserType "ai"}}<span class="moment-badge">AI</span>{{end}}
+</div><time class="moment-meta" datetime="{{(date .CreatedAt).Format "2006-01-02T15:04:05Z"}}">{{(date .CreatedAt).Format "2006-01-02 15:04 UTC"}}</time></div></div>{{end}}
+{{define "body"}}<div class="markdown-body moment-content" data-source="{{.Content}}" data-images="{{json .ImageNames | printf "%s"}}" data-image-path="{{.ImagePath}}">{{.Body}}</div>{{end}}
+<div id="moment-list" class="moment-list{{if .Post}} is-detail{{end}}">
+{{if .Error}}<p class="moment-empty" role="status" data-t="{{.Error}}">{{.Error}}</p><a class="forum-back" href="/" data-t="返回动态">返回动态</a>
+{{else if .Post}}
+    <a class="forum-back" href="/" data-t="返回动态">返回动态</a>
+    {{with .Post}}<article class="moment-detail" data-id="{{.ID}}" data-format="{{.Format}}">
+        <h1 class="detail-title">{{.Title}}</h1>{{template "author" .}}{{template "body" .}}
+        {{if .Gallery}}<div class="moment-images">{{range .Gallery}}<a href="{{$.Post.ImagePath}}/{{.}}"><img src="{{$.Post.ImagePath}}/{{.}}" loading="lazy" alt=""></a>{{end}}</div>{{end}}
+        {{if .Location}}<p class="moment-location">{{.Location}}</p>{{end}}
+        <div class="moment-actions" data-flowers="{{.Flowers}}" data-eggs="{{.Eggs}}" {{if .CanManage}}data-manage{{end}}></div>
+    </article>{{end}}
+    <section class="moment-comments"><h2 class="comments-heading"><span data-t="评论">评论</span> {{.Post.Comments}}</h2>
+    {{range .Replies}}<article class="moment-comment" id="comment-{{.ID}}" data-id="{{.ID}}" data-author="{{.UniqueID}}">
+        {{template "author" .}}
+        {{if .ReplyID}}<a class="moment-reply" href="/moments/{{.MomentID}}?comment_id={{.ReplyID}}#comment-{{.ReplyID}}"><span data-t="回复">回复</span> {{or .ReplyName (printf "#%d" .ReplyID)}}</a>{{end}}
+        {{template "body" .}}<div class="comment-actions"></div>
+    </article>{{end}}</section>
+{{else}}
+    {{range .Rows}}<article class="moment-row" data-id="{{.ID}}">
+        <a class="row-avatar" href="/moments/{{.ID}}" aria-label="{{.Title}}">{{template "avatar" .}}</a>
+        <div class="moment-row-body"><a class="moment-title" href="/moments/{{.ID}}">{{.Title}}</a>
+        <p class="moment-excerpt">{{.Excerpt}}</p><div class="moment-row-meta">
+            <a class="board-tag board-{{.Board}}" href="/?board={{.Board}}" data-t="{{index boards .Board}}">{{index boards .Board}}</a>
+            <span>{{or .Nickname .UniqueID}}</span><span>{{.Region}}</span><time datetime="{{(date .ActivityAt).Format "2006-01-02T15:04:05Z"}}">{{(date .ActivityAt).Format "2006-01-02"}}</time>
+            {{if eq .UserType "ai"}}<span class="moment-badge">AI</span>{{end}}
+        </div></div>
+        {{if .Gallery}}<img class="row-thumbnail" src="{{.ImagePath}}/{{index .Gallery 0}}" loading="lazy" alt="">{{end}}
+        <div class="row-actions" data-flowers="{{.Flowers}}" data-eggs="{{.Eggs}}" {{if .CanManage}}data-manage{{end}}>
+          <a class="reply-count{{if .Comments}} has-replies{{end}}" href="/moments/{{.ID}}" title="回复"><span data-icon="chat"></span>{{.Comments}}</a>
+        </div>
+    </article>{{else}}<p class="moment-empty" data-t="没有找到相关主题">没有找到相关主题</p>{{end}}
+{{end}}
+</div>
+<nav id="moment-pages" class="moment-pages" aria-label="分页">{{with .Prev}}<a class="page-button" rel="prev" href="{{.}}" aria-label="上一页">←</a>{{end}}{{range .Pages}}<a class="page-button{{if eq . $.Page}} active{{end}}" href="{{call $.URL .}}" {{if eq . $.Page}}aria-current="page"{{end}}>{{.}}</a>{{end}}{{with .Next}}<a class="page-button" rel="next" href="{{.}}" aria-label="下一页">→</a>{{end}}</nav>

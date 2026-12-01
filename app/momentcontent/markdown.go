@@ -2,14 +2,22 @@
 package momentcontent
 
 import (
+	"bytes"
+	"fmt"
+	"html"
+	"html/template"
 	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 
 	sdk "github.com/dawnim/dawn-server/app/models"
+	"github.com/microcosm-cc/bluemonday"
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/ast"
+	"github.com/yuin/goldmark/extension"
 	"github.com/yuin/goldmark/parser"
+	renderhtml "github.com/yuin/goldmark/renderer/html"
 	"github.com/yuin/goldmark/text"
 	"github.com/yuin/goldmark/util"
 	"gorm.io/gorm"
@@ -19,7 +27,7 @@ var attachmentTag = regexp.MustCompile("^\\[attachment://([1-9][0-9]*)\\]")
 var htmlMedia = regexp.MustCompile("(?i)<(img|video|audio|iframe)\\b")
 var mediaMarker = regexp.MustCompile("(?i)MEDIA::(audio|video|iframe)::https?://")
 
-var markdown = goldmark.New(goldmark.WithParserOptions(
+var markdown = goldmark.New(goldmark.WithExtensions(extension.GFM), goldmark.WithRendererOptions(renderhtml.WithHardWraps(), renderhtml.WithUnsafe()), goldmark.WithParserOptions(
 	parser.WithInlineParsers(util.Prioritized(attachmentParser{}, 199)),
 ))
 
@@ -103,4 +111,36 @@ func Images(db *gorm.DB, ids []uint) *gorm.DB {
 	return db.Model(&sdk.Attachment{}).Where("id IN ?", ids).Where(
 		"file_id IN (?)", db.Model(&sdk.File{}).Select("id").Where("mime IN ?", ImageMIMEs),
 	)
+}
+
+var publicMarkup = bluemonday.UGCPolicy()
+var plainText = bluemonday.StrictPolicy()
+
+// PublicBody renders the readable HTML and text used by the public forum.
+func PublicBody(content, imagePath string, names map[uint]string) (template.HTML, string, error) {
+	source := []byte(content)
+	doc := markdown.Parser().Parse(text.NewReader(source))
+	var attachments []*attachment
+	_ = ast.Walk(doc, func(node ast.Node, entering bool) (ast.WalkStatus, error) {
+		if ref, ok := node.(*attachment); entering && ok {
+			attachments = append(attachments, ref)
+		}
+		return ast.WalkContinue, nil
+	})
+	for _, ref := range attachments {
+		var replacement ast.Node = ast.NewString(fmt.Appendf(nil, "[attachment://%d]", ref.id))
+		if name, ok := names[ref.id]; ok {
+			link := ast.NewLink()
+			link.Destination = fmt.Appendf(nil, "%s/%d", imagePath, ref.id)
+			link.AppendChild(link, ast.NewString([]byte(name)))
+			replacement = ast.NewImage(link)
+		}
+		ref.Parent().ReplaceChild(ref.Parent(), ref, replacement)
+	}
+	var buf bytes.Buffer
+	if err := markdown.Renderer().Render(&buf, source, doc); err != nil {
+		return "", "", err
+	}
+	safe := publicMarkup.Sanitize(buf.String())
+	return template.HTML(safe), strings.Join(strings.Fields(html.UnescapeString(plainText.Sanitize(safe))), " "), nil
 }

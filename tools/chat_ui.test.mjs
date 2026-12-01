@@ -102,3 +102,29 @@ test('聊天内昵称与代码块按钮不受消息内元素影响', () => {
     assert.ok(!/\.chat-message strong \{/.test(css))
     assert.ok(!/\.chat-message \{[^}]*white-space: pre-wrap/.test(css))
 })
+
+test('聊天回复卡片跨页定位，保留聊天实例并更新规范链接', async () => {
+    const chat = $('community-chat'), oldFetch = window.fetch
+    routes['/api/community-chats/7/messages'].push({ id: 12, type: 'event', content: '回复提醒', payload: { kind: 'comment', moment_id: 3, comment_id: 42 } })
+    const path = '/moments/3?page=2'
+    window.HTMLElement.prototype.scrollIntoView = function () { this.dataset.scrolled = 'true' }
+    window.fetch = async (request, options) => {
+        if (request !== '/moments/3?comment_id=42') return oldFetch(request, options)
+        return { ok: true, redirected: true, url: new URL(path, window.location.origin).href, text: async () =>
+            `<title>第二页</title><link rel="canonical" href="${path}"><div id="forum-content"><section class="moment-comments"><article id="comment-42" class="moment-comment" data-id="42" data-author="2001"><span class="author-name">Alice</span><div class="comment-actions"></div></article></section></div>` }
+    }
+    try {
+        $('nav-chat').click()
+        await tick()
+        chat.querySelector('.chat-card-link').click()
+        await tick()
+        assert.equal($('community-chat'), chat)
+        assert.equal(window.location.pathname + window.location.search + window.location.hash, path + '#comment-42')
+        assert.ok($('comment-42').classList.contains('highlighted'))
+        assert.equal($('comment-42').dataset.scrolled, 'true')
+        assert.equal(document.querySelector('link[rel="canonical"]').getAttribute('href'), path)
+        assert.equal(document.title, '第二页')
+    } finally {
+        window.fetch = oldFetch
+    }
+})

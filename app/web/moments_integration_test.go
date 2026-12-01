@@ -274,6 +274,12 @@ func TestCommunityJourney(t *testing.T) {
 	if len(chats) != 2 || chats[0].(map[string]any)["type"] != "room" {
 		t.Fatal("hall must be first", chats)
 	}
+	hallPath := fmt.Sprintf("/api/community-chats/%.0f/messages", chats[0].(map[string]any)["id"])
+	hall := call(200, "GET", hallPath, alice, nil)["data"].([]any)
+	card := hall[0].(map[string]any)
+	if card["sender_subject"] != "anonymous" || card["nickname"] == "bob" || card["payload"].(map[string]any)["moment_id"] != anonymous["id"] {
+		t.Fatal("anonymous hall card exposed the author or linked the wrong post")
+	}
 	if chats[1].(map[string]any)["nickname"] != "bob" {
 		t.Fatal("peer profile missing", chats)
 	}

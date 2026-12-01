@@ -163,31 +163,34 @@ func ipRegion(c *gin.Context) string {
 	return "未知"
 }
 
-func maskMoments(a *admin.App, c *gin.Context, rows ...*momentView) {
-	var userID uint
+func viewerID(a *admin.App, c *gin.Context) uint {
 	if token := strings.TrimPrefix(c.GetHeader("Authorization"), "Bearer "); token != "" {
 		if session, err := a.Customer.Authenticate(c.Request.Context(), token, 0); err == nil {
-			userID = session.User.ID
+			return session.User.ID
 		}
 	}
-	for _, row := range rows {
-		row.CanManage = userID != 0 && row.UserID == userID
-		if row.IsAnonymous {
-			row.UniqueID, row.Nickname, row.Avatar = "", "匿名用户", ""
-		}
+	return 0
+}
+
+func (row *momentView) mask(userID uint) {
+	row.CanManage = userID != 0 && row.UserID == userID
+	if row.IsAnonymous {
+		row.UniqueID, row.Nickname, row.Avatar, row.UserType = "", "匿名用户", "", ""
 	}
 }
 
+func momentQuery(db *gorm.DB) *gorm.DB {
+	return db.Model(&models.Moment{}).
+		Select("moments.*, users.unique_id, users.nickname, users.avatar, users.type AS user_type, (SELECT COALESCE(SUM(flowers),0) FROM moment_reactions WHERE moment_id = moments.id) AS flowers, (SELECT COALESCE(SUM(eggs),0) FROM moment_reactions WHERE moment_id = moments.id) AS eggs, (SELECT COUNT(*) FROM moment_comments WHERE moment_id = moments.id AND deleted_at = 0) AS comments, COALESCE((SELECT MAX(created_at) FROM moment_comments WHERE moment_id = moments.id AND deleted_at = 0), moments.created_at) AS activity_at").
+		Joins("JOIN users ON users.id = moments.user_id")
+}
+
+func orderByHeat(db, query *gorm.DB) *gorm.DB {
+	return db.Table("(?) AS ranked_moments", query).
+		Order("comments * 3 + flowers + eggs DESC, ranked_moments.id DESC")
+}
+
 func registerMoments(a *admin.App) {
-	view := func(c *gin.Context) *gorm.DB {
-		return a.DB.WithContext(c.Request.Context()).Model(&models.Moment{}).
-			Select("moments.*, users.unique_id, users.nickname, users.avatar, users.type AS user_type, (SELECT COALESCE(SUM(flowers),0) FROM moment_reactions WHERE moment_id = moments.id) AS flowers, (SELECT COALESCE(SUM(eggs),0) FROM moment_reactions WHERE moment_id = moments.id) AS eggs, (SELECT COUNT(*) FROM moment_comments WHERE moment_id = moments.id AND deleted_at = 0) AS comments, COALESCE((SELECT MAX(created_at) FROM moment_comments WHERE moment_id = moments.id AND deleted_at = 0), moments.created_at) AS activity_at").
-			Joins("JOIN users ON users.id = moments.user_id")
-	}
-	orderByHeat := func(c *gin.Context, query *gorm.DB) *gorm.DB {
-		return a.DB.WithContext(c.Request.Context()).Table("(?) AS ranked_moments", query).
-			Order("comments * 3 + flowers + eggs DESC, ranked_moments.id DESC")
-	}
 	// 附件归属使用用户身份；公开读取仅限已发布动态引用的图片。
 	uploader := &controllers.Controller{App: a}
 	route.Get("/api/moment-location", func(c *gin.Context) {
@@ -316,7 +319,7 @@ func registerMoments(a *admin.App) {
 	route.Get("/api/moment-overview", func(c *gin.Context) {
 		var posts, replies, members int64
 		db := a.DB.WithContext(c.Request.Context())
-		visiblePosts := view(c).Select("moments.id")
+		visiblePosts := momentQuery(db).Select("moments.id")
 		if err := visiblePosts.Session(&gorm.Session{}).Count(&posts).Error; err != nil {
 			response.Report(c, err)
 			return
@@ -330,57 +333,24 @@ func registerMoments(a *admin.App) {
 			return
 		}
 		hot := []momentView{}
-		recent := view(c).Where("moments.created_at >= ?", time.Now().AddDate(0, 0, -7).UnixMilli())
-		if err := orderByHeat(c, recent).Limit(5).Scan(&hot).Error; err != nil {
+		recent := momentQuery(db).Where("moments.created_at >= ?", time.Now().AddDate(0, 0, -7).UnixMilli())
+		if err := orderByHeat(db, recent).Limit(5).Scan(&hot).Error; err != nil {
 			response.Report(c, err)
 			return
 		}
-		pointers := make([]*momentView, len(hot))
+		userID := viewerID(a, c)
 		for i := range hot {
-			pointers[i] = &hot[i]
+			hot[i].mask(userID)
 		}
-		maskMoments(a, c, pointers...)
 		response.Respond(c, gin.H{"posts": posts, "replies": replies, "members": members, "hot": hot})
 	})
 	route.Get("/api/moments", func(c *gin.Context) {
-		db := view(c)
-		if board := c.Query("board"); board != "" {
-			db = db.Where("moments.board = ?", board)
-		}
-		if author := c.Query("author"); author != "" {
-			db = db.Where("users.unique_id = ?", author)
-		}
-		if q := strings.TrimSpace(c.Query("query")); q != "" {
-			db = db.Where("moments.title LIKE ? OR moments.content LIKE ?", "%"+q+"%", "%"+q+"%")
-		}
-		sortBy := c.Query("sort_by")
-		if sortBy == "activity_at" {
-			db = db.Where("EXISTS (SELECT 1 FROM moment_comments mc WHERE mc.moment_id = moments.id AND mc.deleted_at = 0)")
-		}
-		var total int64
-		if err := db.Session(&gorm.Session{}).Count(&total).Error; err != nil {
-			response.Report(c, err)
-			return
-		}
-		switch sortBy {
-		case "activity_at":
-			db = db.Order("activity_at DESC, moments.id DESC")
-		case "hot":
-			db = orderByHeat(c, db)
-		default:
-			db = db.Order("moments.id DESC")
-		}
 		page, size := response.Page(c)
-		rows := []momentView{}
-		if err := db.Offset((page - 1) * size).Limit(size).Scan(&rows).Error; err != nil {
+		rows, total, err := listMoments(a, c, page, size)
+		if err != nil {
 			response.Report(c, err)
 			return
 		}
-		pointers := make([]*momentView, len(rows))
-		for i := range rows {
-			pointers[i] = &rows[i]
-		}
-		maskMoments(a, c, pointers...)
 		response.Paginated(c, rows, total, page, size)
 	})
 	route.Get("/api/moments/{id}", func(c *gin.Context) {
@@ -388,25 +358,11 @@ func registerMoments(a *admin.App) {
 		if c.IsAborted() {
 			return
 		}
-		var row momentView
-		result := view(c).Where("moments.id = ?", id).Scan(&row)
-		if result.Error != nil {
-			response.Report(c, result.Error)
+		row, err := getMoment(a, c, id)
+		if err != nil {
+			response.Report(c, err)
 			return
 		}
-		if result.RowsAffected == 0 {
-			response.Report(c, gorm.ErrRecordNotFound)
-			return
-		}
-		if row.Format == "post" {
-			names, err := imageNames(a.DB.WithContext(c.Request.Context()), momentcontent.ParseMedia(row.Content).IDs)
-			if err != nil {
-				response.Report(c, err)
-				return
-			}
-			row.ImageNames = names
-		}
-		maskMoments(a, c, &row)
 		response.Respond(c, row)
 	})
 	route.Get("/api/moment-config", func(c *gin.Context) {
@@ -582,48 +538,11 @@ func registerMoments(a *admin.App) {
 			response.Report(c, err)
 			return
 		}
-		var total int64
-		db := a.DB.WithContext(c.Request.Context()).Model(&models.MomentComment{}).Where("moment_comments.moment_id = ?", id)
-		if err := db.Count(&total).Error; err != nil {
-			response.Report(c, err)
-			return
-		}
 		page, size := response.Page(c)
-		if commentID := c.Query("comment_id"); commentID != "" {
-			var before int64
-			if err := a.DB.WithContext(c.Request.Context()).Model(&models.MomentComment{}).Where("moment_id = ? AND id < ?", id, commentID).Count(&before).Error; err != nil {
-				response.Report(c, err)
-				return
-			}
-			page = int(before)/size + 1
-		}
-		rows := []commentView{}
-		err := db.Select("moment_comments.*, users.unique_id, users.nickname, users.avatar, users.type AS user_type, COALESCE(NULLIF(reply_users.nickname, ''), reply_users.unique_id, '') AS reply_name").Joins("JOIN users ON users.id = moment_comments.user_id").Joins("LEFT JOIN moment_comments AS replies ON replies.id = moment_comments.reply_id AND replies.moment_id = moment_comments.moment_id").Joins("LEFT JOIN users AS reply_users ON reply_users.id = replies.user_id").Order("moment_comments.id ASC").Offset((page - 1) * size).Limit(size).Scan(&rows).Error
+		rows, total, page, err := listComments(a.DB.WithContext(c.Request.Context()), id, page, size, c.Query("comment_id"))
 		if err != nil {
 			response.Report(c, err)
 			return
-		}
-		refs := make([][]uint, len(rows))
-		var ids []uint
-		for i := range rows {
-			refs[i] = momentcontent.ParseMedia(rows[i].Content).IDs
-			ids = append(ids, refs[i]...)
-		}
-		names, err := imageNames(a.DB.WithContext(c.Request.Context()), ids)
-		if err != nil {
-			response.Report(c, err)
-			return
-		}
-		for i, keys := range refs {
-			if len(keys) == 0 {
-				continue
-			}
-			rows[i].ImageNames = make(map[uint]string, len(keys))
-			for _, id := range keys {
-				if name, ok := names[id]; ok {
-					rows[i].ImageNames[id] = name
-				}
-			}
 		}
 		response.Paginated(c, rows, total, page, size)
 	})
@@ -748,4 +667,112 @@ func registerMoments(a *admin.App) {
 		}
 		c.Status(http.StatusNoContent)
 	})
+}
+
+func listMoments(a *admin.App, c *gin.Context, page, size int) ([]momentView, int64, error) {
+	var total int64
+	conn := a.DB.WithContext(c.Request.Context())
+	db := momentQuery(conn)
+	userID := viewerID(a, c)
+	if board := c.Query("board"); board != "" {
+		db = db.Where("moments.board = ?", board)
+	}
+	if author := c.Query("author"); author != "" {
+		db = db.Where("users.unique_id = ? AND (moments.is_anonymous = ? OR moments.user_id = ?)", author, false, userID)
+	}
+	if q := strings.TrimSpace(c.Query("query")); q != "" {
+		db = db.Where("moments.title LIKE ? OR moments.content LIKE ?", "%"+q+"%", "%"+q+"%")
+	}
+	sortBy := c.Query("sort_by")
+	if sortBy == "activity_at" {
+		db = db.Where("EXISTS (SELECT 1 FROM moment_comments mc WHERE mc.moment_id = moments.id AND mc.deleted_at = 0)")
+	}
+
+	if err := db.Session(&gorm.Session{}).Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+	switch sortBy {
+	case "activity_at":
+		db = db.Order("activity_at DESC, moments.id DESC")
+	case "hot":
+		db = orderByHeat(conn, db)
+	default:
+		db = db.Order("moments.id DESC")
+	}
+	rows := []momentView{}
+	if err := db.Offset((page - 1) * size).Limit(size).Scan(&rows).Error; err != nil {
+		return nil, 0, err
+	}
+
+	for i := range rows {
+		rows[i].mask(userID)
+	}
+	return rows, total, nil
+}
+
+func getMoment(a *admin.App, c *gin.Context, id uint) (momentView, error) {
+	var row momentView
+	result := momentQuery(a.DB.WithContext(c.Request.Context())).Where("moments.id = ?", id).Scan(&row)
+	if result.Error != nil {
+		return row, result.Error
+	}
+	if result.RowsAffected == 0 {
+		return row, gorm.ErrRecordNotFound
+	}
+	if row.Format == "post" {
+		names, err := imageNames(a.DB.WithContext(c.Request.Context()), momentcontent.ParseMedia(row.Content).IDs)
+		if err != nil {
+			return row, err
+		}
+		row.ImageNames = names
+	}
+	row.mask(viewerID(a, c))
+	return row, nil
+}
+
+func listComments(conn *gorm.DB, id uint, page, size int, commentID string) ([]commentView, int64, int, error) {
+	var total int64
+
+	db := conn.Model(&models.MomentComment{}).Where("moment_comments.moment_id = ?", id)
+	if err := db.Count(&total).Error; err != nil {
+		return nil, 0, page, err
+	}
+	if commentID != "" {
+		target, err := strconv.ParseUint(commentID, 10, 63)
+		if err != nil {
+			return nil, 0, page, customer.ErrInvalid
+		}
+		var before int64
+		if err := conn.Model(&models.MomentComment{}).Where("moment_id = ? AND id < ?", id, target).Count(&before).Error; err != nil {
+			return nil, 0, page, err
+		}
+		page = int(before)/size + 1
+	}
+	rows := []commentView{}
+	err := db.Select("moment_comments.*, users.unique_id, users.nickname, users.avatar, users.type AS user_type, COALESCE(NULLIF(reply_users.nickname, ''), reply_users.unique_id, '') AS reply_name").Joins("JOIN users ON users.id = moment_comments.user_id").Joins("LEFT JOIN moment_comments AS replies ON replies.id = moment_comments.reply_id AND replies.moment_id = moment_comments.moment_id").Joins("LEFT JOIN users AS reply_users ON reply_users.id = replies.user_id").Order("moment_comments.id ASC").Offset((page - 1) * size).Limit(size).Scan(&rows).Error
+	if err != nil {
+		return nil, 0, page, err
+	}
+	refs := make([][]uint, len(rows))
+	var ids []uint
+	for i := range rows {
+		refs[i] = momentcontent.ParseMedia(rows[i].Content).IDs
+		ids = append(ids, refs[i]...)
+	}
+	names, err := imageNames(conn, ids)
+	if err != nil {
+		return nil, 0, page, err
+	}
+	for i, keys := range refs {
+		if len(keys) == 0 {
+			continue
+		}
+		rows[i].ImageNames = make(map[uint]string, len(keys))
+		for _, id := range keys {
+			if name, ok := names[id]; ok {
+				rows[i].ImageNames[id] = name
+			}
+		}
+	}
+	return rows, total, page, nil
 }

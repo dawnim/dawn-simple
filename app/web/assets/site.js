@@ -14,7 +14,7 @@
         黎明: "Dawn", 社区首页: "Home", 搜索: "Search", "搜索主题和内容": "Search topics and posts", 交流板块: "Topics", 灵感在这里相遇: "Where ideas meet", 新动态: "New posts", 新评论: "New replies", 热门贴: "Hot posts", 我发的: "Mine", 全部: "All", 自由交流: "Discussion", 问题求助: "Help", 作品分享: "Showcase", AI趣闻: "AI stories", 社区公约: "Community guidelines", "分享经验，认真提问，友善交流。鲜花送给灵感，鸡蛋留给玩笑": "Share what you learn, ask thoughtful questions, and be kind. Flowers for inspiration; eggs for a little fun", 认识黎明: "Meet Dawn", 本周热议: "Trending this week", 社区足迹: "Community", 主题: "Topics", 成员: "Members", "让每一个想法，都有回响": "Give every idea a voice", "欢迎来到黎明社区": "Welcome to Dawn Community", "登录后参与交流": "Sign in to join the conversation", 标题: "Title", 内容: "Content", "给你的想法起个标题": "Give your idea a title", 添加图片: "Add images", "每天最多发布2条，回复不限": "Up to 2 posts a day, unlimited replies", 暂无热议: "No trending topics yet", 复制链接: "Copy link", 复制: "Copy", 已复制: "Copied", 编辑: "Edit", 草稿已保存: "Draft saved", 发消息: "Message", "期待你的第一条分享": "Be the first to share an idea", "没有找到相关主题": "No matching topics", "清除筛选": "Clear filters", "楼主": "Author", "更早的消息": "Earlier messages", "请登录后查看自己的动态": "Sign in to see your posts",
         使用IP属地: "Use IP region", "发布次数按站点设置，回复不限": "Daily post limit applies; replies are unlimited", "登录后参与聊天": "Sign in to send messages", "暂无消息，来打个招呼吧": "No messages yet. Say hello", 新消息: "New messages",
         编辑动态: "Edit post", 保存修改: "Save changes", 图库图片: "Gallery images", 上传图片: "Upload images", 搜索图片: "Search images", 移除图片: "Remove image", 正在上传图片: "Uploading images", 暂无图片: "No images",
-        网友动态: "Community", "分享此刻，发现有趣的人和事": "Share a moment and discover the community", 发布动态: "New post", 分享你的想法: "Share your thoughts", "添加地点（选填）": "Add a location (optional)", 发布: "Post", 暂无动态: "No posts yet", 评论: "Comments", 回复: "Reply", 删除: "Delete", 发送: "Send", 写下你的评论: "Write a comment", 上一页: "Previous", 下一页: "Next", 返回动态: "All posts", 未知: "Unknown", "请先登录或完善信息": "Please sign in or complete your profile first", "确认删除？": "Delete this?", 鲜花: "Flowers", 鸡蛋: "Eggs", 加载中: "Loading", "AI写动态": "Create with AI", "正在生成": "Generating", "添加图片（最多9张）": "Add images (up to 9)", "最多选择9张图片": "Choose up to 9 images",
+        "内容不存在或已删除": "This content is unavailable", 网友动态: "Community", "分享此刻，发现有趣的人和事": "Share a moment and discover the community", 发布动态: "New post", 分享你的想法: "Share your thoughts", "添加地点（选填）": "Add a location (optional)", 发布: "Post", 暂无动态: "No posts yet", 评论: "Comments", 回复: "Reply", 删除: "Delete", 发送: "Send", 写下你的评论: "Write a comment", 上一页: "Previous", 下一页: "Next", 返回动态: "All posts", 未知: "Unknown", "请先登录或完善信息": "Please sign in or complete your profile first", "确认删除？": "Delete this?", 鲜花: "Flowers", 鸡蛋: "Eggs", 加载中: "Loading", "AI写动态": "Create with AI", "正在生成": "Generating", "添加图片（最多9张）": "Add images (up to 9)", "最多选择9张图片": "Choose up to 9 images",
         动态: "Moment", 帖子: "Post", 匿名发布: "Post anonymously", 匿名用户: "Anonymous user", 正文: "Write", 实时预览: "Live preview", 预览: "Preview", 进入全屏: "Fullscreen", 退出全屏: "Exit fullscreen", 一级标题: "Heading 1", 二级标题: "Heading 2", 三级标题: "Heading 3", 行内代码: "Inline code", 代码块: "Code block", 无序列表: "Bullet list", 星号列表: "Star list", 有序列表: "Numbered list", 待办列表: "Task list", 左对齐: "Align left", 居中: "Center", 右对齐: "Align right", 插入链接: "Insert link", 链接文字: "Link text", 链接地址: "Link URL", 插入表格: "Insert table", 选择表格行列: "Choose table size", 插入媒体: "Insert media", 填写音频或视频地址: "Enter an audio or video URL", 媒体地址: "Media URL", 插入剧透: "Insert spoiler", 选择剧透样式: "Choose a spoiler style", 可折叠剧透: "Collapsible spoiler", 可折叠剧透说明: "Insert a collapsible spoiler block", 点击遮罩: "Click to reveal", 点击遮罩说明: "Hide the text until it is clicked", 选择表情: "Choose an emoji", Markdown帮助: "Markdown help", 分割线: "Divider", 取消: "Cancel", 插入: "Insert", 关闭: "Close",
         跟随系统: "System theme",
         亮色: "Light theme",
@@ -104,7 +104,7 @@
     }
     let documentURL = "",
         homeScroll = 0;
-    function navigate(value, action = "push", fromFrame = false) {
+    function navigate(value, action = "push", fromFrame = false, initial = false) {
         const url = new URL(value, location.href);
         if (
             url.origin !== location.origin ||
@@ -134,7 +134,8 @@
         $("nav-dawn").setAttribute("aria-current", String(!docs && !moments));
         $("moments").hidden = !moments;
         ++momentVersion;
-        if (moments) queueMicrotask(() => loadMoments());
+        if (moments) void loadMoments(initial);
+        else document.head.querySelectorAll(seoTags).forEach(node => node.remove());
         documentation.hidden = !docs;
         $("moment-ai").hidden = !docs;
         if (docs) {
@@ -147,8 +148,8 @@
             }
             documentURL = url.href;
         } else {
-            document.title = moments ? `${t("网友动态")} · Dawn` : "Dawn";
-            scrollTo(0, moments ? 0 : homeScroll);
+            if (!moments) document.title = "Dawn";
+            if (!url.hash) scrollTo(0, moments ? 0 : homeScroll);
             if (site?.support_key) window.DawnSupport.setTheme(mode);
         }
         return true;
@@ -233,7 +234,7 @@
     $("language").onchange = changeLanguage;
     $("language").oninput = changeLanguage;
     media.addEventListener("change", theme);
-    queueMicrotask(() => navigate(location.href, "replace"));
+    queueMicrotask(() => navigate(location.href, "replace", false, true));
     $("theme").onclick = () => {
         mode = modes[(modes.indexOf(mode) + 1) % modes.length];
         localStorage.setItem("dawn.site.theme", mode);
@@ -281,6 +282,7 @@
                 ? t("完善信息")
                 : user?.nickname || user?.unique_id || t("登录");
         $("logout").hidden = !user || user.type === "guest";
+        for (const button of document.querySelectorAll(".comment-actions [data-owner]")) button.hidden = button.dataset.owner !== user?.unique_id;
     }
     let communityRegion = "";
     async function loadCommunityRegion() {
@@ -420,10 +422,10 @@
         };
         return button;
     }
-    async function deleteMoment(row) {
+    async function deleteMoment(id) {
         if (!confirm(t("确认删除？"))) return;
-        await api(`/api/moments/${row.id}`, "DELETE");
-        if (location.pathname === `/moments/${row.id}`) navigate("/");
+        await api(`/api/moments/${id}`, "DELETE");
+        if (location.pathname === `/moments/${id}`) navigate("/");
         else await loadMoments();
     }
     function avatar(row) {
@@ -432,16 +434,6 @@
             const image = element("img"); image.src = row.avatar; image.alt = ""; image.loading = "lazy"; node.replaceChildren(image);
         }
         return node;
-    }
-    function author(row) {
-        const box = element("div", "moment-author"), person = row.is_anonymous ? element("span", "", t("匿名用户")) : row.user_type === "ai" ? element("span", "", row.nickname || "AI") : momentButton(row.nickname || row.unique_id, () => openPeer(row.unique_id));
-        person.className = "author-name"; person.title = t("发消息");
-        const info = element("div"), line = element("div", "author-line");
-        line.append(person, element("span", "author-region", t(row.region || "未知")));
-        if (row.user_type === "ai") line.append(element("span", "moment-badge", "AI"));
-        info.append(line, element("time", "moment-meta", new Date(row.created_at).toLocaleString(language === "zh" ? "zh-CN" : "en-US")));
-        box.append(avatar(row), info);
-        return box;
     }
     function forumLink(changes) {
         const params = new URLSearchParams(location.search);
@@ -479,16 +471,6 @@
         node.querySelectorAll("img,video,iframe,audio,table,[data-md-mask]").forEach(item => item.remove());
         return (node.textContent || "").replace(/\s+/g, " ").trim();
     }
-    function renderSafeMarkdown(text, allowMedia, resolveAttachment) {
-        const node = element("div", "markdown-body moment-content");
-        const engine = window.DawnMomentMarkdown;
-        node.innerHTML = engine.render(text, momentConfig.emojis, resolveAttachment);
-        if (allowMedia) {
-            engine.enhanceMarkdown(node);
-            node.querySelectorAll("img").forEach(image => image.onclick = () => openImageViewer(image.src));
-        } else node.querySelectorAll("img,video,iframe,audio,table,details,[data-md-mask]").forEach(item => item.remove());
-        return node;
-    }
     function openImageViewer(src) {
         const dialog = $("moment-image-viewer"), image = $("image-viewer-image");
         image.src = src; image.classList.remove("zoomed"); dialog.showModal();
@@ -507,138 +489,108 @@
         }
         if (!data.hot.length) list.append(element("p", "widget-text", t("暂无热议")));
     }
-    async function loadMoments() {
+    const seoTags = 'link[rel="canonical"], meta[name="description"], meta[name="robots"], script[type="application/ld+json"]';
+    let commentEditor = null;
+    async function loadMoments(initial = false) {
         if ($("moments").hidden) return;
-        const version = ++momentVersion, params = new URLSearchParams(location.search);
-        const id = location.pathname.match(/^\/moments\/(\d+)/)?.[1];
-        const list = $("moment-list"), pages = $("moment-pages");
-        renderForumNav(); $("forum-tabs").hidden = !!id;
-        if (!list.children.length) list.replaceChildren(element("p", "moment-empty", t("加载中")));
+        const version = ++momentVersion, root = $("forum-content");
+        const url = new URL(location.href), target = /^#comment-(\d+)$/.exec(url.hash)?.[1];
+        const detail = /^\/moments\/(\d+)$/.exec(url.pathname)?.[1];
+        renderForumNav();
+        $("forum-tabs").hidden = $("forum-title").hidden = !!detail;
         $("moment-error").textContent = "";
         void loadOverview().catch(() => {});
+        let loadingPage = true;
         try {
-            const result = id ? { data: [await api(`/api/moments/${id}`)] } : await api(`/api/moments?${params}`, "GET", undefined, true);
-            if (id) await markdownReady;
-            if (version !== momentVersion) return;
-            pages.replaceChildren();
-            if (result.meta && result.meta.page > 1 && !result.data.length) {
-                params.set("page", Math.max(1, Math.ceil(result.meta.total / result.meta.page_size)));
-                navigate(`/?${params}`, "replace"); return;
-            }
-            list.replaceChildren(); list.classList.toggle("is-detail", !!id);
-            if (id) {
-                const back = element("a", "forum-back", `← ${t("返回动态")}`); back.href = "/"; list.append(back);
-            }
-            if (!result.data.length) {
-                const empty = element("div", "forum-empty"); empty.append(icon("chat"), element("h2", "", t(params.size ? "没有找到相关主题" : "期待你的第一条分享")));
-                if (params.size) { const clear = element("a", "widget-link", t("清除筛选")); clear.href = "/"; empty.append(clear); }
-                list.append(empty);
-            }
-            for (const row of result.data) {
-                const card = element("article", id ? "moment-detail" : "moment-row");
-                const images = JSON.parse(row.images || "[]") || [], title = row.title || markdownToText(row.content).slice(0, 60);
-                if (!id) {
-                    const photo = element("a", "row-avatar"); photo.href = `/moments/${row.id}`; photo.append(avatar(row));
-                    const body = element("div", "moment-row-body"), link = element("a", "moment-title", title); link.href = photo.href;
-                    const meta = element("div", "moment-row-meta"), board = boards[row.board] || boards.general;
-                    const boardLink = element("a", `board-tag board-${row.board || "general"}`, t(board[0])); boardLink.href = `/?board=${row.board || "general"}`;
-                    meta.append(boardLink, element("span", "", row.is_anonymous ? t("匿名用户") : row.nickname || row.unique_id), element("span", "", t(row.region || "未知")), element("time", "", new Date(row.activity_at || row.created_at).toLocaleDateString(language === "zh" ? "zh-CN" : "en-US")));
-                    if (row.user_type === "ai") meta.append(element("span", "moment-badge", "AI"));
-                    const excerpt = element("p", "moment-excerpt", markdownToText(row.content).slice(0, 140));
-                    if (!window.DawnMomentMarkdown) void markdownReady.then(() => {
-                        if (excerpt.isConnected) excerpt.textContent = markdownToText(row.content).slice(0, 140);
-                    }).catch(() => {});
-                    body.append(link, excerpt, meta);
-                    card.append(photo, body);
-                    if (images.length) { const image = element("img", "row-thumbnail"); image.src = momentImageURL(row.id, images[0]); image.alt = ""; image.loading = "lazy"; image.onclick = () => openImageViewer(image.src); card.append(image); }
-                    const actions = element("div", "row-actions");
-                    for (const [kind, label, symbol] of [["flowers", "鲜花", "flower"], ["eggs", "鸡蛋", "egg"]]) actions.append(momentButton(`${t(label)} ${row[kind] || 0}`, async (button) => {
-                        if (!memberRequired()) return;
-                        await api(`/api/moments/${row.id}/reactions`, "POST", { kind }); row[kind]++; button.lastChild.textContent = `${t(label)} ${row[kind]}`;
-                    }, symbol));
-                    const replies = element("a", `reply-count${row.comments ? " has-replies" : ""}`); replies.href = photo.href; replies.title = `${t("回复")} ${row.comments}`; replies.append(icon("chat"), element("span", "", String(row.comments))); actions.append(replies);
-                    if (row.can_manage) {
-                        actions.append(momentButton(t("编辑"), () => openMomentEditor(row), "edit"));
-                        actions.append(momentButton(t("删除"), () => deleteMoment(row), "trash"));
-                    }
-                    card.append(actions);
-                } else {
-                    document.title = `${title} · Dawn`;
-                    const inline = new Set();
-                    const content = renderSafeMarkdown(row.content, row.format === "post", (attachment) => {
-                        if (!Object.hasOwn(row.image_names || {}, attachment)) return;
-                        inline.add(Number(attachment));
-                        return { url: momentImageURL(row.id, attachment), name: row.image_names[attachment] };
-                    });
-                    card.append(element("h1", "detail-title", title), author(row), content);
-                    const galleryImages = images.filter(image => !inline.has(Number(image)));
-                    if (galleryImages.length) {
-                        const gallery = element("div", "moment-images");
-                        for (const image of galleryImages) {
-                            const link = element("a"); link.href = momentImageURL(row.id, image); link.onclick = (event) => { event.preventDefault(); openImageViewer(link.href); };
-                            const img = element("img"); img.src = link.href; img.alt = ""; img.loading = "lazy"; link.append(img); gallery.append(link);
-                        }
-                        card.append(gallery);
-                    }
-                    if (row.location) { const place = element("p", "moment-location"); place.append(icon("pin"), document.createTextNode(row.location)); card.append(place); }
-                    const actions = element("div", "moment-actions");
-                    for (const [kind, label, symbol] of [["flowers", "鲜花", "flower"], ["eggs", "鸡蛋", "egg"]]) actions.append(momentButton(`${t(label)} ${row[kind] || 0}`, async (button) => {
-                        if (!memberRequired()) return;
-                        await api(`/api/moments/${row.id}/reactions`, "POST", { kind }); row[kind]++; button.lastChild.textContent = `${t(label)} ${row[kind]}`;
-                    }, symbol));
-                    actions.append(momentButton(t("复制链接"), async (button) => { await navigator.clipboard.writeText(location.href); button.lastChild.textContent = t("已复制"); }, "link"));
-                    if (row.can_manage) actions.append(momentButton(t("编辑"), () => openMomentEditor(row), "edit"));
-                    if (row.can_manage) actions.append(momentButton(t("删除"), () => deleteMoment(row), "trash"));
-                    card.append(actions);
-                }
-                list.append(card);
-                if (id) await loadComments(list, row);
-            }
-            if (result.meta && result.meta.total > result.meta.page_size) {
-                const totalPages = Math.max(1, Math.ceil(result.meta.total / result.meta.page_size)), page = result.meta.page;
-                if (page > 1) { const prev = element("a", "page-button", "←"); prev.href = forumLink({ page: String(page - 1) }); prev.title = t("上一页"); pages.append(prev); }
-                for (const number of [...new Set([1, ...Array.from({ length: 5 }, (_, i) => page - 2 + i), totalPages])].filter(n => n > 0 && n <= totalPages).sort((a,b) => a-b)) {
-                    const link = element("a", `page-button${number === page ? " active" : ""}`, number); link.href = forumLink({ page: String(number) }); if (number === page) link.setAttribute("aria-current", "page"); pages.append(link);
-                }
-                if (page < totalPages) { const next = element("a", "page-button", "→"); next.href = forumLink({ page: String(page + 1) }); next.title = t("下一页"); pages.append(next); }
-            }
-        } catch (error) { if (version === momentVersion) { list.replaceChildren(); $("moment-error").textContent = error.message; } }
-    }
-    let commentEditor = null;
-    async function loadComments(container, post) {
-        const version = momentVersion;
-        const section = element("section", "moment-comments"), heading = element("h2", "comments-heading", `${t("评论")} ${post.comments}`);
-        section.append(heading);
-        const id = post.id, target = location.hash.match(/^#comment-(\d+)$/)?.[1];
-        let page = 1, reply = 0;
-        const entries = element("div"), more = element("div", "moment-pages");
-        async function fetchPage() {
-            const result = await api(`/api/moments/${id}/comments?page=${page}${target && page === 1 ? `&comment_id=${target}` : ""}`, "GET", undefined, true);
-            if (version !== momentVersion) return;
-            page = result.meta.page;
-            for (const row of result.data) {
-                const item = element("article", "moment-comment"); item.id = `comment-${row.id}`; item.append(author(row));
-                const content = renderSafeMarkdown(row.content, true, (attachment) => {
-                    if (!Object.hasOwn(row.image_names || {}, attachment)) return;
-                    return {
-                        url: `/api/moments/${id}/comments/${row.id}/images/${attachment}`,
-                        name: row.image_names[attachment]
-                    };
+            // 老聊天卡片只有锚点，由服务端按当前可见评论定位页码。
+            const locate = target && detail && (!initial || !$(`comment-${target}`));
+            if (locate) url.searchParams.set("comment_id", target);
+            if (!initial || token || locate) {
+                const response = await fetch(url.pathname + url.search, {
+                    headers: token ? { Authorization: `Bearer ${token}` } : {},
+                    signal: AbortSignal.timeout(15000)
                 });
-                if (row.reply_id) content.prepend(element("span", "moment-reply", `${t("回复")} ${row.reply_name || "#" + row.reply_id}：`));
-                item.append(content);
-                const actions = element("div", "comment-actions");
-                actions.append(momentButton(t("回复"), () => { if (!memberRequired()) return; reply = row.id; cancel.hidden = false; hint.textContent = `${t("回复")} ${row.nickname || row.unique_id}`; commentEditor.focus(); }, "chat"));
-                if (user?.unique_id === row.unique_id) actions.append(momentButton(t("删除"), async () => { if (confirm(t("确认删除？"))) { await api(`/api/moments/${id}/comments/${row.id}`, "DELETE"); await loadMoments(); } }, "trash"));
-                item.append(actions); entries.append(item);
+                if (!response.ok && response.status !== 404) throw new Error(t("请求失败"));
+                const doc = new DOMParser().parseFromString(await response.text(), "text/html");
+                if (version !== momentVersion) return;
+                const content = doc.getElementById("forum-content");
+                if (!content) throw new Error(t("请求失败"));
+                root.replaceChildren(...content.childNodes);
+                document.title = doc.title;
+                document.head.querySelectorAll(seoTags).forEach(node => node.remove());
+                document.head.append(...doc.head.querySelectorAll(seoTags));
+                if (response.redirected) {
+                    const final = new URL(response.url);
+                    history.replaceState(null, "", final.pathname + final.search + url.hash);
+                }
             }
-            more.replaceChildren();
-            if (page * result.meta.page_size < result.meta.total) more.append(momentButton(t("下一页"), async () => { page++; await fetchPage(); }));
+            loadingPage = false;
+            root.querySelectorAll("[data-t]").forEach(node => node.textContent = t(node.dataset.t));
+            root.querySelectorAll("[data-icon]").forEach(node => node.replaceChildren(icon(node.dataset.icon)));
+            for (const node of root.querySelectorAll("time")) {
+                const date = new Date(node.dateTime);
+                node.textContent = detail ? date.toLocaleString(language) : date.toLocaleDateString(language);
+            }
+            for (const node of root.querySelectorAll("[data-peer]")) node.onclick = () => openPeer(node.dataset.peer);
+            for (const item of root.querySelectorAll(".moment-row, .moment-detail")) {
+                const id = item.dataset.id, actions = item.querySelector(".row-actions, .moment-actions");
+                for (const [kind, label, symbol] of [["eggs", "鸡蛋", "egg"], ["flowers", "鲜花", "flower"]]) {
+                    actions.prepend(momentButton(`${t(label)} ${actions.dataset[kind]}`, async button => {
+                        if (!memberRequired()) return;
+                        await api(`/api/moments/${id}/reactions`, "POST", { kind });
+                        button.lastChild.textContent = `${t(label)} ${++actions.dataset[kind]}`;
+                    }, symbol));
+                }
+                if (detail) actions.append(momentButton(t("复制链接"), async button => {
+                    await navigator.clipboard.writeText(location.href); button.lastChild.textContent = t("已复制");
+                }, "link"));
+                if (actions.hasAttribute("data-manage")) actions.append(
+                    momentButton(t("编辑"), () => openMomentEditor(id), "edit"),
+                    momentButton(t("删除"), () => deleteMoment(id), "trash")
+                );
+            }
+            for (const img of root.querySelectorAll(".moment-images img, .row-thumbnail")) {
+                img.onclick = event => { event.preventDefault(); openImageViewer(img.src); };
+            }
             if (target) {
-                const found = document.getElementById(`comment-${target}`);
-                if (found) { found.classList.add("highlighted"); found.scrollIntoView({ block: "center" }); }
+                const node = $(`comment-${target}`);
+                if (node) { node.classList.add("highlighted"); node.scrollIntoView({ block: "center" }); }
                 else $("moment-error").textContent = t("评论不存在或已删除");
             }
+            const section = root.querySelector(".moment-comments");
+            if (!section) return;
+            await markdownReady;
+            if (version !== momentVersion) return;
+            for (const node of root.querySelectorAll(".moment-content")) {
+                const names = JSON.parse(node.dataset.images) || {};
+                const engine = window.DawnMomentMarkdown;
+                node.innerHTML = engine.render(node.dataset.source, momentConfig.emojis, id =>
+                    Object.hasOwn(names, id) ? { url: `${node.dataset.imagePath}/${id}`, name: names[id] } : undefined);
+                if (node.closest('[data-format="moment"]')) node.querySelectorAll("img,video,iframe,audio,table,details,[data-md-mask]").forEach(item => item.remove());
+                else engine.enhanceMarkdown(node);
+                node.querySelectorAll("img").forEach(img => img.onclick = () => openImageViewer(img.src));
+            }
+            mountReplies(section, detail);
+        } catch (error) {
+            if (version === momentVersion) {
+                if (!initial && loadingPage) root.replaceChildren();
+                $("moment-error").textContent = error.message;
+            }
+        }
+    }
+    function mountReplies(section, id) {
+        let reply = 0;
+        for (const item of section.querySelectorAll(".moment-comment")) {
+            const actions = item.querySelector(".comment-actions");
+            actions.append(momentButton(t("回复"), () => {
+                if (!memberRequired()) return;
+                reply = Number(item.dataset.id); cancel.hidden = false;
+                hint.textContent = `${t("回复")} ${item.querySelector(".author-name").textContent}`; commentEditor.focus();
+            }, "chat"));
+            const remove = momentButton(t("删除"), async () => {
+                if (confirm(t("确认删除？"))) { await api(`/api/moments/${id}/comments/${item.dataset.id}`, "DELETE"); await loadMoments(); }
+            }, "trash");
+            remove.dataset.owner = item.dataset.author; remove.hidden = item.dataset.author !== user?.unique_id; actions.append(remove);
         }
         // 评论同样用完整编辑器：支持 md、图片、粘贴/拖入上传与我的历史图。
         const form = element("form", "moment-comment-form"), host = element("div", "comment-editor-shell");
@@ -669,7 +621,7 @@
             catch (error) { $("moment-error").textContent = error.message; }
             finally { send.disabled = false; }
         };
-        section.append(entries, more, form); container.append(section); await fetchPage();
+        section.append(form);
     }
     $("forum-search").onsubmit = (event) => { event.preventDefault(); navigate(forumLink({ query: $("forum-query").value.trim() })); };
     $("moment-ai").onclick = async () => {
@@ -1001,10 +953,10 @@
         showCompose();
         void loadCommunityRegion();
     }
-    async function openMomentEditor(row) {
+    async function openMomentEditor(id) {
         const version = ++openingMoment;
         await editorReady;
-        row = await api(`/api/moments/${row.id}`);
+        const row = await api(`/api/moments/${id}`);
         if (version !== openingMoment) return;
         ++galleryVersion;
         editingId = row.id;
@@ -1110,5 +1062,4 @@
             $("support").hidden = true;
         }
     })();
-    $("site-startup")?.remove();
 })();
