@@ -28,7 +28,7 @@ func Configure(o *sdk.Options) {
 		sdk.SettingDefinition{Key: "moments.toolbar_hidden", Title: "隐藏的编辑器工具", Group: "网友动态", Kind: "string", Input: "textarea", Default: "", Remark: "逗号分隔的工具名，如 media,alignment；留空显示全部"},
 		sdk.SettingDefinition{Key: "moments.emoji_shortcodes", Title: "自定义表情短码", Group: "网友动态", Kind: "string", Input: "textarea", Default: "party=🎉\nclap=👏\nidea=💡\nbug=🐛\ndone=✅", Remark: "每行一个，格式 名称=表情，正文中用 :名称: 引用"},
 	)
-	o.Menus = append(o.Menus, sdk.Menu{Key: "app.moments", ParentKey: "dawn.support", Title: "网友动态", Path: "/support/moments", Component: "/support/moments", Permission: "app.moments.list", Icon: "ri:article-line", Sort: 40})
+	o.Menus = append(o.Menus, sdk.Menu{Key: "app.moments", KeepAlive: true, ParentKey: "dawn.support", Title: "网友动态", Path: "/support/moments", Component: "/support/moments", Permission: "app.moments.list", Icon: "ri:article-line", Sort: 40})
 	o.Permissions = append(o.Permissions,
 		sdk.Permission{Key: "app.moments.list", Title: "查看", ParentKey: "app.moments"},
 		sdk.Permission{Key: "app.moments.create", Title: "新增", ParentKey: "app.moments"},

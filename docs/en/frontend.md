@@ -134,6 +134,8 @@ Light/dark modes and brand colors use global settings. The default logo and favi
 
 Admin defaults are system theme, vertical menu, the first menu style, the third brand color, bordered boxes, full-width containers, default tabs, a 200px menu, fade transitions, and 0.75 corner radius. Basic display options and accordion mode are enabled; color-weakness mode and watermark are disabled. Existing browsers retain personal settings. Use Reset configuration in theme settings to apply defaults. Dark mode preserves the selected menu style.
 
+Built-in admin pages and the sample Community moments page load on first visit. Switching back to an open tab preserves filters, pagination, and form inputs. Use the header refresh button or choose Refresh from the active tab’s context menu to reload that page. Closing and reopening a tab also reloads it. Set `KeepAlive: true` when registering a business page menu to enable this behavior. Server and queue monitors continue polling while visible.
+
 Use the original Chinese text as the key for fixed interface labels:
 
 ```ts
