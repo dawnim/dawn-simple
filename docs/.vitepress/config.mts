@@ -35,10 +35,11 @@ function navigation(english = false): DefaultTheme.Config {
   const page = (zh: string, en: string, path: string) => ({ text: text(zh, en), link: `${prefix}/${path}` })
   return {
     siteTitle: text('Dawn 文档', 'Dawn Docs'),
-    nav: [page('开发文档', 'Documentation', 'quickstart'), page('PrismGo', 'PrismGo', 'prismgo/'), page('Laravel Go', 'Laravel Go', 'laravel-go/'), {
+    nav: [page('开发文档', 'Documentation', 'quickstart'), page('PrismGo', 'PrismGo', 'prismgo/'), page('Laravel Go', 'Laravel Go', 'laravel-go/'), page('Goravel', 'Goravel', 'goravel/'), {
       text: text('最佳实践', 'Example application'), link: 'https://github.com/dawnim/dawn-simple'
     }],
     sidebar: {
+      [`${prefix}/goravel/`]: [page('Goravel 文档', 'Goravel Docs', 'goravel/'), ...sidebar(`${english ? 'en/' : ''}goravel/index.md`)],
       [`${prefix}/laravel-go/`]: [page('Laravel Go 文档', 'Laravel Go Docs', 'laravel-go/'), ...sidebar(`${english ? 'en/' : ''}laravel-go/index.md`)],
       [`${prefix}/prismgo/`]: [page('PrismGo 文档', 'PrismGo Docs', 'prismgo/'), ...sidebar(`prismgo/${english ? 'README_en' : 'README'}.md`), page('Dawn 文档', 'Dawn Docs', 'README')],
       [`${prefix}/`]: [
@@ -123,6 +124,7 @@ export default withMermaid(
           return args[0][args[1]].info.trim() === 'mermaid' ? `<Diagram>${html}</Diagram>` : html
         }
         md.core.ruler.after('inline', 'prismgo-links', (state) => {
+          if (!state.env.realPath && !state.env.path) return
           const source = posix.relative(state.env.srcDir || new URL('..', import.meta.url).pathname, state.env.realPath || state.env.path)
           if (!source.startsWith('prismgo/')) return
           const english = state.env.relativePath.startsWith('en/')
