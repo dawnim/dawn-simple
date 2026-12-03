@@ -2,10 +2,13 @@
 package web
 
 import (
+	"bytes"
+	"cmp"
 	"crypto/sha256"
 	"embed"
 	"encoding/json"
 	"fmt"
+	"html"
 	"html/template"
 	"io/fs"
 	"net/http"
@@ -82,13 +85,15 @@ func Register(a *admin.App) {
 			c.FileFromFS(name, http.FS(docs))
 			return
 		}
-		if c.Query("__content") != "1" && c.GetHeader("Sec-Fetch-Dest") != "iframe" {
-			renderSite(c, 200, sitePage{View: "docs", Title: "Dawn"})
-			return
-		}
 		data, err := fs.ReadFile(docs, name)
 		if err != nil {
 			c.Status(404)
+			return
+		}
+		if c.Query("__content") != "1" && c.GetHeader("Sec-Fetch-Dest") != "iframe" {
+			_, head, _ := bytes.Cut(data, []byte("<title>"))
+			title, _, _ := bytes.Cut(head, []byte("</title>"))
+			renderSite(c, 200, sitePage{View: "docs", Title: cmp.Or(html.UnescapeString(string(title)), "Dawn")})
 			return
 		}
 		if a != nil {

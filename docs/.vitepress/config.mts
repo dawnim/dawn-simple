@@ -6,6 +6,10 @@ import { withMermaid } from 'vitepress-plugin-mermaid'
 
 const localSite = process.env.DAWN_DOCS_SITE === '1'
 const base = localSite ? '/docs/' : '/dawn-simple/'
+const frameworks: Record<string, string> = {
+  'laravel-go': 'Laravel Go', 'laravel-rust': 'Laravel Rust', 'laravel-php': 'Laravel PHP',
+  goravel: 'Goravel', prismgo: 'PrismGo'
+}
 
 // Both languages share the same route suffix, so VitePress switches the current article.
 function rewrite(path: string) {
@@ -35,11 +39,15 @@ function navigation(english = false): DefaultTheme.Config {
   const page = (zh: string, en: string, path: string) => ({ text: text(zh, en), link: `${prefix}/${path}` })
   return {
     siteTitle: text('Dawn 文档', 'Dawn Docs'),
-    nav: [page('开发文档', 'Documentation', 'quickstart'), page('PrismGo', 'PrismGo', 'prismgo/'), page('Laravel Go', 'Laravel Go', 'laravel-go/'), page('Goravel', 'Goravel', 'goravel/'), {
-      text: text('最佳实践', 'Example application'), link: 'https://github.com/dawnim/dawn-simple'
-    }],
+    nav: [
+      page('dawn-admin', 'dawn-admin', 'quickstart'),
+      { text: text('最佳实践', 'Best practices'), link: 'https://github.com/dawnim/dawn-simple' },
+      ...Object.entries(frameworks).map(([path, text]) => ({ text, link: `${prefix}/${path}/` }))
+    ],
     sidebar: {
       [`${prefix}/goravel/`]: [page('Goravel 文档', 'Goravel Docs', 'goravel/'), ...sidebar(`${english ? 'en/' : ''}goravel/index.md`)],
+      [`${prefix}/laravel-php/`]: [page('Laravel PHP 文档', 'Laravel PHP Docs', 'laravel-php/'), ...sidebar(`${english ? 'en/' : ''}laravel-php/index.md`)],
+      [`${prefix}/laravel-rust/`]: [page('Laravel Rust 文档', 'Laravel Rust Docs', 'laravel-rust/'), ...sidebar(`${english ? 'en/' : ''}laravel-rust/index.md`)],
       [`${prefix}/laravel-go/`]: [page('Laravel Go 文档', 'Laravel Go Docs', 'laravel-go/'), ...sidebar(`${english ? 'en/' : ''}laravel-go/index.md`)],
       [`${prefix}/prismgo/`]: [page('PrismGo 文档', 'PrismGo Docs', 'prismgo/'), ...sidebar(`prismgo/${english ? 'README_en' : 'README'}.md`), page('Dawn 文档', 'Dawn Docs', 'README')],
       [`${prefix}/`]: [
@@ -71,7 +79,15 @@ export default withMermaid(
     title: 'Dawn',
     description: '像写 Laravel 一样，轻松构建 Go 管理系统',
     base,
+    buildConcurrency: 8,
+    ignoreDeadLinks: ['http://localhost:8000', 'http://localhost:8025', 'http://localhost:3550'],
     rewrites: rewrite,
+    transformPageData(page) {
+      const path = rewrite(page.relativePath).replace(/^en\//, '')
+      if (path === 'index.md' || path.endsWith('/index.md')) return
+      const section = frameworks[path.split('/')[0]] ?? 'dawn-admin'
+      return { titleTemplate: `:title | ${section} | Dawn` }
+    },
     locales: {
       root: { label: '简体中文', lang: 'zh-CN', themeConfig: navigation() },
       en: { label: 'English', lang: 'en', description: 'Build Go admin applications with the simplicity of Laravel', themeConfig: navigation(true) }
@@ -106,12 +122,32 @@ export default withMermaid(
       languageAlias: { env: 'dotenv' },
       config(md) {
         // Laravel's table of contents uses named anchors. VitePress scrolls to IDs.
-        md.core.ruler.before('block', 'laravel-go-anchors', (state) => {
-          if (!/(?:^|\/)laravel-go\//.test(state.env.relativePath || '')) return
+        md.core.ruler.before('block', 'laravel-anchors', (state) => {
+          if (!/(?:^|\/)laravel-(?:go|rust|php)\//.test(state.env.relativePath || '')) return
+          if (state.env.relativePath.includes('laravel-php/')) {
+            state.src = state.src.replace(/^# (.+)$/m, '# $1 {#page-title}')
+              .replace(/<style>[\s\S]*?<\/style>/g, '')
+              .replace(/ \{\.collection-method[^}]*\}$/gm, '')
+          }
           state.src = state.src
             .replace(/^<a name="([\w-]+)"><\/a>\n+(#{1,6} .+)$/gm, '$2 {#$1}')
             .replace(/^<a name="([\w-]+)"><\/a>$/gm, '<a id="$1"></a>')
         })
+        md.core.ruler.after('inline', 'laravel-php-links', (state) => {
+          if (!state.env.relativePath?.includes('laravel-php/')) return
+          for (const token of state.tokens.flatMap(token => token.children || [])) {
+            if (token.type !== 'link_open') continue
+            const href = decodeURI(token.attrGet('href')!)
+            const local = href.match(/^\/docs\/\{\{version\}\}\/([\w-]+)(#.*)?$/)
+            if (local) token.attrSet('href', ('./' + local[1] + '.md' + (local[2] || '')).replace('ai-sdk.md#tool-input-schemas', 'ai-sdk.md#tools'))
+            else if (href.startsWith('/') && !href.startsWith('/licenses/')) token.attrSet('href', 'https://laravel.com' + href)
+          }
+        })
+        const indentedCode = md.renderer.rules.code_block!
+        md.renderer.rules.code_block = (...args) => {
+          if (args[3].relativePath?.includes('laravel-php/')) args[0][args[1]].attrSet('v-pre', '')
+          return indentedCode(...args)
+        }
         const inlineCode = md.renderer.rules.code_inline!
         md.renderer.rules.code_inline = (...args) => {
           const token = args[0][args[1]]
@@ -120,6 +156,12 @@ export default withMermaid(
         }
         const fence = md.renderer.rules.fence!
         md.renderer.rules.fence = (...args) => {
+          const [tokens, index, , env] = args
+          if (env.relativePath?.includes('laravel-php/')) {
+            const block = tokens[index]
+            const label = md.utils.escapeHtml(block.info.replace(' tab=', ' · '))
+            return `<div class="language-php"><button title="Copy Code" class="copy"></button><span class="lang">${label}</span><pre v-pre><code>${md.utils.escapeHtml(block.content)}</code></pre></div>`
+          }
           const html = fence(...args)
           return args[0][args[1]].info.trim() === 'mermaid' ? `<Diagram>${html}</Diagram>` : html
         }

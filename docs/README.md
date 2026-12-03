@@ -43,5 +43,7 @@
 
 | 文档 | 内容 |
 |---|---|
-| [Goravel](goravel/index.md) | v1.18 官方中英文文档，支持逐篇切换语言 |
 | [Laravel Go](laravel-go/index.md) | v0.1.1 全套教程，可逐篇切换中文译文和英文原文 |
+| [Laravel Rust](laravel-rust/index.md) | v0.1.5 全套教程，可逐篇切换中文译文和英文原文 |
+| [Laravel PHP](laravel-php/index.md) | 13.x 全套教程，可逐篇切换中文译文和英文原文 |
+| [Goravel](goravel/index.md) | v1.18 官方中英文文档，支持逐篇切换语言 |

@@ -3,9 +3,9 @@ name: Docs
 on:
   push:
     branches: [main]
-    paths: ['docs/**', 'tools/**', 'app/web/assets/**', '.gitmodules', '.github/workflows/docs.yml']
+    paths: ['docs/**', 'tools/**', 'app/web/assets/**', '.gitmodules', '.github/workflows/docs.yml', '.github/workflows/upstream-docs.yml']
   pull_request:
-    paths: ['docs/**', 'tools/**', 'app/web/assets/**', '.gitmodules', '.github/workflows/docs.yml']
+    paths: ['docs/**', 'tools/**', 'app/web/assets/**', '.gitmodules', '.github/workflows/docs.yml', '.github/workflows/upstream-docs.yml']
   workflow_dispatch:
 
 permissions:
@@ -34,6 +34,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           submodules: true
+          fetch-depth: 2
       - run: git submodule update --remote docs/prismgo
       - uses: pnpm/action-setup@v4
         with:
@@ -44,7 +45,13 @@ jobs:
           cache: pnpm
           cache-dependency-path: docs/pnpm-lock.yaml
       - run: pnpm --dir docs install --frozen-lockfile
+      - run: python3 -B -m unittest discover -s tools -p 'test_docs_upstream.py'
       - run: pnpm --dir docs build:all
+      - run: npm ci --prefix tools
+      - run: tools/node_modules/.bin/playwright-core install --with-deps chromium
+      - run: node tools/check_docs.mjs
+        env:
+          DOCS_DIFF_BASE: HEAD^
       - uses: actions/upload-pages-artifact@v3
         with:
           path: docs/.vitepress/dist

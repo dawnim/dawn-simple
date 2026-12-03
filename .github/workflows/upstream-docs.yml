@@ -1,0 +1,40 @@
+name: Upstream documentation
+on:
+  schedule:
+    - cron: '23 1 * * *' # 09:23 Asia/Shanghai
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: upstream-documentation
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Detect changes and reconcile the tracking issue
+        id: upstream
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/docs_upstream.py check --issue
+      - name: Prepare the paired Goravel update
+        if: steps.upstream.outputs.goravel != ''
+        env:
+          REVISION: ${{ steps.upstream.outputs.goravel }}
+        run: |
+          python3 tools/docs_upstream.py sync goravel --ref "$REVISION"
+          git add -N -- docs tools/docs-upstream.json
+          git diff --binary -- docs tools/docs-upstream.json > "$RUNNER_TEMP/goravel.patch"
+      - uses: actions/upload-artifact@v4
+        if: steps.upstream.outputs.goravel != ''
+        with:
+          name: goravel-docs
+          path: ${{ runner.temp }}/goravel.patch

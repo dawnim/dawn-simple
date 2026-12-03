@@ -95,6 +95,15 @@ PrismGo documentation is included through the official `docs/prismgo` submodule.
 
 In Settings → Pages → Source, select **GitHub Actions**. Pushes to `main` build and publish documentation at `https://dawnim.github.io/dawn-simple/`. PRs run build checks only. You can also run the Docs workflow manually.
 
+### Upstream framework documentation
+
+The **Upstream documentation** workflow checks daily at 09:23 Shanghai time. It updates one tracking issue, reopens it for new changes, and closes it when the published sources match. Run the same check locally with `python3 tools/docs_upstream.py check`.
+
+- **Goravel** follows the official documentation’s default branch. The issue lists changes in each language and flags articles with only one counterpart. For paired updates the workflow prepares a downloadable patch. Run `python3 tools/docs_upstream.py sync goravel` on local main, or use `--ref <commit>` to import the reported snapshot. Review single-language edits and check local link adaptations. A merge conflict stops the import before writing files.
+- **Laravel Go and Laravel Rust** follow release tags such as v0.1.1. Default-branch changes are listed separately for preview. Run `python3 tools/docs_upstream.py sync laravel-go` or `python3 tools/docs_upstream.py sync laravel-rust` to import the released English changes. Update the corresponding Chinese articles and directory entries, comparing code, defaults and terminology. After reviewing each translation run `python3 tools/docs_upstream.py review validation.md` with its actual article path. For Rust, add `--framework laravel-rust`. CI compares each reviewed English digest with the current text.
+- **Laravel PHP** follows the current major-version branch of the official documentation (currently 13.x). The same issue lists upstream changes and translations due for review. Import with `python3 tools/docs_upstream.py sync laravel-php`, then record the review with `python3 tools/docs_upstream.py review --framework laravel-php <article.md>`.
+- Before committing, run `pnpm --dir docs build:all`, `npm ci --prefix tools`, `tools/node_modules/.bin/playwright-core install chromium` and `node tools/check_docs.mjs`. The check validates both editions, both deployment bases, internal links, and the destination of every language-menu link. Chromium also switches articles in both directions and reloads them. Set `CHROME_PATH` to use an existing Chrome binary.
+
 ## Upgrades and releases
 
 Pin framework versions and synchronize lockfiles. Back up SQL, run `dawn:install --force`, rebuild the frontend, and update services. Menu and permission keys stay stable. Drain old jobs before changing task types or encoding.

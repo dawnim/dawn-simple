@@ -95,6 +95,15 @@ PrismGo 文档通过 `docs/prismgo` 子模块连接官方仓库，构建时读�
 
 仓库的 Settings → Pages → Source 选择 **GitHub Actions**。推送 `main` 后，Docs 工作流自动构建并发布到 `https://dawnim.github.io/dawn-simple/`；PR 仅构建检查，也可从 Actions 手动运行。
 
+### 上游框架文档同步
+
+**Upstream documentation** 工作流每天北京时间 09:23 检测一次。有变化时更新同一个跟踪 Issue，后续有新变化会重新打开，已收录版本追平上游后自动关闭。本地运行 `python3 tools/docs_upstream.py check` 可查看同一份差异。
+
+- **Goravel** 跟踪官方文档默认分支。Issue 按语言列出变更并标出缺少对应译文的文章。双语齐全时工作流生成可下载的补丁。在本地 main 执行 `python3 tools/docs_upstream.py sync goravel` 即可导入，也可用 `--ref <提交 SHA>` 指定报告中的快照。复核单侧改动及站内链接，遇到合并冲突会在写文件前停止。
+- **Laravel Go 和 Laravel Rust** 跟踪 v0.1.1 形式的发布标签，开发分支的差异单列预告。执行 `python3 tools/docs_upstream.py sync laravel-go` 或 `python3 tools/docs_upstream.py sync laravel-rust` 导入已发布的英文变更，按清单更新中文正文和目录，核对示例、默认值与术语。人工复核后用实际文章路径执行 `python3 tools/docs_upstream.py review validation.md`，Rust 译文需加 `--framework laravel-rust`。CI 会校验复核记录对应的英文原文哈希。
+- **Laravel PHP** 跟踪官方文档的当前主版本分支（现为 13.x）。同一个 Issue 列出英文原文变动和需复核的中文文章。用 `python3 tools/docs_upstream.py sync laravel-php` 导入，校译后执行 `python3 tools/docs_upstream.py review --framework laravel-php <文章.md>`。
+- 提交前执行 `pnpm --dir docs build:all`、`npm ci --prefix tools`、`tools/node_modules/.bin/playwright-core install chromium` 和 `node tools/check_docs.mjs`。检查覆盖两种部署路径、中英文目录、正文站内链接及每一页语言菜单的目标；Chromium 还会实测双向切换并刷新。可用 `CHROME_PATH` 指向已安装的 Chrome。
+
 ## 升级与发布
 
 应用升级时固定框架版本、同步锁文件，备份数据库，执行 `dawn:install --force`，重新构建前端并更新服务。菜单与权限 key 保持稳定，变更任务类型或编码前排空旧任务。

@@ -43,5 +43,7 @@ Run commands from the `dawn-simple` root unless a different repository is specif
 
 | Guide | Contents |
 |---|---|
-| [Goravel](goravel/index.md) | Official v1.18 documentation in English and Simplified Chinese |
 | [Laravel Go](laravel-go/index.md) | Official English guides for v0.1.1, with a matching Simplified Chinese edition |
+| [Laravel Rust](laravel-rust/index.md) | Official English guides for v0.1.5, with a matching Simplified Chinese edition |
+| [Laravel PHP](laravel-php/index.md) | Official English guides for 13.x, with a matching Simplified Chinese edition |
+| [Goravel](goravel/index.md) | Official v1.18 documentation in English and Simplified Chinese |

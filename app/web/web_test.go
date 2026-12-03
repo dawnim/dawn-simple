@@ -15,7 +15,7 @@ import (
 
 func TestDocsSupport(t *testing.T) {
 	root := t.TempDir()
-	html := "<!doctype html><html><body><div id=app>docs</div></body></html>"
+	html := "<!doctype html><html><head><title>请求 &amp; 响应 | PrismGo | Dawn</title></head><body><div id=app>docs</div></body></html>"
 	fixtures := map[string]string{
 		"docs/index.html": html, "docs/prismgo/session.html": html,
 		"docs/assets/app.js": "const docs = true;", "private.txt": "private",
@@ -77,6 +77,10 @@ func TestDocsSupport(t *testing.T) {
 			}
 			body := response.Body.String()
 			if tc.contentType == "text/html" {
+				if !strings.Contains(body, "<title>请求 &amp; 响应 | PrismGo | Dawn</title>") {
+					t.Fatal("文档标题与构建产物不一致")
+				}
+
 				if tc.iframe || strings.Contains(tc.path, "__content=1") {
 					if !strings.Contains(body, "<div id=app>docs</div>") || strings.Contains(body, "/support-assets/widget.js") || !strings.Contains(body, "/site-assets/docs-support.js?v=") {
 						t.Fatal("文档桥接脚本不完整或重复挂载客服")
