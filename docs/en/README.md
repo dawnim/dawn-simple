@@ -38,3 +38,9 @@ Start with [dawn-simple](https://github.com/dawnim/dawn-simple) and extend its m
 | [Developer tools](lens.md) | PrismGo Lens integration |
 
 Run commands from the `dawn-simple` root unless a different repository is specified. For routing, containers, events, and queues, see the [PrismGo documentation](../prismgo/README_en.md), included from its official repository as a Git submodule.
+
+## Framework references
+
+| Guide | Contents |
+|---|---|
+| [Laravel Go](laravel-go/index.md) | Official English guides for v0.1.1, with a matching Simplified Chinese edition |

@@ -35,10 +35,11 @@ function navigation(english = false): DefaultTheme.Config {
   const page = (zh: string, en: string, path: string) => ({ text: text(zh, en), link: `${prefix}/${path}` })
   return {
     siteTitle: text('Dawn 文档', 'Dawn Docs'),
-    nav: [page('开发文档', 'Documentation', 'quickstart'), page('PrismGo', 'PrismGo', 'prismgo/'), {
+    nav: [page('开发文档', 'Documentation', 'quickstart'), page('PrismGo', 'PrismGo', 'prismgo/'), page('Laravel Go', 'Laravel Go', 'laravel-go/'), {
       text: text('最佳实践', 'Example application'), link: 'https://github.com/dawnim/dawn-simple'
     }],
     sidebar: {
+      [`${prefix}/laravel-go/`]: [page('Laravel Go 文档', 'Laravel Go Docs', 'laravel-go/'), ...sidebar(`${english ? 'en/' : ''}laravel-go/index.md`)],
       [`${prefix}/prismgo/`]: [page('PrismGo 文档', 'PrismGo Docs', 'prismgo/'), ...sidebar(`prismgo/${english ? 'README_en' : 'README'}.md`), page('Dawn 文档', 'Dawn Docs', 'README')],
       [`${prefix}/`]: [
         page('文档导航', 'Documentation', 'README'),
@@ -103,6 +104,19 @@ export default withMermaid(
       toc: { slugify: slug },
       languageAlias: { env: 'dotenv' },
       config(md) {
+        // Laravel's table of contents uses named anchors. VitePress scrolls to IDs.
+        md.core.ruler.before('block', 'laravel-go-anchors', (state) => {
+          if (!/(?:^|\/)laravel-go\//.test(state.env.relativePath || '')) return
+          state.src = state.src
+            .replace(/^<a name="([\w-]+)"><\/a>\n+(#{1,6} .+)$/gm, '$2 {#$1}')
+            .replace(/^<a name="([\w-]+)"><\/a>$/gm, '<a id="$1"></a>')
+        })
+        const inlineCode = md.renderer.rules.code_inline!
+        md.renderer.rules.code_inline = (...args) => {
+          const token = args[0][args[1]]
+          if (token.content.includes('{{')) token.attrSet('v-pre', '')
+          return inlineCode(...args)
+        }
         const fence = md.renderer.rules.fence!
         md.renderer.rules.fence = (...args) => {
           const html = fence(...args)

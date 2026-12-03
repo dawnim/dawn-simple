@@ -38,3 +38,9 @@
 | [开发工具](lens.md) | PrismGo Lens 接入 |
 
 教程中的命令默认在 `dawn-simple` 根目录执行。框架维护命令单独标注所在仓库。路由、容器、事件和队列的基础用法见 [PrismGo 文档](prismgo/README.md)，源文件通过 Git 子模块引用官方仓库。
+
+## 框架参考
+
+| 文档 | 内容 |
+|---|---|
+| [Laravel Go](laravel-go/index.md) | v0.1.1 全套教程，可逐篇切换中文译文和英文原文 |
