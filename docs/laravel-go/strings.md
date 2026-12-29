@@ -184,7 +184,7 @@ token := str.Random(40)      // 40 letters and digits
 password := str.Password(16) // letters, digits, and symbols
 id := str.UUID()             // a version 4 UUID
 ordered := str.UUID7()       // a version 7 UUID, which sorts by time
-ulid := str.ULID()           // a ULID, such as 01ARZ3NDEKTSV4RRFFQ69G5FAV
+ulid := str.ULID()           // a ULID, such as 01arz3ndektsv4rrffq69g5fav
 ```
 
 由于`str.UUID7`和`str.ULID`在开始时嵌入了创建时间戳，因此它们按时间顺序排序并干净地附加到数据库索引，这使得它们成为比随机`str.UUID`值更好的主键选择。选择`str.UUID7`作为`uuid`列，选择`str.ULID`作为 26 个字符的较短密钥。

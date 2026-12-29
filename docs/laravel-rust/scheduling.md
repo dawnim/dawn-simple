@@ -102,7 +102,7 @@ fn schedule(schedule: &mut Schedule, config: &Config) {
 schedule.command("emails:send Taylor --force").daily_at("08:00");
 ```
 
-当运行时计算参数时，例如配置中的值，请在其后面附加`args`，这样空格、引号和`$`就不需要转义。使用`exec`也可以使用`args`来调度外部可执行文件：
+当运行时计算参数时（例如，配置中的值），请在其后面附加`args`，这样空格、引号和`$`就不需要转义。使用`exec`也可以使用`args`来调度外部可执行文件：
 
 ```rust
 use laravel::config::Config;
@@ -216,7 +216,7 @@ schedule.command("reports:generate").weekly().mondays().at("13:00");
 <a name="additional-constraints"></a>
 ### 额外的限制
 
-使用`between`仅在特定时间窗口内运行任务，或使用`unless_between`在该窗口内跳过该任务。两个端点都包含在内，并且窗口可能跨越午夜，例如`23:00`到`04:00`：
+使用`between`仅在特定时间窗口内运行任务，或使用`unless_between`在该窗口内跳过该任务。两个端点都包含在内，窗口可能跨越午夜（例如，`23:00`到`04:00`）：
 
 ```rust
 schedule.command("emails:send").hourly().between("08:00", "17:00");
@@ -246,7 +246,7 @@ schedule
 <a name="timezones"></a>
 ### 时区
 
-调度器按 UTC 计算所有时间。如果任务在夏令时切换前后都要遵循同一本地时间，例如全年都在芝加哥时间上午 8 点发送报告，请为两个可能的 UTC 小时都安排执行时间，再用`when`谓词检查本地小时：
+调度器按 UTC 计算所有时间。若任务在夏令时切换前后都必须按当地时间执行（例如全年都在芝加哥时间早上 8 点发送报表），可同时安排两个可能的 UTC 时刻，再用`when`判断当地小时数：
 
 ```rust
 schedule
@@ -365,7 +365,7 @@ schedule.command("orders:sync").every_second();
 ./your-app schedule:interrupt
 ```
 
-每台服务器上正在进行的每个`schedule:run`都会在一秒钟内注意到该信号。它不再重复，等待已经运行的任务完成，然后退出。下一分钟的`schedule:run`将使用您的新版本。该信号与调度程序的[重叠锁](#preventing-overlap)通过相同的缓存存储，因此该存储必须是每个进程共享的，例如`database`或`redis`，而不是`memory`。
+每台服务器上正在进行的每个`schedule:run`都会在一秒钟内注意到该信号。它不再重复，等待已经运行的任务完成，然后退出。下一分钟的`schedule:run`将使用你的新版本。该信号通过与调度器的[重叠锁](#preventing-overlap)相同的缓存存储，因此该存储必须是每个进程共享的一个（如`database`或`redis`）而不是`memory`。
 
 <a name="output-and-hooks"></a>
 ## 任务输出
@@ -462,7 +462,7 @@ pub async fn log_failed_task(event: Event<ScheduledTaskFailed>) {
 <a name="scheduling-from-packages"></a>
 ## 从包中进行调度
 
-包可以在其[服务提供商的](packages.md#service-providers)`register`方法中注册自己的计划任务，例如夜间清理或早晨报告：
+包可以在其[服务提供者的](packages.md#service-providers)`register`方法中注册自己的计划任务（例如夜间清理或早晨报告）：
 
 ```rust
 use laravel::container::Registrar;
@@ -532,4 +532,4 @@ app.command("emails:send Taylor --force").await.assert_successful();
 app.job(SendWeeklyDigest).await.assert_succeeded();
 ```
 
-如果您的任务工作取决于日期，例如涵盖上个月的报告，则在调用函数、命令或任务之前将[旅行](testing.md#time-travel) 改为该日期。要检查每个任务的运行时间，请运行[`schedule:list`](#listing-tasks)，它会显示每个任务的下一次运行时间。
+如果你的任务工作取决于日期（例如，涵盖上个月的报告），请在调用函数、命令或任务之前[旅行](testing.md#time-travel)到该日期。要检查每个任务的运行时间，请运行[`schedule:list`](#listing-tasks)，它会显示每个任务的下一次运行时间。

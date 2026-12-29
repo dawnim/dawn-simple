@@ -45,9 +45,9 @@ docker run --rm -p 4318:4318 -p 16686:16686 jaegertracing/jaeger
 | --- | --- |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | 将跟踪发送到的基础 URL。 Laravel 追加`/v1/traces`。 |
 | `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` | 要将跟踪发送到的完整 URL，而不是将`/v1/traces`附加到基础 URL。 |
-| `OTEL_EXPORTER_OTLP_HEADERS`, `OTEL_EXPORTER_OTLP_TRACES_HEADERS` | 要包含的请求标头，例如 API 密钥：`x-api-key=secret`。 |
+| `OTEL_EXPORTER_OTLP_HEADERS`, `OTEL_EXPORTER_OTLP_TRACES_HEADERS` | 要包含的请求消息头，例如 API 密钥 (`x-api-key=secret`)。|
 | `OTEL_SERVICE_NAME` | 您的跟踪工具将跟踪分组到的服务名称。默认为`APP_NAME`。 |
-| `OTEL_RESOURCE_ATTRIBUTES` | 附加服务属性，如`deployment.environment.name=production`。 |
+| `OTEL_RESOURCE_ATTRIBUTES` | 附加服务属性（例如`deployment.environment.name=production`）。|
 | `OTEL_SDK_DISABLED` | 设置为`true`可禁用导出而不删除端点配置。 |
 
 Laravel 在后台批量和导出跨度，因此传入请求永远不会等待您的跟踪工具。如果收集器无法访问，您的应用程序将继续运行并记录错误。在控制台命令退出或服务器关闭之前，Laravel 会刷新所有缓冲的范围。
@@ -62,7 +62,7 @@ OTEL_EXPORTER_OTLP_TRACES_ENDPOINT=https://o123456.ingest.us.sentry.io/api/78910
 OTEL_EXPORTER_OTLP_TRACES_HEADERS="x-sentry-auth=sentry sentry_key=your-public-key"
 ```
 
-要将错误转发给 Sentry，请查看日志记录指南的[Sentry](logging.md#sentry)部分。
+如果你希望通过 Sentry 自己的 SDK 发送跟踪、错误和日志而不启用`opentelemetry`功能，请查看日志记录指南的[哨兵](logging.md#sentry)部分。
 
 <a name="sampling"></a>
 ### 采样
@@ -85,32 +85,32 @@ Laravel 按照 OpenTelemetry 的语义约定命名每个范围并附加属性：
 
 | 跨度 | 名称 |
 | --- | --- |
-| 每个HTTP请求，除了[健康路由](routing.md#the-health-route) | 方法和路由，如`GET /users/{user}`，用`HTTP`代替非标准方法，如`PURGE` |
-| 每个[控制台命令](console.md)，除了[长时间运行的命令](console.md#long-running-commands) | 命令名称，如`reports:generate` |
+| 每个 HTTP 请求，除了[健康路由](routing.md#the-health-route) | 方法和路由（`GET /users/{user}`），用`HTTP`代替`PURGE`等非标准方法 |
+| 每个[控制台命令](console.md)，除了[长时间运行的命令](console.md#long-running-commands) | 命令名称（`reports:generate`） |
 | 每次尝试[队列任务](queues.md) | 任务名称 |
 | 每个[计划任务](scheduling.md) | 任务的描述 |
 | 每个[勾选](tasks.md#ticks) | 周期性任务的名字 |
 | 每个[后台任务](tasks.md#managed-background-work)以`task::background`开头 | `background` |
-| 每前进一个[工作流程运行](workflows.md#events) | `workflow`和工作流程名称，如`workflow users.onboard` |
-| 每次尝试[工作流程步骤](workflows.md#steps) | `step`和步骤名称，如`step charge card` |
-| 每次尝试[传出 HTTP 请求](http-client.md) | HTTP 方法，例如`GET`或`HTTP`为非标准方法 |
-| 每[数据库](database.md)条查询 | SQL操作和表，如`SELECT orders`，或者无表适用时单独操作 |
+| 每前进一个[工作流运行](workflows.md#events) | `workflow`和工作流名称（`workflow users.onboard`） |
+| 每次尝试[工作流步骤](workflows.md#steps) | `step`和步骤名称（`step charge card`） |
+| 每次尝试[传出 HTTP 请求](http-client.md) | HTTP 方法（`GET`），或非标准方法`HTTP` |
+| 每[数据库](database.md)条查询 | SQL 操作和表（`SELECT orders`），或无表适用时单独操作 |
 | 每个[数据库事务](database.md#transactions)开始、提交或回滚 | 嵌套事务的`BEGIN`、`COMMIT`或`ROLLBACK`以及`SAVEPOINT`或`RELEASE` |
-| 每[缓存](cache.md)次操作 | 操作名称，如`cache.get` |
-| 每个[Redis](redis.md)命令或管道 | 命令名称，如`GET`、`PIPELINE` |
+| 每[缓存](cache.md)次操作 | 操作名称（`cache.get`） |
+| 每个[Redis](redis.md)命令或管道 | 命令名称（`GET`）或`PIPELINE` |
 | 每[电子邮件](mail.md#tracing-and-logging)个渲染并发送 | `mail.render`或`mail.send` |
 | 每[SMS](sms.md)个已发送 | `sms.send` |
 
 当请求返回`5xx`状态、命令因错误退出、任务尝试、计划任务、勾选、后台任务、工作流运行或工作流步骤失败，或者数据库查询、缓存操作、Redis 命令、传出请求、邮件发送或 SMS 发送失败时，Laravel 将 Span 标记为失败。
 
-当您自己的代码在某个范围内失败时，例如处理函数返回`laravel::Error::msg("the payment gateway timed out")`，该范围会显示您的错误消息，因此您的跟踪工具会告诉您失败的原因。当错误来自 Laravel 时，跨度会显示简短的摘要，因为错误消息可以引用用户的数据。例如，引用无法转换的值的 PostgreSQL 错误显示`database error 22P02`，拒绝的传出请求显示`HTTP 404`，但没有响应正文，重新发送拒绝显示`Resend rejected the email with HTTP 422`，没有重新发送消息，Laravel 无法解码或编码为 JSON 的值显示`JSON error`而不引用该值。即使您的代码为 Laravel 错误添加了上下文，摘要也会获胜。每个失败的跨度还记录`error.type`，例如`22P02`、`404`或`timeout`，因此您可以在跟踪工具中对失败进行分组。您的日志和错误报告仍然会收到完整的错误。
+当你自己的代码在某个范围内失败时（例如，处理函数返回`laravel::Error::msg("the payment gateway timed out")`），该范围会显示你的错误消息，因此你的跟踪工具会告诉你失败的原因。当错误来自 Laravel 时，跨度会显示简短的摘要，因为错误消息可以引用你的用户数据。例如，引用无法转换的值的 PostgreSQL 错误显示`database error 22P02`，被拒绝的传出请求显示没有响应正文的`HTTP 404`，Resend 拒绝显示没有 Resend 消息的`Resend rejected the email with HTTP 422`，并且值 Laravel 无法解码或编码，因为 JSON 显示`JSON error`而不引用该值。即使你的代码将上下文添加到 Laravel 的错误中，摘要仍然有效。每个失败的跨度还记录`error.type`（`22P02`、`404`或`timeout`），因此你可以在跟踪工具中对失败进行分组。你的日志和错误报告仍然会收到完整的错误。
 
-Span 绝不包含绑定的查询参数、Redis 命令参数、电话号码或电子邮件地址、主题和正文。 Laravel 将查询 SQL 中的每个文字替换为`?`，因此`where email = 'taylor@laravel.com'`导出为`where email = ?`。传出请求的 URL 保留其查询字符串的参数名称，但将其值替换为`REDACTED`。
+Span 绝不包含绑定的查询参数、Redis 命令参数、电话号码或邮箱地址、主题和正文。Laravel 将查询 SQL 中的每个文字替换为`?`，因此`where email = 'taylor@laravel.com'`导出为`where email = ?`。传出请求的 URL 保留其查询字符串的参数名称，但将其值替换为`REDACTED`。使用[`redact_url`](http-client.md#authentication)发送的请求（包括 Slackwebhooks 和交互回复）仅保留方案和主机。
 
 当HTTP客户端重试请求时，每次尝试都是一个自己的跨度，每次重试记录`http.request.resend_count`。获得`503`然后成功的请求显示为一个失败的跨度，随后一个成功的跨度。
 
 > [!WARNING]
-> Laravel 导出请求的路径，例如`/reset-password/8f2c...`，以及写入的每个缓存键，并按原样导出您在跨度内记录的消息。不要将机密放入路径、缓存键或您自己的日志消息中。
+> Laravel 导出请求的路径（如`/reset-password/8f2c...`）和每个写入的缓存键，并按原样导出你在跨度内记录的消息。不要将机密放入路径、缓存键或你自己的日志消息中。
 
 当启用 OpenTelemetry 跟踪时，JSON 日志行还包括活动范围的`trace_id`和`span_id`，因此日志工具可以直接链接到跟踪。
 
@@ -151,7 +151,7 @@ let posts = load_posts(&user)
     .await?;
 ```
 
-Laravel 导出跨越`debug`级及以上，因此`trace_span!`不在导出的痕迹中。您[日志](logging.md)在某个范围内处于或高于您配置的日志级别的任何消息都会作为事件附加到该范围。 Laravel 自己的日志行仅附加其 ID、计数、持续时间和名称，并且有关错误的行显示错误的摘要，就像失败的跨度一样。 `log`邮件程序和 SMS 发送程序的消息预览保留在您的本地日志中，其他库记录的行（例如 SQLx 的语句行）也会保留在您的本地日志中，这些行引用您的 SQL 及其值。
+Laravel 导出跨度在`debug` 级别及以上，因此`trace_span!` 不在导出跟踪范围内。你[日志](logging.md)在某个范围内处于或高于你配置的日志级别的任何消息都会作为事件附加到该范围。Laravel 自己的日志行仅附加其 ID、计数、持续时间和名称，有关错误的行显示错误的摘要，就像失败的跨度一样。`log`邮件程序和 SMS 发送程序的消息预览保留在本地日志中，其他库记录的行（例如原始驱动调试行）也保留在本地日志中。
 
 用[`task::spawn`](tasks.md#spawned-tasks)生成的后台任务会自动继承活动范围。用`tokio::spawn`生成的任务则不然，因此它的查询出现在单独的跟踪中。
 
@@ -159,6 +159,15 @@ Laravel 导出跨越`debug`级及以上，因此`trace_span!`不在导出的痕�
 ## 跨服务的跟踪
 
 当一项服务调用另一项服务时，Laravel 使用 W3C 跟踪上下文标头自动传播跟踪。携带`traceparent`标头的传入请求会继续上游跟踪，每个[传出 HTTP 请求](http-client.md)发送一个`traceparent`标头，以便下游服务可以加入您的跟踪。
+
+如果你的应用直接为不受信任的客户端提供服务，并且不应采用调用者提供的`traceparent`或`tracestate`消息头（否则会让客户端选择跟踪 ID，影响`parentbased_*`采样，或将`tracestate`转发到下游服务），请在`src/app.rs`中的`with_logging`内禁用传入跟踪延续：
+
+```rust
+Application::configure()
+    .with_logging(|logging, _| {
+        logging.continue_incoming_traces(false);
+    })
+```
 
 [队列任务](queues.md)还会继续跟踪调度它的请求或命令，即使另一台服务器上的工作进程正在处理该任务。同样，当[调度程序](scheduling.md)运行计划的控制台命令时，Laravel 会将该命令的跨度链接到计划任务下方，以便整个`schedule:run`出现在单个跟踪中。由于 Laravel 通过`TRACEPARENT`和`TRACESTATE`环境变量传递跟踪上下文，因此通过`exec`或`shell`运行的外部程序读取这些变量会自动加入相同的跟踪。
 

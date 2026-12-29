@@ -12,7 +12,7 @@ Laravel 提供用于将 AI 构建到应用程序中的第一方软件包，无�
 <div class="content-list" markdown="1">
 
 - [Laravel 人工智能SDK](/docs/{{version}}/ai-sdk)为OpenAI、Anthropic、Gemini等AI提供商提供统一的API。使用它来构建代理及其工具、生成图像、转录音频、创建嵌入等等。
-- [Laravel 匡威](/docs/{{version}}/converse)将您的代理连接到 Slack、Telegram、GitHub 以及您应用程序自己页面上的网络聊天。
+- [Laravel Converse](/docs/{{version}}/converse)将你的智能体连接到 Slack、Telegram、GitHub、Microsoft Teams 以及你应用自己页面上的网络聊天。
 - [Laravel MCP](/docs/{{version}}/mcp)让AI客户端（例如ChatGPT和Claude）与您的应用程序交互，并让您的代理调用外部MCP服务器上的工具。
 - [Laravel 提升](/docs/{{version}}/boost)为编码代理提供 Claude Code 和 CursorLaravel等指南、文档和工具，以便他们编写准确的Laravel代码。
 
@@ -25,7 +25,7 @@ Laravel 提供用于将 AI 构建到应用程序中的第一方软件包，无�
 
 当您想要将 AI 添加到现有的Laravel应用程序时，请从[人工智能软件开发工具包](/docs/{{version}}/ai-sdk)开始。它为您提供了从您的PHP代码调用模型所需的一切，无论您是在总结文档、对支持票证进行分类，还是根据您自己的数据回答问题。
 
-当您希望用户在 Slack、Telegram、GitHub 或您自己页面上的聊天小部件中与您的客服人员聊天时，请添加[Laravel 匡威](/docs/{{version}}/converse)。 Converse 是可选的，因此您可以在需要聊天集成时安装它。
+如果希望用户在 Slack、Telegram、GitHub、Microsoft Teams 或自己网页上的聊天组件里与智能体对话，可以安装 [Laravel Converse](/docs/{{version}}/converse)。Converse 是可选组件，需要接入聊天功能时再安装即可。
 
 为了让ChatGPT、Claude等人工智能客户端读取您的应用程序的数据或为您的用户执行操作，请添加[Laravel MCP](/docs/{{version}}/mcp)。它允许您将应用程序的某些部分公开为 MCP 客户端可以调用的工具、资源和提示。它也可以在另一个方向上发挥作用：您的代理可以[连接到外部 MCP 服务器](/docs/{{version}}/mcp#client)，例如 GitHub 或 Linear，并使用这些服务器提供的工具。
 

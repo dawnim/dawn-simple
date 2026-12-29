@@ -164,7 +164,7 @@ Laravel 的可预测目录布局、强大的静态类型和内置测试辅助工
 
 - `AGENTS.md`为编码代理提供应用程序布局、验证命令和约定的简明概述，包括面向资源的处理函数、测试实践以及新代码所属的位置。
 - `CLAUDE.md`导入`@AGENTS.md`，因此查找任一文件的工具都会读取相同的指令。
-- `.agents/skills/` 拥有七个[代理技巧](https://agentskills.io)，代理在处理应用程序的特定区域时按需加载：
+- `.agents/skills/`可容纳八个[智能体技能](https://agentskills.io)，智能体在处理应用的特定区域时按需加载：
     - `writing-laravel-rust-apps`帮助代理找到已安装的框架文档，按域组织代码，编写精益的 CRUD 处理函数和子资源，在`src/actions/`下提取可重用的操作函数，并遵循 Laravel 的Rust习惯用法。
     - `database-and-models`涵盖`#[model]`结构、类型化列查询、预加载关系、只进迁移、框架表宏以及将每个模型的策略和工厂保存在同一文件中。
     - `validation-and-input`涵盖类型化正文验证（`Valid<T>`和`#[laravel::input]`）、宽松的查询结构（`Query<T>`和`#[laravel::query]`）、所需的授权属性和自定义验证规则。
@@ -172,6 +172,7 @@ Laravel 的可预测目录布局、强大的静态类型和内置测试辅助工
     - `queues-and-workflows`涵盖任务、队列任务、持久工作流程和事件/监听器之间的选择、声明模块以便发现属性、确定性工作流程步骤和精简计划回调。
     - `testing-laravel-rust-apps`指导代理在`tests/`下编写HTTP功能测试，使用`refresh_database`和模型工厂，伪造子系统，以及直接测试任务、监听器和调度逻辑。
     - `inertia-frontend`指导代理构建 Inertia v3、React、TypeScript 和 Tailwind CSS v4 页面、表单、共享 props 和 Vite Plus 资源。
+    - `upgrading-laravel-rust`指导智能体完成升级`laravel-rust`、阅读新版本的捆绑`docs/upgrade.md`、应用适用的重大变更迁移以及验证 Clippy 和测试。
 
 随着您的应用程序的增长，更新`AGENTS.md`和`.agents/skills/`。添加有关您的领域术语、自定义服务和内部约定的注释，以便每个代理会话都遵循您团队的模式。
 
@@ -183,7 +184,7 @@ Laravel 的可预测目录布局、强大的静态类型和内置测试辅助工
 `writing-laravel-rust-apps`技能包括一个小帮助程序脚本，用于打印当前`Cargo.lock`的已安装文档目录的路径：
 
 ```shell
-.agents/skills/writing-laravel-rust-apps/scripts/docs-path.sh
+node .agents/skills/writing-laravel-rust-apps/scripts/docs-path.mjs
 ```
 
 代理运行此脚本来读取`<docs>/documentation.md`并在编写代码之前打开他们正在开发的功能的确切指南。您可以随时运行该脚本来搜索或浏览与您的应用程序安装版本相匹配的离线指南。

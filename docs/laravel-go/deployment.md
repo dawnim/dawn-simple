@@ -39,7 +39,7 @@ GOOS=linux GOARCH=amd64 go build -o app .
 <a name="what-goes-on-the-server"></a>
 ## 服务器上发生了什么
 
-该二进制文件保存您的 Go 代码和视图，但您的应用程序在运行时仍会读取一些目录。将它们放在服务器上的二进制文件旁边：
+该二进制文件包含你的 Go 代码、你的视图和[翻译](localization.md)，但你的应用在运行时仍然会读取一些目录。将它们放在服务器上的二进制文件旁边：
 
 - `public/`，保存`npm run build`写入`public/build/`的资源
 - `storage/`，您的应用程序写入的内容，例如用于上传和日志文件
@@ -107,11 +107,11 @@ SERVER_SHUTDOWN_TIMEOUT=30
 ```go
 // bootstrap/app.go
 Middleware: func(m *laravel.Middleware, cfg *config.Config) {
-	m.Proxies = []string{"10.0.0.0/8"}
+	m.TrustedProxies = []string{"10.0.0.0/8"}
 },
 ```
 
-不确定要在该列表中添加什么？中间件指南的[信任代理](middleware.md#trusting-proxies)部分解释了要列出哪些地址，以及何时可以安全地信任每个代理。
+不确定要在该列表中添加什么？中间件指南的[信任代理](middleware.md#trusting-proxies)部分解释了要列出哪些地址，以及何时使用`"*"`信任调用代理就足够了。
 
 <a name="health-checks"></a>
 ### 健康检查
@@ -121,7 +121,7 @@ Middleware: func(m *laravel.Middleware, cfg *config.Config) {
 <a name="limiting-connections"></a>
 ### 限制连接
 
-默认情况下，Laravel 最多接受 8,192 个并发 TCP 连接（包括空闲的保持活动连接和打开的[事件流](responses.md#event-streams)），因此突然的流量高峰或缓慢的客户端泛滥不会耗尽服务器的内存。一旦服务器达到该限制，新连接就会等待，直到打开的连接关闭。
+默认情况下，Laravel 最多接受 8,192 个并发 TCP 连接（包括空闲的保持活动连接和打开的[事件流](responses.md#event-streams)），因此突然的流量峰值不会耗尽服务器的内存。一旦服务器达到该限制，新连接就会等待，直到打开的连接关闭。为了让慢速客户端无法保持这些连接，Laravel 关闭请求消息头时间超过 10 秒的连接，并结束正文停止到达 60 秒的请求。
 
 默认值适用于大多数应用程序，尽管您可以使用`SERVER_MAX_CONNECTIONS`环境变量进行调整：
 
@@ -130,6 +130,14 @@ SERVER_MAX_CONNECTIONS=2048
 ```
 
 降低内存受限服务器（例如 512 MB 容器）的限制，或者如果您的应用程序同时打开数千个长期连接，则提高该限制。您也可以设置`SERVER_MAX_CONNECTIONS=0`来取消限制。
+
+如果客户端上传请求体时有长时间的停顿，例如通过不可靠的移动网络进行大量上传，你可以使用`SERVER_BODY_TIMEOUT`环境变量给他们更多的时间，以秒为单位：
+
+```ini
+SERVER_BODY_TIMEOUT=120
+```
+
+设置`SERVER_BODY_TIMEOUT=0`会消除限制，让停止发送正文的客户端保持连接，直到请求的[超时](routing.md#timeouts)结束为止。该超时不包括表单的主体，表单的主体 Laravel 会在匹配路由之前读取，因此请保留该限制，除非服务器前面的代理强制执行自己的限制。
 
 <a name="running-migrations"></a>
 ## 运行迁移

@@ -118,6 +118,21 @@ Scout::removeFromSearchUsing(RemoveFromSearchUniquely::class);
 
 这些任务使用Laravel的[独特的工作锁定](/docs/{{version}}/queues#unique-jobs)来避免在匹配任务已排队时为相同的可搜索模型记录调度重复的排队索引操作。
 
+<a name="job-attempts-and-backoff"></a>
+#### 任务尝试次数与退避时间
+
+某些搜索引擎可能偶尔不可用或响应缓慢，导致 Scout 的索引工作失败。为了让你的搜索引擎有时间恢复，你可以通过在`config/scout.php`配置文件中添加`jobs`选项来配置`MakeSearchable`和`RemoveFromSearch`任务的[最大尝试次数](/docs/{{version}}/queues#max-attempts)，[退避](/docs/{{version}}/queues#dealing-with-failed-jobs)和[最大例外情况](/docs/{{version}}/queues#max-exceptions)：
+
+```php
+'jobs' => [
+    'tries' => 3,
+    'backoff' => [1, 5, 10],
+    'max_exceptions' => 2,
+],
+```
+
+如果你使用`Scout::makeSearchableUsing`或`Scout::removeFromSearchUsing`方法注册了自定义任务类别，则这些类别定义的任何`tries`、`backoff`或`maxExceptions`值将优先于这些选项。
+
 <a name="driver-prerequisites"></a>
 ## 驱动程序先决条件
 
@@ -231,6 +246,47 @@ class Post extends Model
 }
 ```
 
+或者，你可以使用`SearchUsing`属性列出模型的可搜索字段。Scout 将从这些字段构建模型的可搜索数组，因此你不需要定义`toSearchableArray`方法。你可以使用“点”表示法包含关联模型的属性，并使用`->`运算符包含 JSON 列中的值：
+
+```php
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+use Laravel\Scout\Attributes\SearchUsing;
+use Laravel\Scout\Searchable;
+
+#[SearchUsing(['title', 'body', 'meta->subtitle', 'author.name', 'tags.name'])]
+class Post extends Model
+{
+    use Searchable;
+}
+```
+
+该模型的可搜索数组将包含帖子的`title`和`body`、`meta`JSON 列中的`subtitle`、作者姓名及其标签名称列表。Scout 将在模型索引之前预加载`author`和`tags`关系。使用[数据库引擎](#database-engine)时，使用针对关联模型的表的“哪里存在”查询来搜索相关字段。
+
+`SearchUsing`属性是继承的，因此将使用相同的字段搜索扩展`Post`的模型。
+
+相关字段和 JSON 字段作为嵌套对象进行索引，因此上面的可搜索数组包含带有`name`键的`author`对象。如果你想在平面名称下索引字段，请使用字符串键为其指定别名：
+
+```php
+#[SearchUsing(['title', 'body', 'subtitle' => 'meta->subtitle', 'author' => 'author.name', 'tags' => 'tags.name'])]
+class Post extends Model
+{
+    use Searchable;
+}
+```
+
+别名字段在其别名下建立索引，因此该模型的可搜索数组包含`subtitle`、`author`和`tags`键。你可以在每个引擎上以及任何接受字段路径的地方使用[where 子句](#where-clauses)中的别名，例如`SearchUsingPrefix`属性。当使用数据库或集合引擎时，Scout 将别名上的 where 子句转换为针对关联模型或 JSON 列的查询：
+
+```php
+$posts = Post::search('Laravel')->where('author', 'Taylor Otwell')->get();
+```
+
+> [!NOTE]
+> 第三方引擎只能过滤模型可搜索数组中的字段，因此你过滤的任何字段都必须列在`SearchUsing`属性中。
+
 <a name="configuring-search-engines-per-model"></a>
 #### 配置模型引擎
 
@@ -325,6 +381,24 @@ public function toSearchableArray(): array
     ];
 }
 ```
+
+这些属性也可以与[SearchUsing](#configuring-searchable-data)属性一起分配给模型类。当`toSearchableArray`方法被赋予相同属性时，该方法上的属性优先：
+
+```php
+use Laravel\Scout\Attributes\SearchUsing;
+use Laravel\Scout\Attributes\SearchUsingFullText;
+use Laravel\Scout\Attributes\SearchUsingPrefix;
+
+#[SearchUsing(['id', 'name', 'email', 'bio', 'company.name'])]
+#[SearchUsingPrefix(['id', 'email', 'company.name'])]
+#[SearchUsingFullText(['bio'])]
+class User extends Model
+{
+    use Searchable;
+}
+```
+
+当搜索相关字段时，例如`company.name`、Scout 使用关联模型的搜索策略。例如，如果`Company`模型将`SearchUsingFullText`属性分配给其`name`列，则将使用全文索引搜索`company.name`字段。你也可以直接将`SearchUsingPrefix`属性分配给相关字段。
 
 > [!WARNING]
 > 在指定某列应使用全文查询约束之前，请确保该列已被分配[全文索引](/docs/{{version}}/migrations#available-index-types)。

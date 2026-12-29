@@ -72,7 +72,7 @@ cfg.Redis.Connections["sessions"] = config.RedisConnection{
 <a name="running-commands"></a>
 ## 运行命令
 
-使用上下文调用`redis.Default`来获取默认连接的客户端，该客户端对每个 Redis 命令都有一个方法。在处理函数中，将请求作为上下文传递。每个方法也获取上下文，并返回一个命令，其`Result`方法等待回复。例如，此处理函数会增加帖子的查看计数器并返回更新后的计数：
+使用上下文调用`redis.From`来获取默认连接的客户端，该客户端对每个 Redis 命令都有一个方法。在处理函数中，将请求作为上下文传递。每个方法也获取上下文，并返回一个命令，其`Result`方法等待回复。例如，这里理函数会增加帖子的查看计数器并返回更新后的计数：
 
 ```go
 package posts
@@ -90,7 +90,7 @@ func View(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	views, err := redis.Default(r).Incr(r, fmt.Sprintf("post:%d:views", id)).Result()
+	views, err := redis.From(r).Incr(r, fmt.Sprintf("post:%d:views", id)).Result()
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -104,7 +104,7 @@ func View(r *web.Request) *web.Response {
 每个命令的回复都有一个 Go 类型，例如`Get`对应`string`，`LRange`对应`[]string`，`Incr`对应`int64`，`HGetAll`对应`map[string]string`。查找丢失的列表或哈希会返回一个空集合，但在丢失的键上查找`Get`会返回错误`redis.Nil`，因此当需要丢失键时请检查它：
 
 ```go
-name, err := redis.Default(r).Get(r, "user:42:name").Result()
+name, err := redis.From(r).Get(r, "user:42:name").Result()
 if errors.Is(err, redis.Nil) {
 	name = "Guest"
 } else if err != nil {
@@ -149,7 +149,7 @@ func Update(r *web.Request) *web.Response {
 	}
 
 	key := fmt.Sprintf("user:%d:preferences", id)
-	if err := redis.Default(r).Set(r, key, data, 0).Err(); err != nil {
+	if err := redis.From(r).Set(r, key, data, 0).Err(); err != nil {
 		return web.Fail(err)
 	}
 
@@ -162,7 +162,7 @@ func Show(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	data, err := redis.Default(r).Get(r, fmt.Sprintf("user:%d:preferences", id)).Bytes()
+	data, err := redis.From(r).Get(r, fmt.Sprintf("user:%d:preferences", id)).Bytes()
 	if errors.Is(err, redis.Nil) {
 		return web.JSON(Preferences{Theme: "light"})
 	} else if err != nil {
@@ -183,7 +183,7 @@ func Show(r *web.Request) *web.Response {
 <a name="choosing-a-connection"></a>
 ### 选择连接
 
-调用`redis.Default`访问默认连接，或者调用`redis.Connection`并输入名称来访问另一个配置的连接：
+调用`redis.From`访问默认连接，或者调用`redis.Connection`并输入名称来访问另一个配置的连接：
 
 ```go
 reports := redis.Connection(r, "reports")
@@ -204,13 +204,13 @@ if err := reports.Expire(r, "report:42", time.Hour).Err(); err != nil {
 要将回复解码为不同类型，例如原始字节或数字，请调用`Bytes`、`Int`或`Bool`等方法代替`Result`：
 
 ```go
-avatar, err := redis.Default(r).Get(r, "avatar:42").Bytes()
+avatar, err := redis.From(r).Get(r, "avatar:42").Bytes()
 ```
 
 对于客户端没有方法的命令，将命令及其参数传递给`Do`，然后用`Text`，`Int64`，`Slice`或其其他方法读取回复：
 
 ```go
-info, err := redis.Default(r).Do(r, "CLIENT", "INFO").Text()
+info, err := redis.From(r).Do(r, "CLIENT", "INFO").Text()
 ```
 
 <a name="pipelines-and-transactions"></a>
@@ -222,7 +222,7 @@ info, err := redis.Default(r).Do(r, "CLIENT", "INFO").Text()
 
 ```go
 func (*ResetViews) Run(ctx context.Context, c *console.Console) error {
-	_, err := redis.Default(ctx).Pipelined(ctx, func(pipe redis.Pipeliner) error {
+	_, err := redis.From(ctx).Pipelined(ctx, func(pipe redis.Pipeliner) error {
 		for id := 1; id <= 1000; id++ {
 			pipe.Set(ctx, fmt.Sprintf("post:%d:views", id), 0, 0)
 		}
@@ -239,7 +239,7 @@ func (*ResetViews) Run(ctx context.Context, c *console.Console) error {
 ```go
 var userVisits, totalVisits *redis.IntCmd
 
-_, err := redis.Default(r).TxPipelined(r, func(tx redis.Pipeliner) error {
+_, err := redis.From(r).TxPipelined(r, func(tx redis.Pipeliner) error {
 	userVisits = tx.Incr(r, "user_visits")
 	totalVisits = tx.Incr(r, "total_visits")
 
@@ -270,7 +270,7 @@ end
 return counter
 `)
 
-counter, err := countVisit.Run(r, redis.Default(r), []string{"first-counter", "second-counter"}).Int64()
+counter, err := countVisit.Run(r, redis.From(r), []string{"first-counter", "second-counter"}).Int64()
 ```
 
 想了解更多关于Redis脚本编写的知识，请查看[Redis Lua 脚本文档](https://redis.io/docs/latest/develop/programmability/eval-intro/)。
@@ -290,7 +290,7 @@ if err != nil {
 	return web.Fail(err)
 }
 
-if err := redis.Default(r).Publish(r, "orders", message).Err(); err != nil {
+if err := redis.From(r).Publish(r, "orders", message).Err(); err != nil {
 	return web.Fail(err)
 }
 ```
@@ -299,7 +299,7 @@ if err := redis.Default(r).Publish(r, "orders", message).Err(); err != nil {
 
 ```go
 func (*WatchOrders) Run(ctx context.Context, c *console.Console) error {
-	subscription := redis.Default(ctx).Subscribe(ctx, "orders")
+	subscription := redis.From(ctx).Subscribe(ctx, "orders")
 	defer subscription.Close()
 
 	messages := subscription.Channel()
@@ -339,7 +339,7 @@ func (*WatchOrders) Run(ctx context.Context, c *console.Console) error {
 例如，该工作人员等待`uploads`列表中的某个项目最多 5 秒，返回列表名称和项目，或超时时返回`redis.Nil`：
 
 ```go
-upload, err := redis.Default(ctx).BLPop(ctx, 5*time.Second, "uploads").Result()
+upload, err := redis.From(ctx).BLPop(ctx, 5*time.Second, "uploads").Result()
 ```
 
 阻塞命令会等待您要求的时间，甚至超过客户端的响应超时，并在其上下文结束时停止等待。
@@ -352,10 +352,10 @@ Redis 重启或故障转移后，客户端会为后续命令自动建立新连�
 <a name="adding-connections-at-runtime"></a>
 ## 在运行时添加连接
 
-当您的应用程序运行后才知道 Redis 连接的 URL 时，例如从您的数据库加载团队自己的服务器，您可以在`redis.From`上添加或替换为`Add`的连接。您可以从处理函数、控制台命令或任务中调用它：
+当你的应用运行后才知道 Redis 连接的 URL 时，例如从你的数据库加载团队自己的服务器，你可以在`redis.Manager`上添加或替换为`Add`的连接。你可以从处理函数、控制台命令或任务中调用它：
 
 ```go
-redis.From(ctx).Add("team:"+team.Slug, config.RedisConnection{URL: team.RedisURL})
+redis.Manager(ctx).Add("team:"+team.Slug, config.RedisConnection{URL: team.RedisURL})
 
 keys, err := redis.Connection(ctx, "team:"+team.Slug).DBSize(ctx).Result()
 ```
@@ -365,7 +365,7 @@ keys, err := redis.Connection(ctx, "team:"+team.Slug).DBSize(ctx).Result()
 由于添加的连接会一直保留在内存中直至被删除，因此在停用动态连接时（例如删除团队后），请务必调用`Remove`。 `Remove`关闭连接的客户端，并且仍在其上运行的任何命令都会失败：
 
 ```go
-if err := redis.From(ctx).Remove("team:" + team.Slug); err != nil {
+if err := redis.Manager(ctx).Remove("team:" + team.Slug); err != nil {
 	return err
 }
 ```

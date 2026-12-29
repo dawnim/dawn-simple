@@ -47,6 +47,7 @@
     - [在对话中使用存储的文件](#using-stored-files-in-conversations)
 - [矢量存储后端](#vector-stores)
     - [将文件添加到存储后端](#adding-files-to-stores)
+    - [列出向量存储中的文档](#listing-store-documents)
 - [用途](#usage)
 - [故障转移](#failover)
 - [测试](#testing)
@@ -65,6 +66,8 @@
 ## 简介
 
 [Laravel 人工智能SDK](https://github.com/laravel/ai)提供了统一的、富有表现力的 API，用于与 OpenAI、Anthropic、Gemini 等 AI 提供商进行交互。借助 AI SDK，您可以使用工具和结构化输出构建智能代理、生成图像、合成和转录音频、创建矢量嵌入等等 - 所有这些都使用一致的、Laravel友好的界面。
+
+使用 [Laravel Converse](/docs/{{version}}/converse) 可将智能体接入 Slack、Telegram、GitHub 或网页聊天。如果想从配置齐全的项目开始构建智能体，可以使用 [Agent Kit](/docs/{{version}}/agent-kit)。
 
 <a name="installation"></a>
 ## 安装
@@ -100,6 +103,7 @@ DEEPSEEK_API_KEY=
 ELEVENLABS_API_KEY=
 GEMINI_API_KEY=
 GROQ_API_KEY=
+LARAVEL_CLOUD_MODEL_GATEWAY_API_KEY=
 MISTRAL_API_KEY=
 OLLAMA_API_KEY=
 OPENAI_API_KEY=
@@ -304,13 +308,13 @@ AI SDK 支持各种提供商的功能。下表总结了每个功能可用的提�
 
 | 特点 | 供应商 |
 |---|---|
-| 文字 | OpenAI、OpenAI 兼容、Anthropic、Gemini、Azure、Bedrock、Groq、xAI、DeepSeek、Mistral、Ollama、OpenRouter、Cohere |
+| 文字 | OpenAI、OpenAI Compatible、Anthropic、Gemini、Azure、Bedrock、Groq、xAI、DeepSeek、Mistral、Ollama、OpenRouter、Cohere、Laravel Cloud |
 | 图片 | OpenAI、Gemini、xAI、Azure、Bedrock、OpenRouter |
 | TTS | OpenAI、ElevenLabs、Gemini、Mistral、OpenRouter |
 | STT | OpenAI、OpenAI 兼容、ElevenLabs、Groq、Mistral、Gemini、OpenRouter |
-| 嵌入 | OpenAI、OpenAI 兼容、Gemini、Azure、Bedrock、Cohere、Mistral、Jina、VoyageAI、Ollama、OpenRouter |
+| 向量嵌入 | OpenAI、OpenAI Compatible、Gemini、Azure、Bedrock、Cohere、米斯特拉尔、吉娜、VoyageAI、Ollama、OpenRouter、Laravel Cloud |
 | 重新排名 | Cohere、Jina、VoyageAI、Bedrock、OpenRouter |
-| 分类 | OpenAI、OpenAI 兼容、Gemini、TypeSafe、OpenRouter |
+| 分类 | OpenAI, OpenAI Compatible, Gemini, TypeSafe, OpenRouter, Laravel Cloud |
 | 文件 | OpenAI、Anthropic、Gemini、Azure、OpenRouter |
 
 </div>
@@ -601,6 +605,16 @@ $response->conversationId;
 $response->userMessageId;
 $response->assistantMessageId;
 ```
+
+默认情况下，AI SDK 通过发出额外的 AI 请求为每个新对话生成标题。如果你想禁用 AI 生成的对话标题，你可以在应用的`config/ai.php`配置文件中将`ai.conversations.generate_title`配置选项设置为`false`：
+
+```php
+'conversations' => [
+    'generate_title' => false,
+],
+```
+
+当 AI 生成的对话标题被禁用时，初始提示词的截断版本将被用作对话的标题。
 
 <a name="conversation-participants"></a>
 #### 对话参与者
@@ -967,7 +981,9 @@ return (new SalesCoach)
 <a name="frontend-integration"></a>
 #### 前端集成
 
-使用 Vercel 的`useChat`或 CopilotKit 等库构建的聊天界面已经呈现消息、工具调用和批准提示，因此您的应用程序只需要处理它们发送的请求。每个请求都包含对话历史记录、最新的用户消息以及任何工具批准响应。
+要向应用页面添加聊天界面，请使用[Laravel Converse 网络聊天](/docs/{{version}}/converse#web-chat)。
+
+如果你使用 Vercel 的`useChat`或 CopilotKit 等库构建自己的界面，你的应用只需要处理它发送的请求。每个请求都包含对话历史记录、最新的用户消息以及任何工具审批响应。
 
 `Vercel::chat`和`AgentUserInteraction::chat`方法将此类请求转换为可以直接传递给代理的`stream`方法的对象：
 
@@ -2109,8 +2125,26 @@ class SalesCoach implements Agent
 
 或者，可以通过顶级`cache_control` [提供者选项](#provider-options)启用Anthropic的自动缓存。这会在请求的最后一个块之后放置一个断点，因此断点会随着会话的增长而前进，并且每个回合都会从缓存中读取前一个回合。两种机制可以结合起来。
 
+使用 `CacheMessages` 特性可以获得与自动缓存相同的效果。它在最后一条消息后设置缓存断点，随着对话增长，断点也会随之向后移动。可以传入可选的 `'1h'` 指定缓存有效期。`anthropic`、`bedrock` 和 `openrouter` 均支持这项特性：
+
+```php
+use Laravel\Ai\Attributes\CacheMessages;
+use Laravel\Ai\Attributes\CacheToolDefinitions;
+
+#[CacheToolDefinitions]
+#[CacheMessages]
+class SalesCoach implements Agent
+{
+    use Promptable;
+
+    // ...
+}
+```
+
+如果你还传递了顶级`cache_control`服务商选项，则它优先于`CacheMessages`属性。
+
 > [!WARNING]
-> 由于提供程序按照工具、指令和消息的顺序构建提示，因此缓存指令一小时也需要缓存工具定义一小时。将两者混合会抛出`InvalidArgumentException`。
+> 服务商按工具、指令、消息的顺序构建提示词，因此有效期为一小时的缓存断点不能放在有效期更短的断点之后。例如，可以搭配使用 `#[CacheToolDefinitions('1h')]` 和 `#[CacheInstructions('5m')]`，但同时使用 `#[CacheInstructions('1h')]` 和 `#[CacheToolDefinitions('5m')]` 会抛出 `InvalidArgumentException`。同理，如果指令或工具定义的缓存时间不足一小时，将 `CacheMessages` 特性或顶层 `cache_control` 选项设为一小时也会引发异常。
 
 <a name="human-tool-approval"></a>
 ## 人力工具批准
@@ -2874,7 +2908,7 @@ $result->meta->provider;
 <a name="classifying-images"></a>
 ### 图像分类
 
-当使用 OpenAI、OpenAI 兼容、Gemini、TypeSafe 或 OpenRouter 提供程序时，通过将图像作为第二个参数传递给`of`方法，可以将图像与给定内容一起分类。可以使用相同的[用于附件的文件类](#attachments)创建图像：
+当使用 OpenAI、OpenAI 兼容、Gemini、TypeSafe、OpenRouter 或 Laravel Cloud 服务商时，通过将图像作为第二个参数传递给`of`方法，可以将图像与给定内容一起分类。可以使用相同的[用于附件的文件类](#attachments)创建图像：
 
 ```php
 use Laravel\Ai\Classification;
@@ -3192,6 +3226,42 @@ $store->remove('file_id');
 $store->remove('file_abc123', deleteFile: true);
 ```
 
+<a name="listing-store-documents"></a>
+### 列出向量存储中的文档
+
+**支持的服务商：** OpenAI, Azure, Gemini
+
+要列出向量存储中的文档，可以调用 `documents` 方法。它返回一个[惰性集合](/docs/{{version}}/collections#lazy-collections)，只在遍历时才向服务商逐页请求文档：
+
+```php
+use Laravel\Ai\Stores;
+
+$store = Stores::get('store_id');
+
+foreach ($store->documents() as $document) {
+    $document->id;
+    $document->fileId;
+    $document->status;
+    $document->metadata;
+}
+```
+
+`status` 属性是 `Laravel\Ai\Enums\StoreDocumentStatus` 枚举值，可取 `Completed`、`Pending` 或 `Failed`。如果服务商不提供状态，该属性为 `null`。可以用 `completed` 方法判断服务商是否已处理完文档。添加文件时附带的元数据会以数组形式返回。
+
+文档的 ID 并不总是与创建它的文件的 ID 相同，因此你应该将文档本身或其`id`传递给`remove`方法。Gemini 不返回原始文件的 ID，因此 Gemini 存储的`fileId`属性将为`null`。
+
+删除文档会改变服务商返回的分页结果，因此应先用 `collect` 方法收集所有待删除的文档，再执行删除操作：
+
+```php
+use Laravel\Ai\Enums\StoreDocumentStatus;
+use Laravel\Ai\Responses\Data\StoreDocument;
+
+$store->documents()
+    ->filter(fn (StoreDocument $document) => $document->status === StoreDocumentStatus::Failed)
+    ->collect()
+    ->each(fn (StoreDocument $document) => $store->remove($document));
+```
+
 <a name="usage"></a>
 ## 用途
 
@@ -3289,7 +3359,6 @@ $response = (new SalesCoach)->prompt(
 
 ```php
 use App\Ai\Agents\SalesCoach;
-use Laravel\Ai\Prompts\AgentPrompt;
 
 // Automatically generate a fixed response for every prompt...
 SalesCoach::fake();
@@ -3301,8 +3370,8 @@ SalesCoach::fake([
 ]);
 
 // Dynamically handle prompt responses based on the incoming prompt...
-SalesCoach::fake(function (AgentPrompt $prompt) {
-    return 'Response for: '.$prompt->prompt;
+SalesCoach::fake(function (string $prompt) {
+    return 'Response for: '.$prompt;
 });
 ```
 
@@ -3848,6 +3917,21 @@ $store->add(Document::fromString('Hello, World!', 'text/plain')->as('hello.txt')
 
 $store->assertAdded(fn (StorableFile $file) => $file->name() === 'hello.txt');
 $store->assertAdded(fn (StorableFile $file) => $file->content() === 'Hello, World!');
+```
+
+当存储操作被模拟时，添加到存储中的文件将由存储的`documents`方法返回，而删除的文件则不会。你还可以使用`withDocuments`方法用文档播种假商店，该方法接受文件 ID 或`StoreDocument`实例：
+
+```php
+use Laravel\Ai\Enums\StoreDocumentStatus;
+use Laravel\Ai\Responses\Data\StoreDocument;
+use Laravel\Ai\Stores;
+
+Stores::fake()->withDocuments('store_id', [
+    'file_id',
+    new StoreDocument('document_id', status: StoreDocumentStatus::Pending),
+]);
+
+$documents = Stores::get('store_id')->documents();
 ```
 
 <a name="events"></a>

@@ -27,7 +27,7 @@
 <a name="introduction"></a>
 ## 简介
 
-功能标志可让您逐步推出新功能，而无需每一步都进行部署。您可以首先为您的员工启用新的 API，然后将其扩展到百分之一的客户，最后为所有人启用。您还可以运行 A/B 实验，例如向每个用户显示“立即购买”按钮的三种颜色中的一种，并保留最畅销的颜色。
+功能标志可让你逐步推出新功能，而无需每一步都进行部署。你可以首先为你的员工启用新的 API，然后将其扩展到百分之一的客户，最后为所有人启用。你还可以运行 A/B 实验，例如向每个用户显示“立即购买”按钮的三种颜色之一，并保留最畅销的颜色。
 
 在 Laravel 中，功能是一个 Go 函数，它决定该功能对于用户、团队或整个应用程序的第一个价值。 Laravel 存储该值，因此用户在以后的每个请求中都会得到相同的答案，直到您更改或忘记它。 `feature`包定义您的功能，并使用您传递给它的上下文（例如处理函数中的请求）检查它们。
 
@@ -153,7 +153,7 @@ import (
 
 var NewEditor = feature.Define("new_editor", func(ctx context.Context, user *models.User) (bool, error) {
 	published, err := model.Query[models.Post]().
-		Where("user_id", "=", user.ID).
+		WhereEq("user_id", user.ID).
 		WhereNotNull("published_at").
 		Count(ctx)
 	if err != nil {
@@ -171,7 +171,7 @@ var NewEditor = feature.Define("new_editor", func(ctx context.Context, user *mod
 <a name="rich-values"></a>
 ## 富类型值
 
-并非所有功能都打开或关闭。对于多个变体的实验，例如测试“立即购买”按钮的三种颜色，请以`encoding/json`可以编码的任何类型从函数返回变体。类型的零值，例如`""`或 nil 指针，意味着该功能处于非活动状态：
+并非所有功能都打开或关闭。对于多个变体的实验（例如，测试“立即购买”按钮的三种颜色），从函数返回变体，采用`encoding/json`可以编码的任何类型。该类型的零值（`""`或零指针）意味着该功能处于非活动状态：
 
 ```go
 // features/features.go
@@ -193,7 +193,7 @@ var PurchaseButton = feature.Define(
 )
 ```
 
-Laravel 将丰富的值存储为 JSON，例如`"seafoam-green"`。如果存储的值不再解码为功能的类型，例如在将类型从字符串更改为结构之后，Laravel 会再次运行该函数并存储新结果。
+Laravel 将丰富的值存储为 JSON（如`"seafoam-green"`）。如果存储的值不再解码为特征的类型，例如将类型从字符串更改为结构体后，Laravel 将再次运行该函数并存储新结果。
 
 <a name="checking-features"></a>
 ## 检查功能
@@ -311,7 +311,7 @@ var HolidayBanner = feature.Define(
 <a name="application-wide-features"></a>
 ### 应用范围的功能
 
-当一项功能对每个人都有一个值时，例如宣布定期维护的横幅，请使用用`feature.Global`代替范围的函数来定义它：
+当一项功能对每个人都有一个价值时，例如宣布定期维护的横幅，请使用一个用`feature.Global`代替范围的函数来定义它：
 
 ```go
 var MaintenanceBanner = feature.Define(
@@ -358,7 +358,7 @@ func API(route *routing.Router, cfg *config.Config) {
 }
 ```
 
-如需多个功能，请为每个功能附加一个`RequireFeature`。要在功能处于非活动状态时返回不同的响应，例如重定向到升级页面，请将处理函数传递给`Otherwise`，该处理函数将代替路由的处理函数运行：
+如需多个功能，请为每个功能附加一个`RequireFeature`。要在功能处于非活动状态时返回不同的响应（例如重定向到升级页面），请将处理函数传递给`Otherwise`，该处理函数将代替路由的处理函数运行：
 
 ```go
 route.Middleware(
@@ -373,7 +373,7 @@ route.Middleware(
 ```go
 route.Middleware(
 	middleware.RequireFeature(features.BillingV2).For(func(r *web.Request) (*models.Team, error) {
-		team, err := model.FromRoute[models.Team](r, "team")
+		team, err := model.FromRoute[models.Team](r)
 
 		return &team, err
 	}),
@@ -383,7 +383,7 @@ route.Middleware(
 <a name="sharing-features-with-pages"></a>
 ### 与页面共享功能
 
-您的页面通常需要功能值来显示或隐藏部分 UI，例如链接或按钮的颜色。 `All`返回范围类型的每个特征的值，以存储的名称为键。非活动功能是`false`，丰富的值是变体本身，例如`"seafoam-green"`，因此映射会编码为您的页面可以读取的 JSON：
+你的页面通常需要功能值来显示或隐藏部分 UI，例如链接或按钮的颜色。`All`返回范围类型的每个特征的值，以存储的名称为键。不活动的功能是`false`，丰富的值是变体本身（例如，`"seafoam-green"`），因此 map 编码为你的页面可以读取的 JSON：
 
 ```json
 { "new_api": true, "purchase-button": "seafoam-green", "holiday_banner": false }
@@ -411,7 +411,7 @@ func share(r *web.Request) (inertia.Props, error) {
 
 `feature.For(user).All`中的映射遗漏了应用程序范围内的功能。如果您的页面也需要这些，请添加`feature.All(r)`返回的映射。
 
-如果您的页面是[视图](views.md)，则每个视图都有一个内置的`feature`功能，该功能可以根据登录用户的存储名称检查功能，或者全局检查应用程序范围的功能。不活动的功能返回其类型的零值（例如`false`或`""`），丰富的值返回值本身，没有功能的名称将导致渲染失败：
+如果你的页面是[意见](views.md)，则每个视图都有一个内置的`feature`功能，该功能可以根据登录用户的存储名称检查功能，或者全局检查应用范围的功能。不活动的功能返回其类型的零值（`false`或`""`），丰富的值返回值本身，并且没有功能的名称会导致渲染失败：
 
 ```html
 {{if feature "new_api"}}
@@ -480,7 +480,7 @@ var NewCheckout = feature.Define(
 <a name="updating-values"></a>
 ## 更新值
 
-您可以自己更新作用域的存储值，例如让客户从处理函数、命令或任务提前访问新 API：
+你可以自己从处理函数、命令或任务更新作用域的存储值（例如，让客户尽早访问新 API）：
 
 ```go
 flags := feature.For(user)
@@ -515,7 +515,7 @@ err = feature.ForEveryone().ActivateWith(r, features.PurchaseButton, features.Se
 laravel feature:purge new_api purchase-button
 ```
 
-在没有名称的情况下运行`feature:purge`会清除每个存储的特征，因此每个特征都会被重新决定。要保留某些功能，请为您保留的每个功能传递一次`--except`。您还可以通过`--except-defined`，例如在部署期间，仅清除`Options.Features`中不再存在的功能：
+在没有名称的情况下运行`feature:purge`会清除每个存储的特征，因此每个特征都会被重新决定。要保留某些功能，请为你保留的每个功能传递一次`--except`。你还可以通过`--except-defined`（例如，在部署期间）仅清除`Options.Features`中不再存在的功能：
 
 ```shell
 laravel feature:purge --except-defined
@@ -556,7 +556,7 @@ func UpdateFeature(r *web.Request) *web.Response {
 		return web.Abort(http.StatusNotFound)
 	}
 
-	user, err := model.FromRoute[models.User](r, "user")
+	user, err := model.FromRoute[models.User](r)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -569,7 +569,7 @@ func UpdateFeature(r *web.Request) *web.Response {
 }
 ```
 
-该值必须是功能类型编码的值，例如`"seafoam-green"`代表`features.SeafoamGreen`，`false`或`null`则停用该功能。当该值不适合特征的类型时，Laravel 会响应`422`来命名该特征并且不存储任何内容。要列出您的应用程序定义的每个功能，请致电`feature.Defined(r)`。
+该值必须是该功能的类型编码的值（例如`"seafoam-green"`代表`features.SeafoamGreen`），而`false`或`null`则停用该功能。当该值不适合特征的类型时，Laravel 会响应`422`，命名该特征并且不存储任何内容。要列出你的应用定义的每个功能，请调用`feature.Defined(r)`。
 
 <a name="feature-stores-of-your-own"></a>
 ## 自定义功能开关存储
@@ -637,7 +637,7 @@ func TestTheNewAPIListsServers(t *testing.T) {
 }
 ```
 
-要在测试中途更改值，请再次调用`feature.Fake`。要为每个范围返回不同的值，请使用采用功能范围的函数（例如`*models.User`）调用`feature.FakeUsing`，并返回范围的值：
+要在测试中途更改值，请再次调用`feature.Fake`。要为每个范围返回不同的值，请使用接受功能范围（如`*models.User`）的函数调用`feature.FakeUsing`并返回范围的值：
 
 ```go
 feature.FakeUsing(client.Context(), features.NewAPI, func(user *models.User) bool {

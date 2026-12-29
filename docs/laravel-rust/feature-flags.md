@@ -52,13 +52,13 @@
 laravel::feature::table!();
 ```
 
-如果您想自定义表，例如使用不同的表名称或添加列，请将宏替换为它代表的迁移并进行编辑：
+如果你想自定义表（例如，使用不同的表名称或添加列），请将宏替换为它代表的迁移并进行编辑：
 
 ```rust
 // database/migrations/2026_01_01_000000_create_features_table.rs
-use laravel::db::AnyTransaction;
+use laravel::db::Transaction;
 
-pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     tx.schema()
         .create("features", |table| {
             table.id();
@@ -115,7 +115,7 @@ pub fn new_servers_api(user: &User) -> bool {
 }
 ```
 
-您还可以使用`name`为模板或管理页面的标志提供更清晰的标识符，例如`purchase-button`。
+你还可以使用`name`为模板或管理页面的标志提供更清晰的标识符（例如`purchase-button`）。
 
 <a name="services-and-config"></a>
 ### 异步功能、服务和配置
@@ -146,7 +146,7 @@ pub async fn new_editor(user: &User) -> laravel::Result<bool> {
 <a name="rich-values"></a>
 ## 富类型值
 
-并非每个功能都是简单的布尔值。对于多变体实验（例如测试“立即购买”按钮的三种颜色），返回`Option<T>`，其中`Some(value)`对该变体有效，而`None`无效。值类型必须实现`Serialize`、`Deserialize`、`Clone`：
+并非每个功能都是简单的布尔值。对于多变体实验（例如，测试“立即购买”按钮的三种颜色），返回`Option<T>`，其中`Some(value)`对该变体有效，而`None`无效。值类型必须实现`Serialize`、`Deserialize`、`Clone`：
 
 ```rust
 use laravel::feature::flag;
@@ -172,7 +172,7 @@ pub fn purchase_button(user: &User) -> Option<ButtonColor> {
 }
 ```
 
-Laravel 将丰富的值存储为 JSON，例如`"seafoam-green"`。如果存储的值无法再反序列化为预期类型（例如，删除枚举变体后），Laravel 会重新运行 flag 函数并存储新结果。
+Laravel 将丰富的值存储为 JSON（`"seafoam-green"`）。如果存储的值无法再反序列化为预期类型（例如，删除枚举变体后），Laravel 重新运行标志函数并存储新结果。
 
 <a name="checking-features"></a>
 ## 检查功能
@@ -298,7 +298,7 @@ pub async fn home(auth: Auth<User>) -> laravel::Result<Response> {
 <a name="application-wide-features"></a>
 ### 应用范围的功能
 
-当某个功能对每个人都有单一值时，例如计划维护横幅，请定义一个不带范围参数的`#[flag]`函数：
+当某个功能对每个人都有单一值时（例如计划维护横幅），请定义一个不带范围参数的`#[flag]`函数：
 
 ```rust
 use laravel::feature::flag;
@@ -442,7 +442,7 @@ user.features().deactivate(features::new_api).await?;
 user.features().forget(features::purchase_button).await?;
 ```
 
-使用`activate`作为布尔标志，使用`activate_with`作为丰富值标志。调用`forget`会删除存储的行，以便下一次检查重新运行标志函数。对于应用程序范围的功能，调用匹配的顶级函数，例如`feature::deactivate(features::maintenance_banner).await?`。
+使用`activate`作为布尔标志，使用`activate_with`作为丰富值标志。调用`forget`会删除存储的行，以便下一次检查重新运行标志函数。对于应用范围的功能，调用匹配的顶级函数，如`feature::deactivate(features::maintenance_banner).await?`。
 
 <a name="every-scope-at-once"></a>
 ### 同时针对所有作用域
@@ -515,7 +515,7 @@ pub async fn update(
 }
 ```
 
-JSON 值必须反序列化为标志的预期类型（例如`ButtonColor::SeafoamGreen`对应`"seafoam-green"`）。无效的 JSON 值会返回命名标志的`422`响应，而不修改存储。要列出应用程序中定义的每个标志，请调用`feature::defined()`。
+JSON 值必须反序列化为标志的预期类型（`true`对应`bool`标志，`"seafoam-green"`对应`ButtonColor::SeafoamGreen`）。无效的 JSON 值会返回命名标志的`422`响应，而不修改存储。要列出应用中定义的每个标志，请调用`feature::defined()`。
 
 <a name="custom-stores"></a>
 ## 定制店
@@ -579,7 +579,7 @@ impl FeatureStore for RedisFeatureStore {
 }
 ```
 
-`add`必须以原子方式检查和插入（例如忽略唯一键冲突的插入），以便并发的首次检查在一个值上达成一致。由远程功能标志服务支持的存储后端还可以实现`defined_for`来公开Rust中未声明的标志，调用者可以通过`user.features().find(name)`进行查找。
+`add`必须以原子方式检查和插入（例如，插入忽略唯一键冲突），以便并发的首次检查在一个值上达成一致。由远程功能标志服务支持的商店还可以实现`defined_for`来公开 Rust 中未声明的标志，调用者可以通过`user.features().find(name)`进行查找。
 
 在`with_services`内的`src/app.rs`中注册您的自定义存储后端，然后用`FEATURE_STORE=redis`选择它：
 
@@ -615,7 +615,7 @@ async fn the_new_api_lists_servers(app: Application) {
 }
 ```
 
-要为每个范围返回不同的值，请使用带有标志范围参数的闭包调用`feature::fake_using`（例如`&User`）：
+要为每个范围返回不同的值，请使用带有标志范围参数（`&User`）的闭包调用`feature::fake_using`：
 
 ```rust
 feature::fake_using(features::new_api, |user| user.id == 1);

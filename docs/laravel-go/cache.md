@@ -80,7 +80,7 @@ CACHE_STORE=database
 
 当您的应用程序在单个服务器上运行并且不需要其缓存来重新启动时，`memory`存储可以很好地工作。
 
-Laravel 将`CACHE_PREFIX`放在每个缓存键前面，因此共享存储的应用程序不会读取彼此的值。前缀默认为根据应用程序名称构建的前缀，例如`laravel_cache_`。
+Laravel 将`CACHE_PREFIX`放在每个缓存键的前面，因此共享存储的应用不会读取彼此的值。前缀默认为根据应用名称构建的前缀（如`laravel_cache_`）。
 
 <a name="the-database-store"></a>
 ### 数据库存储
@@ -140,12 +140,12 @@ CACHE_FAILOVER_STORES=redis,database
 <a name="using-several-stores"></a>
 ### 使用多个存储后端
 
-大多数应用程序只需要`CACHE_STORE`选择的存储后端。有时您还需要第二个存储，例如将报告保存在数据库中，而其他所有内容都在 Redis 中。将存储后端名称传递给`cache.Named`，它返回一个`*cache.Cache`，其中包含该页面上每个函数的方法：
+大多数应用只需要`CACHE_STORE`选择的商店。有时你还需要第二个存储，例如将报告保存在数据库中，而其他所有内容都在 Redis 中。将商店名称传递给`cache.Use`，它返回一个`*cache.Cache`，其中包含该页面上每个函数的方法：
 
 ```go
-reports := cache.Named(r, "database")
+reports := cache.Use("database")
 
-total, err := reports.Remember[int](
+total, err := reports.Remember(
 	r,
 	"reports:total",
 	time.Hour,
@@ -155,12 +155,12 @@ total, err := reports.Remember[int](
 )
 ```
 
-`cache.Named`取[存储后端表](#configuration)、[自己的存储后端](#cache-stores-of-your-own)或[包](packages.md)添加的任意店铺名称。命名一个不存在的存储，或者在没有数据库的应用程序中命名`database`存储，会出现panic，并显示一条消息，说明要修复的内容。
+`cache.Use`取[商店表](#configuration)、[自己的商店](#cache-stores-of-your-own)或[扩展包](packages.md)添加的任意店铺名称。命名一个不存在的存储，或者在没有数据库的应用中命名`database`存储，当你调用其上的方法并显示要修复的消息时，会触发 panic。
 
 <a name="using-the-cache"></a>
 ## 使用缓存
 
-`cache`包的函数，如`Get`、`Remember`，先取`context.Context`，使用上下文携带的应用程序的缓存。在处理函数中，传递请求`r`。 [队列任务](queues.md)、[事件监听器](events.md)或[控制台命令](console.md)会传递它收到的`ctx`，因此相同的缓存代码在它们中都起作用。
+`cache`包的函数（`Get`、`Remember`等）首先采用`context.Context`并使用上下文携带的应用的缓存。在处理函数中，传递请求`r`。[排队任务](queues.md)、[事件监听器](events.md)或[控制台命令](console.md)会传递它收到的`ctx`，因此相同的缓存代码在它们中都起作用。
 
 如果你想在请求结束后的 Goroutine 中使用缓存，请使用[`r.Background`](context.md#background-work)启动 Goroutine 并使用它为你的函数提供的上下文，而不是使用`go`启动你自己的 Goroutine。
 
@@ -302,16 +302,16 @@ laravel cache:clear database
 <a name="memoizing-reads"></a>
 ### 缓存读取结果
 
-当单个请求多次读取相同的缓存键时，例如中间件、布局和处理函数各自需要的设置值，`cache.Memo`可以避免到存储的额外往返。它返回带有备忘录的默认存储，该备忘录将其读取的每个值保留在内存中以供当前请求的其余部分使用：
+当单个请求多次读取相同的缓存键（例如，中间件、布局和处理函数各自需要的设置值）时，`cache.Memo`避免了到存储的额外往返。它返回带有备忘录的默认存储，该备忘录将其读取的每个值保留在内存中以供当前请求的其余部分使用：
 
 ```go
-settings := cache.Memo(r)
+settings := cache.Memo()
 
 theme, ok, err := settings.Get[string](r, "settings:theme") // Reads the store...
 theme, ok, err = settings.Get[string](r, "settings:theme")  // Served from memory...
 ```
 
-一个请求中的每个`cache.Memo(r)`共享相同的备忘录，因此中间件和处理函数在它们之间读取一次存储。要记住另一个存储后端，请对其调用`Memo`，如`cache.Named(r, "database").Memo()`所示。写入或忘记密钥会清除其记忆值，因此请求始终会看到自己的写入。
+一个请求中的每个`cache.Memo()`共享相同的备忘录，因此中间件和处理函数在它们之间读取一次存储。要记住另一家商店，请对其调用`Memo`：`cache.Use("database").Memo()`。写入或忘记密钥会清除其记忆值，因此请求始终会看到自己的写入。
 
 <a name="atomic-locks"></a>
 ## 原子锁
@@ -335,7 +335,7 @@ import (
 )
 
 func Generate(r *web.Request) *web.Response {
-	lock := cache.Lock(r, "reports", 10*time.Second)
+	lock := cache.Lock("reports", 10*time.Second)
 
 	acquired, err := lock.Run(r, func(ctx context.Context) error {
 		// Generate the report...
@@ -355,7 +355,7 @@ func Generate(r *web.Request) *web.Response {
 如果锁不可用，可以用`BlockRun`等待，传入等待时间和要运行的函数。如果在时间耗尽之前无法获取锁，`BlockRun`会返回`*cache.LockTimeoutError`，当您将其传递给`web.Fail`时，Laravel 将其渲染为`423 Locked`响应：
 
 ```go
-lock := cache.Lock(r, "reports", 10*time.Second)
+lock := cache.Lock("reports", 10*time.Second)
 err := lock.BlockRun(r, 5*time.Second, func(ctx context.Context) error {
 	// Lock acquired after waiting up to 5 seconds...
 	return nil
@@ -367,7 +367,7 @@ if err != nil {
 
 要自己管理获取和释放，例如当[为锁续期](#refreshing-locks)或在另一个进程中释放时，请与`defer lock.Release(r)`配对调用`Acquire`或`Block`。
 
-如果要自己处理超时，例如要求用户稍后再试，请用`errors.AsType`检查错误：
+要自己处理超时（例如要求用户稍后重试），请使用`errors.AsType`检查错误：
 
 ```go
 if _, ok := errors.AsType[*cache.LockTimeoutError](err); ok {
@@ -404,7 +404,7 @@ func Process(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	lock := cache.Lock(r, "processing", 2*time.Minute)
+	lock := cache.Lock("processing", 2*time.Minute)
 
 	acquired, err := lock.Acquire(r)
 	if err != nil {
@@ -442,16 +442,16 @@ type ProcessPodcast struct {
 func (j ProcessPodcast) Handle(ctx context.Context) error {
 	// Process the podcast...
 
-	_, err := cache.RestoreLock(ctx, "processing", j.Owner).Release(ctx)
+	_, err := cache.RestoreLock("processing", j.Owner).Release(ctx)
 
 	return err
 }
 ```
 
-要释放锁，无论其当前所有者是谁，请调用`ForceRelease`：
+要释放锁，无论其当前所有者是谁，请调用`ForceReleaseLock`：
 
 ```go
-err := cache.RestoreLock(r, "processing", "").ForceRelease(r)
+err := cache.ForceReleaseLock(r, "processing")
 ```
 
 <a name="refreshing-locks"></a>
@@ -460,7 +460,7 @@ err := cache.RestoreLock(r, "processing", "").ForceRelease(r)
 对于长时间运行的工作，请采取短暂的锁定并随着工作的进展延长它，而不是预先猜测很长时间。 `Refresh`从此将锁延长原来的生命周期，如果有其他所有者持有该锁则报告`false`：
 
 ```go
-lock := cache.Lock(r, "yearly-reports", time.Minute)
+lock := cache.Lock("yearly-reports", time.Minute)
 
 acquired, err := lock.Acquire(r)
 if err != nil {
@@ -486,7 +486,7 @@ for month := 1; month <= 12; month++ {
 
 如果锁过期且同时没有其他人占用，则`Refresh`再次占用并报告`true`。当锁空闲时，另一个进程可以完成一些工作，因此在每个步骤之前而不是之后刷新。
 
-由于恢复的锁不知道其原来的生命周期，因此用`RefreshFor`来延长它，例如`RefreshFor(ctx, 2*time.Minute)`。
+由于恢复的锁不知道其原始寿命，因此用`RefreshFor`代替（`RefreshFor(ctx, 2*time.Minute)`）延长它。
 
 <a name="logging"></a>
 ## 日志
@@ -548,7 +548,7 @@ return laravel.Options{
 CACHE_STORE=memcached
 ```
 
-该名称适用于存储后端名称的任何其他地方，例如`cache.Named(r, "memcached")`或`CACHE_FAILOVER_STORES=memcached,memory`。以内置存储后端名称命名的存储后端，例如`redis`，替换内置存储后端。
+该名称适用于商店名称的任何其他地方，包括`cache.Use("memcached")`和`CACHE_FAILOVER_STORES=memcached,memory`。具有内置商店名称的商店，例如`redis`，将替换内置商店。
 
 <a name="testing"></a>
 ## 测试
@@ -578,4 +578,4 @@ func TestReportsAreCached(t *testing.T) {
 }
 ```
 
-缓存的值会在应用程序的时钟上过期，因此您可以使用[时间旅行](testing.md#time-travel)（例如`client.Travel(2 * time.Hour)`）来测试值过期后会发生什么，而不是等待。
+缓存的值会在应用的时钟上过期，因此你可以使用[时间旅行](testing.md#time-travel)（`client.Travel(2 * time.Hour)`）而不是等待来测试值过期后会发生什么。

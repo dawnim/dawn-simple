@@ -33,11 +33,11 @@ Laravel 默认防护这类请求。`web`[中间件组](middleware.md#middleware-
 `web`组中的`PreventRequestForgery`中间件分两步检查每个请求：
 
 1. 如果浏览器的`Sec-Fetch-Site`标头表明请求来自您的应用程序自己的来源，则中间件会允许它通过。现代浏览器通过 HTTPS 发送此标头，因此此步骤几乎涵盖了来自您自己页面的每个请求。
-2. 否则，请求中必须携带用户[会话](session.md)中存储的CSRF token。如果令牌丢失或不匹配，中间件将拒绝请求并返回`419`响应。
+2. 否则，请求中必须携带用户[会话](session.md)中存储的 CSRF token。如果令牌丢失或不匹配，中间件将拒绝请求并返回带有`X-CSRF-Error: token-mismatch`消息头的`403`响应。
 
 另一个站点无法读取您的用户令牌，因此它无法伪造携带该令牌的请求。 Laravel 还会在用户每次登录或注销时更改令牌。
 
-如果您的应用程序使用[Inertia](inertia.md)，您可以通过消息将用户带回到他们的表单，而不是向他们显示`419`页面。要了解更多信息，请查看Inertia指南的[页面过期](inertia.md#expired-pages)部分。
+如果你的应用使用[Inertia](inertia.md)，你可以通过消息将用户带回到他们的表单，而不是向他们显示`403`页面。要了解更多信息，请查看 Inertia 指南中的[过期页面](inertia.md#expired-pages)部分。
 
 <a name="sending-the-token"></a>
 ## 发送令牌
@@ -60,7 +60,7 @@ HTML 表单在隐藏的`_token`字段中发送令牌。您不需要自己编写�
 <a name="javascript-and-inertia"></a>
 ### JavaScript 和Inertia
 
-JavaScript 请求通常不需要额外的工作。对于来自`web`组中的路由的每个响应，`PreventRequestForgery`中间件将CSRF令牌放入`XSRF-TOKEN`cookie中。 HTTP 客户端（例如 Axios）和[Inertia](inertia.md)客户端读取该 cookie 并自动将其值发送回`X-XSRF-TOKEN`标头中。
+`web`组中的`PreventRequestForgery`中间件将 CSRF 令牌放入`XSRF-TOKEN`cookie 中。Axios 和[Inertia](inertia.md)读取该 cookie 并自动将其值发送回`X-XSRF-TOKEN`消息头中。
 
 有些客户端，比如浏览器内置的`fetch`，不读取cookie。对于这些，请改为在`X-CSRF-TOKEN`标头中发送令牌。首先，使用`csrf_token()`在布局视图中的`<meta>`标签中渲染令牌：
 
@@ -86,7 +86,7 @@ fetch("/messages", {
 
 有时您可能需要从 CSRF 保护中排除一些 URI。例如，如果您使用 Stripe 处理付款并使用其 Webhooks，Stripe 的服务器会直接发布到您的应用程序，并且 Stripe 无法知道您用户的 CSRF 令牌。如果适用，请使用提供商发送的签名来验证这些请求。
 
-Webhook 很少需要会话，因此它的最佳位置通常是`src/routes/api.rs`，而CSRF保护不包括在内。如果您想将网络钩子保留在`src/routes/web.rs`中，您可以将其从`PreventRequestForgery`中排除。
+Webhook 很少需要会话，因此最好的位置通常是`src/routes/api.rs`。Laravel 跳过对无状态 API 请求的 CSRF 检查，即使你[为你的前端启用会话](api-authentication.md#single-page-apps)也是如此。如果你想将网络钩子保留在`src/routes/web.rs`中，你可以将其从`PreventRequestForgery`中排除。
 
 要一次排除多个 URI，例如每个 Webhook 路由，请将`src/app.rs`中的`PreventRequestForgery`中间件替换为列出要跳过的 URI 的中间件。 `*`匹配 URI 的任何部分，因此`stripe/*`排除`/stripe/webhook`、`/stripe/refunds`以及`/stripe`下的所有其他 URI：
 

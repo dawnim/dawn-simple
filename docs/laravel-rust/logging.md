@@ -22,7 +22,7 @@
 
 为了帮助您了解出现问题时应用程序内部发生的情况，Laravel 提供了开箱即用的结构化日志记录。您可以将日志消息写入标准错误、每日日志文件或两者，格式为纯文本或 JSON。 Laravel 自动使用生成日志条目的请求、命令或任务来标记每个日志条目，以便您可以通过繁忙的生产日志跟踪单个操作。
 
-您可以使用[`tracing`](https://docs.rs/tracing)crate的宏来编写日志消息。因为 Laravel 构建于`tracing`之上，所以依赖树中使用`tracing`（包括包和 SQLx）的每个 crate 都会以相同的格式写入相同的通道。
+你可以使用[`tracing`](https://docs.rs/tracing)板条箱的宏来编写日志消息。因为 Laravel 建立在`tracing`之上，所以依赖树中使用`tracing`（包括包和数据库驱动）的每个包都会以相同的格式写入相同的通道。
 
 <a name="configuration"></a>
 ## 配置
@@ -40,7 +40,7 @@ Laravel 在配置日志记录时读取这些环境变量：
 | --- | --- | --- |
 | `LOG_LEVEL`或`RUST_LOG` | 待写信息的[水平](#log-levels)条 | `info` |
 | `LOG_FORMAT` | [格式](#formats)：`text`或`json` | `text` |
-| `LOG_CHANNEL` | 写入的[渠道](#channels)，如`stderr,daily` | `stderr` |
+| `LOG_CHANNEL` | 要写入的[渠道](#channels)（例如`stderr,daily`） | `stderr` |
 | `LOG_DAILY_LEVEL`, `LOG_STDERR_LEVEL`, `LOG_STDOUT_LEVEL` | 一个[渠道自身水平](#channel-levels-and-formats) | `LOG_LEVEL` |
 | `LOG_DAILY_DAYS` | `daily`通道保留多少天的文件，或`0`保留全部文件 | `14` |
 
@@ -49,10 +49,10 @@ Laravel 在配置日志记录时读取这些环境变量：
 
 日志级别控制 Laravel 记录哪些消息：`trace`、`debug`、`info`、`warn`或`error`。 Laravel 在配置级别及以上级别写入消息，因此`info`记录`info`、`warn`、`error`条消息。要完全禁用日志记录，请将级别设置为`off`。
 
-您还可以使用`tracing`的过滤语法为每个模块设置不同的级别。例如，此过滤器为您的应用程序启用`debug`日志，同时将 SQLx 保持在`warn`：
+你还可以使用`tracing`的过滤语法为每个模块设置不同的级别。例如，此过滤器为你的应用启用`debug`日志，同时将 HTTP 客户端日志保留在`warn`：
 
 ```ini
-LOG_LEVEL=info,app=debug,sqlx=warn
+LOG_LEVEL=info,app=debug,hyper=warn
 ```
 
 `RUST_LOG`接受相同的过滤语法。如果两个变量都设置了，则`RUST_LOG`优先，因此 shell 中导出的`RUST_LOG`会覆盖`.env`中的`LOG_LEVEL`。
@@ -66,7 +66,7 @@ LOG_LEVEL=info,app=debug,sqlx=warn
 LOG_FORMAT=json
 ```
 
-每个 JSON 日志条目都写在一行上。它以 UTC 中条目的`time`、其`level`（`trace`、`debug`、`info`、`warning`或`error`）、其`message`和其`target`（记录该条目的模块）开始。写入条目的请求、命令、计划任务、勾选、任务或工作流作为其自己的对象，例如`request`或`job`，因此日志聚合器可以查询诸如`request.path`、`job.queue`或`workflow.step`之类的路径。条目自己的字段位于`fields`下，您添加的[上下文值](#adding-context)位于`context`下。为了便于阅读，此示例采用多行格式：
+每个 JSON 日志条目都写在一行上。它以 UTC 中条目的`time`、其`level`（`trace`、`debug`、`info`、`warning`或`error`）、其`message`和其`target`（记录该条目的模块）开始。写入条目的请求、命令、计划任务、检查、任务或工作流将作为其自己的对象（`request`、`job`等），因此日志聚合器可以查询诸如`request.path`、`job.queue`或`workflow.step`之类的路径。条目自己的字段位于`fields`下，你添加的[上下文值](#adding-context)位于`context`下。为了便于阅读，此示例采用多行格式：
 
 ```json
 {
@@ -86,7 +86,7 @@ LOG_FORMAT=json
 }
 ```
 
-命令、计划任务、勾选、任务或工作流程以`name`命名，例如`"job": {"name": "podcasts.process", "queue": "podcasts", …}`或`"workflow": {"name": "orders.fulfil", "run": "…", "step": "charge", "attempt": 1}`。在[Laravel Cloud](https://laravel.com/cloud)，`laravel-cloud-socket`通道将这些相同的行发送到 Cloud 的日志页面，并且请求的对象也携带 Cloud 的请求 ID 作为`cloud_request_id`。当[OpenTelemetry 跟踪](tracing.md)启用时，JSON 行还包括`trace_id`和`span_id`。
+命令、计划任务、检查、任务或工作流以`name`命名，例如`"job": {"name": "podcasts.process", "queue": "podcasts", …}`或`"workflow": {"name": "orders.fulfil", "run": "…", "step": "charge", "attempt": 1}`。在[Laravel Cloud](https://laravel.com/cloud)，`laravel-cloud-socket`通道将这些相同的行发送到 Cloud 的日志页面，并且请求的对象也携带 Cloud 的请求 ID 作为`cloud_request_id`。当[OpenTelemetry 跟踪](tracing.md)启用时，JSON 行还包括`trace_id`和`span_id`。
 
 <a name="channels"></a>
 ### 渠道
@@ -97,7 +97,7 @@ LOG_FORMAT=json
 | --- | --- |
 | `stderr` | 标准错误，进程管理器和容器收集日志。默认。 |
 | `stdout` | 标准输出。 |
-| `daily` | 每日轮换文件在`storage/logs`，如`laravel.2026-10-04.log`。 |
+| `daily` | `storage/logs`中的每日循环文件（例如`laravel.2026-10-04.log`）。|
 
 如需一次写入多个通道，请在`LOG_CHANNEL`中用逗号分隔通道名称。
 
@@ -153,7 +153,7 @@ tracing::error!("The welcome email couldn't be sent");
 <a name="structured-fields"></a>
 ### 结构化字段
 
-当日志消息引用特定记录（例如帖子或用户）时，请将其 ID 作为结构化字段传递，而不是将它们插入到消息字符串中。例如，此处理函数记录用户发布的每个帖子：
+当日志消息引用特定记录（例如帖子或用户）时，请将其 ID 作为结构化字段传递，而不是将它们插入到消息字符串中。例如，这里理函数记录用户发布的每个帖子：
 
 ```rust
 use laravel::model::update;
@@ -252,10 +252,10 @@ ERROR request{id=… method=GET path=/reports}: laravel::errors: panic at src/ht
 <a name="framework-log-lines"></a>
 ## 框架日志行
 
-Laravel 在`laravel::`目标下记录其内部活动。这些条目大多数在`debug`级别发出，因此它们在默认的`info`级别下保持安静。要检查它们，请在`LOG_LEVEL`中提高目标的等级。例如，此过滤器记录每个数据库查询和缓存操作：
+Laravel 在`laravel::`目标下记录其内部活动。这些条目大多数在`debug`级别发出，因此它们在默认的`info`级别下保持安静。要检查它们，请在`LOG_LEVEL`中提高目标的等级。例如，此过滤器记录每个缓存和传出 HTTP 操作：
 
 ```ini
-LOG_LEVEL=info,laravel::cache=debug,sqlx::query=debug
+LOG_LEVEL=info,laravel::cache=debug,laravel::http::client=debug
 ```
 
 | 目标 | 等级 | 它记录什么 |
@@ -269,7 +269,6 @@ LOG_LEVEL=info,laravel::cache=debug,sqlx::query=debug
 | `laravel::redis` | `debug` | 每个[Redis](redis.md)命令，不带参数 |
 | `laravel::mail` | `debug` | 由[邮寄者](mail.md#tracing-and-logging)发送的每封电子邮件 |
 | `laravel::view` | `debug` | 每条渲染[视图](views.md)，其中`duration_ms` |
-| `sqlx::query` | `debug` | 每个[数据库](database.md)语句（慢于一秒的语句记录在`warn`处） |
 
 仅当`APP_ENV`为`local`时，请求行才会记录在`info`处，因此您可以在开发时在终端中观察请求。在生产中，您的托管平台的访问日志通常已经记录了每个请求，因此 Laravel 将这些行记录在`debug`处，以避免将每个请求写入两次。如果您的应用程序前面没有任何内容保留访问日志，您可以重新打开这些行：
 
@@ -287,26 +286,49 @@ LOG_LEVEL=info,laravel::request=debug
 <a name="sentry"></a>
 ### Sentry
 
-要将错误发送到[Sentry](https://sentry.io)，请将`sentry`crate（及其`tracing`功能）和`tracing-subscriber`添加到您的`Cargo.toml`。然后注册Sentry的`tracing`层错误，并在`src/app.rs`中的boot hook中初始化Sentry：
+要将错误、跟踪和日志发送到[哨兵](https://sentry.io)，请将`sentry`箱（及其`tracing`功能）和`tracing-subscriber`添加到你的`Cargo.toml`：
+
+```toml
+[dependencies]
+sentry = { version = "0.49", features = ["tracing"] }
+tracing-subscriber = "0.3"
+```
+
+然后注册 Sentry 的`tracing`层，并在`src/app.rs`中的 boot hook 中初始化 Sentry：
 
 ```rust
 // src/app.rs
 use laravel::prelude::*;
+use sentry::integrations::tracing::{LogLayer, SpanLayer};
 use tracing_subscriber::Layer;
 use tracing_subscriber::filter::LevelFilter;
 
 Application::configure()
     .with_logging(|logging, _| {
-        logging.layer(
-            sentry::integrations::tracing::layer().with_filter(LevelFilter::ERROR),
-        );
+        logging
+            .layer(SpanLayer::new().with_filter(LevelFilter::DEBUG))
+            .layer(LogLayer::new().with_filter(LevelFilter::INFO));
     })
     .with_services(|app| {
-        app.singleton(|_| async { Ok(sentry::init(sentry::ClientOptions::new())) });
+        app.singleton(|_| async {
+            Ok(sentry::init(
+                sentry::ClientOptions::new()
+                    // Set the release to your crate's name and version, like `my-app@0.1.0`...
+                    .maybe_release(sentry::release_name!())
+                    .traces_sample_rate(1.0),
+            ))
+        });
     })
     .booted(|app| async move { app.resolve::<sentry::ClientInitGuard>().await.map(drop) })
 ```
 
+每层处理不同的信号：
+
+- `SpanLayer`将每个请求、控制台命令和排队任务记录为跟踪（按路由命名，如`GET /users/{user}`），并将数据库查询、缓存操作和传出 HTTP 请求作为子跨度。`DEBUG`过滤器包括数据库、缓存和 Redis 跨度。
+- `LogLayer`将`info`及以上的日志行转发到哨兵日志，链接到活动跟踪。
+
+`1.0`中的`traces_sample_rate`捕捉每一个痕迹；生产时，降低它（例如`0.1`为 10%）以控制音量。
+
 在 boot hook 中初始化 Sentry，而不是在`main`中。 Laravel 在启动前将`.env`加载到进程环境中，因此`sentry::init`会选择那里定义的`SENTRY_DSN`。将`ClientInitGuard`存储在容器中可确保 Sentry 在应用程序退出时刷新所有待处理事件，从而防止丢弃来自短期控制台命令的错误。
 
-由于错误处理函数会在`error`级别记录每个服务器故障，因此故障会与您自己记录的错误一起到达 Sentry。请注意，Sentry 的跟踪层不会自动包含您[添加到请求上下文](#adding-context)的值。要包含这些上下文值（或将故障转发到没有跟踪层的服务），请注册错误[记者](errors.md#reporting-errors)并使用`context::all()`读取它们。
+请注意，Sentry 的图层不会自动包含你[添加到请求上下文](#adding-context)的值。要包含这些上下文值（或将故障转发到没有跟踪层的服务），请注册错误[记者](errors.md#reporting-errors)并使用`context::all()`读取它们。

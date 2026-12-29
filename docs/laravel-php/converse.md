@@ -11,6 +11,7 @@
     - [Slack](#slack)
     - [电报](#telegram)
     - [GitHub](#github)
+    - [Microsoft Teams](#microsoft-teams)
 - [定义机器人](#defining-bots)
     - [从终端聊天](#chatting-from-the-terminal)
     - [消息防抖](#debouncing-messages)
@@ -63,7 +64,7 @@
 <a name="introduction"></a>
 ## 简介
 
-[Laravel 匡威](https://github.com/laravel/converse)为您提供了一个统一的 API，用于构建跨 Slack、Telegram、GitHub 和您自己的应用程序网页进行通信的聊天机器人。您只需编写一次机器人，Converse 就会处理每个平台的 Webhook、线程和消息格式。
+[Laravel Converse](https://github.com/laravel/converse)为你提供了一个统一的 API，用于构建跨 Slack、Telegram、GitHub、Microsoft Teams 和你自己的应用网页进行通信的聊天机器人。你只需编写一次机器人，Converse 就会处理每个平台的 Webhook、线程和消息格式。
 
 例如，您可以构建一个支持机器人，用于回答团队 Slack 频道中的问题、回复新的 GitHub 问题以及在应用程序的帮助页面上与客户聊天。 Converse 还与[Laravel 人工智能SDK](/docs/{{version}}/ai-sdk)集成，因此人工智能代理可以回答机器人的消息，同时 Converse 管理对话记忆、打字指示器、[工具](#agent-tools)和[工具批准](#tool-approvals)。
 
@@ -122,6 +123,13 @@ Converse 将其设置保留在`config/converse.php`。其`connections`数组将�
         'webhook_secret' => env('GITHUB_WEBHOOK_SECRET'),
     ],
 
+    'teams' => [
+        'driver' => 'teams',
+        'client_id' => env('TEAMS_CLIENT_ID'),
+        'client_secret' => env('TEAMS_CLIENT_SECRET'),
+        'tenant_id' => env('TEAMS_TENANT_ID'),
+    ],
+
     'web' => [
         'driver' => 'web',
         // ...
@@ -165,7 +173,7 @@ CONVERSE_TURN_TIMEOUT=180
 <a name="rate-limits"></a>
 ### 速率限制
 
-当 Slack、Telegram 或 GitHub 对 API 请求进行速率限制时，Converse 会等待平台要求的持续时间，然后再重试。对于短暂等待（默认情况下最多 5 秒），Converse 会暂停任务并就地重试请求。您可以通过将`rate_limit_wait`添加到`config/converse.php`中的`turns`数组来调整该阈值：
+当 Slack、Telegram、GitHub 或 Microsoft Teams 对 API 请求进行速率限制时，Converse 会等待平台要求的时间后再重试。对于短暂等待（默认情况下最多 5 秒），Converse 会暂停任务并就地重试请求。你可以通过将`rate_limit_wait`添加到`config/converse.php`中的`turns`数组来调整该阈值：
 
 ```php
 'turns' => [
@@ -205,7 +213,7 @@ Converse 将[用户发送的文件](#attachments)保存到应用程序的默认�
 <a name="platforms"></a>
 ## 平台
 
-Converse 附带 Slack、Telegram 和 GitHub 的驱动程序。每个平台都需要自己的凭据，并将 Webhook 发送到公共 HTTPS URL，例如您的[Laravel Cloud](https://cloud.laravel.com)域或来自[Laravel 畜群](https://herd.laravel.com)、[暴露](https://expose.dev)或[恩格罗克](https://ngrok.com/)的隧道。
+Converse 附带 Slack、Telegram、GitHub 和 Microsoft Teams 的驱动。每个平台都需要自己的凭据，并将 Webhook 发送到公共 HTTPS URL，例如你的[Laravel Cloud](https://cloud.laravel.com)域或来自[Laravel Herd](https://herd.laravel.com)、[暴露](https://expose.dev)或[恩格罗克](https://ngrok.com/)的隧道。
 
 运行`converse:setup` Artisan命令连接平台并将其凭据写入本地`.env`文件。如果 Webhook URL 指向已部署的环境，请将这些变量也复制到您的生产环境中。当您的 URL 发生变化时，您可以重新运行`converse:setup`，并且当多个机器人共享连接时，可以通过`--bot`。
 
@@ -418,6 +426,44 @@ GitHub 将评论呈现为 GitHub Flavored Markdown。 Converse 将纯字符串�
 在 GitHub 上，事件的[用户](#bot-events) `id`方法返回作者的 GitHub 登录信息，例如`taylorotwell`。
 
 您的机器人可以添加和删除 GitHub 支持的八种反应，这些反应映射到这些`Emoji`枚举案例：`ThumbsUp`、`ThumbsDown`、`Laugh`、`Thinking`、`Heart`、`Party`、`Rocket`和`Eyes`。 GitHub 不会向您的机器人传递反应事件，虽然您的机器人可以编辑问题或拉取请求正文，但无法删除它。要查看 GitHub 支持哪些其他功能，请查看[能力](#capabilities)表。
+
+<a name="microsoft-teams"></a>
+### Microsoft Teams
+
+在 Microsoft Teams 中，与机器人的一对一聊天对应私信，群聊对应只有一个会话串的频道。在 Teams 频道中，每篇帖子及其回复构成一个会话串，机器人会在提及它的会话串中回复。
+
+接入 Teams 机器人最快的方法是运行 `converse:setup`。请先确保已[在 `teams` 连接上注册机器人](#webhooks)，然后执行以下命令：
+
+```shell
+php artisan converse:setup teams
+```
+
+你需要一个有权上传自定义 Teams 应用的 Microsoft 365 账户。该命令无法代为设置机器人的消息端点，因此会显示 Webhook 地址，并引导你在 [Teams 开发者门户](https://dev.teams.microsoft.com/bots)中创建机器人。粘贴机器人 ID、客户端密钥和租户 ID 后，命令会通过 Microsoft Entra 验证这些信息，再将 `TEAMS_CLIENT_ID`、`TEAMS_CLIENT_SECRET` 和 `TEAMS_TENANT_ID` 写入 `.env`。
+
+<a name="configuring-microsoft-teams-manually"></a>
+#### 手动配置 Microsoft Teams
+
+若要手动配置，请在 [Teams 开发者门户](https://dev.teams.microsoft.com/bots)中打开 **Tools > Bot management**，创建机器人。在 **Configure** 中选择 **HTTPS endpoint** 并填写机器人的 [Webhook 地址](#webhooks)，例如 `https://example.com/converse/support/teams`。在 **Client secrets** 中添加密钥并复制密钥值，然后将机器人 ID、密钥和 Microsoft Entra 租户 ID 写入 `.env`：
+
+```ini
+TEAMS_CLIENT_ID=00000000-0000-0000-0000-000000000000
+TEAMS_CLIENT_SECRET=your-client-secret
+TEAMS_TENANT_ID=00000000-0000-0000-0000-000000000000
+```
+
+要向机器人发送消息，请在开发者门户中进入 **Apps > App features > Bot**，将机器人添加到 Teams 应用，再选择 **Preview in Teams**。
+
+> [!WARNING]
+> 当`TEAMS_TENANT_ID`为空时，机器人是多租户的，并接受来自安装它的任何 Microsoft 365 组织的消息。设置租户 ID 以将机器人限制为你自己的组织。
+
+<a name="microsoft-teams-platform-differences"></a>
+#### Microsoft Teams 的平台差异
+
+默认情况下，Teams 仅向你的机器人发送提及它的频道和群聊消息。Converse 会从消息文本中删除机器人自己的提及，并将其他人的提及变成`@Name`。
+
+在 Teams 上，事件的[用户](#bot-events)`id`方法返回该人员的 Microsoft Entra 对象 ID，或者当 Teams 未发送事件时返回其 Teams 用户 ID。Converse 将纯字符串作为纯文本发布。要格式化消息或提及用户，请发送[`Markdown`实例](#sending-messages)。
+
+Converse 会将[卡片](#cards)渲染成 Adaptive Cards，因此按钮、菜单和[工具审批](#tool-approvals)的用法与 Slack 一致。Teams 机器人无法添加表情回应或发送临时消息，Converse 也不会下载用户通过 Teams 发送的文件。其他功能的支持情况请参阅[功能对照表](#capabilities)。
 
 <a name="github-installation-tokens"></a>
 #### GitHub 安装令牌
@@ -1315,7 +1361,7 @@ $thread->addReaction($messageId, Emoji::ThumbsUp);
 <a name="typing-indicators"></a>
 ### 打字指示器
 
-调用`updateStatus`显示平台的打字指示器，调用`clearStatus`隐藏它。 Slack和`converse:chat`也会显示你传递的状态文本，省略时默认为“正在思考...”。 Slack 仅在线程内显示状态文本，Telegram 会忽略该文本，并且在没有键入指示符（例如 GitHub）的平台上，这两种方法都不执行任何操作：
+调用`updateStatus`显示平台的打字指示器，调用`clearStatus`隐藏它。Slack 和`converse:chat`还显示你传递的状态文本，省略时默认为“正在思考...”。Slack 仅在线程内显示状态文本，Telegram 和团队会忽略该文本，并且在没有键入诸如 GitHub 之类的指示符的平台上，这两种方法都不执行任何操作：
 
 ```php
 $thread->updateStatus('Searching the docs...');
@@ -1341,7 +1387,7 @@ $thread->forgetMeta('step');
 <a name="message-history"></a>
 ### 留言记录
 
-调用`messages`可从线程中检索最多 500 条消息，最新的在前。将您读过的最旧的消息 ID 作为`cursor`传递到更后面的页面。在没有历史记录 API 的平台上（例如 Telegram），Converse 会返回该线程数据库中存储的消息：
+调用`messages`可从线程中检索最多 500 条消息，最新的在前。将你读过的最旧的消息 ID 作为`cursor`传递到更后面的页面。在没有历史记录 API 的平台上，例如 Telegram 和 Teams，Converse 会返回该线程数据库中存储的消息：
 
 ```php
 foreach ($thread->messages(limit: 20) as $message) {
@@ -1397,27 +1443,27 @@ if ($thread->supports(Capability::EditMessage)) {
 
 <div class="overflow-auto">
 
-| 能力 | Slack | 电报 | GitHub |
-| --- | --- | --- | --- |
-| `EditMessage` | 是的 | 是的 | 是的 |
-| `DeleteMessage` | 是的 | 是的 | 是的 |
-| `AddReaction` | 是的 | 是的 | 是的 |
-| `RemoveReaction` | 是的 | 是的 | 是的 |
-| `UpdateStatus` | 是的 | 是的 | 否 |
-| `SendAttachment` | 是的 | 是的 | 否 |
-| `DownloadAttachment` | 是的 | 是的 | 否 |
-| `SendEphemeralMessage` | 是的 | 否 | 否 |
-| `OpenDirectMessage` | 是的 | 是的 | 否 |
-| `ListMessages` | 是的 | 否 | 是的 |
-| `GetUser` | 是的 | 否 | 是的 |
-| `GetChannel` | 是的 | 是的 | 是的 |
+| 功能 | Slack | Telegram | GitHub | 团队 |
+| --- | --- | --- | --- | --- |
+| `EditMessage` | 是 | 是 | 是 | 是 |
+| `DeleteMessage` | 是 | 是 | 是 | 是 |
+| `AddReaction` | 是 | 是 | 是 | 否 |
+| `RemoveReaction` | 是 | 是 | 是 | 否 |
+| `UpdateStatus` | 是 | 是 | 否 | 是 |
+| `SendAttachment` | 是 | 是 | 否 | 否 |
+| `DownloadAttachment` | 是 | 是 | 否 | 否 |
+| `SendEphemeralMessage` | 是 | 否 | 否 | 否 |
+| `OpenDirectMessage` | 是 | 是 | 否 | 否 |
+| `ListMessages` | 是 | 否 | 是 | 否 |
+| `GetUser` | 是 | 否 | 是 | 否 |
+| `GetChannel` | 是 | 是 | 是 | 否 |
 
 </div>
 
 <a name="cards"></a>
 ## 卡片
 
-卡片是每个驱动程序本地呈现的结构化消息。 Slack 接收 Block Kit 块，Telegram 接收带有内联键盘的格式化文本，GitHub 接收 GitHub Flavored Markdown。在`web`连接上，卡片仅呈现其后备文本，没有按钮或菜单：
+卡片是每个驱动本地呈现的结构化消息。Slack 接收 Block Kit 块，Telegram 接收带内嵌键盘的格式化文本，GitHub 接收 GitHubFlavored Markdown，Microsoft Teams 接收自适应卡。在`web`连接上，卡片仅呈现其后备文本，没有按钮或菜单：
 
 ```php
 use Laravel\Converse\Cards\Actions;
@@ -1563,7 +1609,7 @@ Actions::make(
 );
 ```
 
-Slack 将`Select`渲染为下拉菜单，将`RadioSelect`渲染为单选按钮。 Telegram 将每个选项呈现为按钮，而 GitHub 将选项呈现为文本。
+Slack 将`Select`呈现为下拉菜单，将`RadioSelect`呈现为单选按钮。Telegram 将每个选项呈现为按钮，Teams 将`Select`呈现为下拉列表，将`RadioSelect`呈现为带有提交按钮的单选按钮，GitHub 将选项呈现为文本。
 
 <a name="link-buttons"></a>
 ### 链接按钮
@@ -1596,6 +1642,16 @@ Card::make('Release notes')
 
 ```php
 ->withRaw('github', ['body' => "> [!TIP]\n> **Version 2.0** has shipped."]);
+```
+
+对于 Microsoft Teams，将自适应卡本身作为原始载荷传递：
+
+```php
+->withRaw('teams', [
+    'type' => 'AdaptiveCard',
+    'version' => '1.5',
+    'body' => [['type' => 'TextBlock', 'text' => '**Version 2.0** has shipped.', 'wrap' => true]],
+]);
 ```
 
 <a name="attachments"></a>

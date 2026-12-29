@@ -66,7 +66,7 @@ let posts = Post::search(terms)
 
 默认情况下，Laravel 使用`database`引擎，它使用`LIKE`条件和数据库的全文索引直接针对模型的表运行每个搜索。因为它不需要额外的服务，也不需要单独的数据副本，所以它是一个很好的起点。
 
-当您的应用程序超出数据库搜索范围时，例如当读者希望容忍拼写错误或表包含数百万行时，您可以通过更改环境变量切换到[Meilisearch](#meilisearch)、[Typesense](#typesense)或[Turbopuffer](#turbopuffer)。这些服务会为您的可搜索行保留一个专用索引，并且当您的模型发生更改时，Laravel 会保留该索引[同步](#keeping-the-index-in-sync)。您的模型定义和搜索查询在各个引擎中保持不变。
+当你的应用超出数据库搜索范围时（例如，当读者期望拼写错误或表包含数百万行时），你可以通过更改环境变量切换到[Meilisearch](#meilisearch)、[Typesense](#typesense)或[涡轮喷气机](#turbopuffer)。这些服务保留可搜索行的专用索引，并且当模型更改时 Laravel 保留该索引[同步](#keeping-the-index-in-sync)。你的模型定义和搜索查询在各个引擎中保持不变。
 
 <a name="configuration"></a>
 ## 配置
@@ -84,12 +84,12 @@ Laravel 从环境变量中读取您的搜索设置。默认值适用于大多数
 | --- | --- | --- |
 | `SEARCH_ENGINE` | `database` | 选择搜索引擎：`database`、`meilisearch`、`typesense`、`turbopuffer`或`discard`。 |
 | `SEARCH_QUEUE` | `false` | 从[队列任务](#queueing-syncs)而不是在请求期间运行索引同步。 |
-| `SEARCH_PREFIX` | 无前缀 | 在每个索引名称和同步锁定密钥前面添加文本，例如`staging_`，以便共享搜索服务或缓存的应用程序不会发生冲突。 |
+| `SEARCH_PREFIX` | 无前缀 | 在每个索引名称和同步锁定密钥前面添加文本（如`staging_`），以便共享搜索服务或缓存的应用不会发生冲突。|
 
 <a name="search-engines"></a>
 ### 搜索引擎
 
-`database`引擎直接搜索PostgreSQL、MySQL、MariaDB、SQLite，不需要额外的环境变量。当您想要禁用索引和搜索时，例如在共享生产数据库的登台服务器上，请设置`SEARCH_ENGINE=discard`。 `discard`引擎什么也不存储，什么也找不到，也从不调用你的[包埋机](#embedding-your-models)。
+`database`引擎直接搜索 PostgreSQL、MySQL、MariaDB、SQLite，不需要额外的环境变量。当你想要禁用索引和搜索时（例如，在共享生产数据库的登台服务器上），请设置`SEARCH_ENGINE=discard`。`discard`引擎什么也不存储，什么也找不到，也从不调用你的[包埋机](#embedding-your-models)。
 
 要使用专用搜索服务，请在`.env`文件中设置`SEARCH_ENGINE`以及该服务的凭据。
 
@@ -158,7 +158,7 @@ laravel search:index Post
 
 搜索尚不存在的索引会返回空结果（`null`对应`raw`）而不是失败，因此页面在首次导入之前可以继续工作。如果在新服务器上搜索什么也没找到，请检查`SEARCH_PREFIX`是否与创建索引时使用的前缀匹配。
 
-要删除索引及其所有文档和设置，例如用`searchable(index = "..")`重命名索引后，请使用模型名称或索引名称运行`search:delete-index`。 `SEARCH_PREFIX` 会自动添加，除非名称已以此开头：
+要删除索引及其所有文档和设置（例如，用`searchable(index = "..")`重命名索引后），请使用模型名称或索引名称运行`search:delete-index`。`SEARCH_PREFIX` 会自动添加，除非名称已以此开头：
 
 ```shell
 laravel search:delete-index Post
@@ -290,7 +290,7 @@ Turbopuffer匹配整个单词，并将搜索词的最后一个单词视为前缀
 <a name="naming-the-index"></a>
 ### 命名索引
 
-默认情况下，每个可搜索模型的索引以其表命名，前面带有`SEARCH_PREFIX`。在`database`引擎上，索引就是表本身。如果您想要不同的索引名称，例如当两个模型共享一张表时，请将`index`传递给`searchable`：
+默认情况下，每个可搜索模型的索引以其表命名，前面带有`SEARCH_PREFIX`。在`database`引擎上，索引就是表本身。如果你想要不同的索引名称（例如，当两个模型共享一张表时），请将`index`传递给`searchable`：
 
 ```rust
 #[model(searchable(index = "articles"))]
@@ -302,7 +302,7 @@ pub struct Post {
 <a name="choosing-which-rows-are-searchable"></a>
 ### 选择可搜索的行
 
-默认情况下，模型表中的每一行都是可搜索的。当搜索结果中只应出现某些行时，例如已发表的帖子而不是草稿，请在`Searchable`上执行`indexed`。它接收模型的查询并缩小范围。每次搜索、同步和导入都从它返回的查询开始：
+默认情况下，模型表中的每一行都是可搜索的。当搜索结果中只应出现某些行时（例如，已发布的帖子且从不草稿），请在`Searchable`上实施`indexed`。它接收模型的查询并缩小范围。每次搜索、同步和导入都从它返回的查询开始：
 
 ```rust
 use laravel::db::Builder;
@@ -366,7 +366,7 @@ let ids = Post::search("rust").keys().await?;
 
 `first`返回`Option<Post>`，没有行匹配时返回`None`。
 
-`Post::search`返回`laravel::search::Query<Post>`。如果多个处理函数将相同的过滤器添加到其搜索中，例如公共搜索页面和管理页面都仅搜索已发布的帖子，则您可以编写一个接受并返回该类型的函数：
+`Post::search`返回`laravel::search::Query<Post>`。如果多个处理函数将相同的过滤器添加到其搜索中（例如公共搜索页面和管理页面都只搜索已发布的帖子），你可以编写一个接受并返回该类型的函数：
 
 ```rust
 use laravel::search::Query;
@@ -428,9 +428,9 @@ pub async fn index(
 }
 ```
 
-`when`与`bool`的作用相同，例如`.when(only_published, |search| search.filter(Post::published.eq(true)))`。
+`when`对`bool`执行同样的操作：`.when(only_published, |search| search.filter(Post::published.eq(true)))`。
 
-每个`filter`使用`eq`、`ne`、`lt`、`le`、`gt`或`ge`将一个字段与一个值进行比较，或者使用`is_in`或`is_not_in`与一列值进行比较。每场比赛都必须通过您添加的每个过滤器。要匹配一个字段的任意多个值，例如两个类别中任一类别的帖子，请使用`is_in`：
+每个`filter`使用`eq`、`ne`、`lt`、`le`、`gt`或`ge`将一个字段与一个值进行比较，或者使用`is_in`或`is_not_in`与一列值进行比较。每场比赛都必须通过你添加的每个过滤器。要匹配一个字段的任意多个值（例如，两个类别中任一类别的帖子），请使用`is_in`：
 
 ```rust
 let posts = Post::search(terms)
@@ -503,7 +503,7 @@ let posts = Post::search(terms)
     .await?;
 ```
 
-当您需要比加载模型更多的引擎响应时，例如Meilisearch的突出显示片段，请调用`raw`而不是`get`。它将引擎的完整 JSON 响应返回为`serde_json::Value`。默认情况下，Laravel 仅针对每个文档的主键询问Meilisearch和Typesense，因此当您希望在原始响应中添加其他字段时，请在Meilisearch上传递`attributesToRetrieve`（或在Typesense上传递`include_fields`）：
+当你需要比加载的模型更多的引擎响应时（例如 Meilisearch 的突出显示片段），请调用`raw`而不是`get`。它将引擎的完整 JSON 响应返回为`serde_json::Value`。默认情况下，Laravel 仅针对每个文档的主键询问 Meilisearch 和 Typesense，因此当你希望在原始响应中添加其他字段时，请在 Meilisearch 上传递`attributesToRetrieve`（或在 Typesense 上传递`include_fields`）：
 
 ```rust
 use serde_json::json;
@@ -592,23 +592,30 @@ table.vector("embedding", 1536).nullable().index();
 <a name="registering-an-embedder"></a>
 #### 注册嵌入器
 
-Laravel 本身不会调用嵌入提供者，因此请在`src/app.rs`中使用`app.search().embed_with`注册嵌入器函数。您的嵌入器会收到一个`Vec<String>`，并以相同的顺序为每个输入文本返回一个`laravel::db::Vector`：
+当启用[AI SDK](ai.md#embeddings)（`ai`功能）时，Laravel 会使用你配置的`AI_EMBEDDINGS_PROVIDER`和模型上声明的尺寸自动生成嵌入，并为你处理文档和查询提示以及缓存。无需在`src/app.rs`中进行额外设置。
+
+如果你不使用`ai`功能，或者你想要覆盖搜索使用的嵌入器（例如，以不同的服务商或模型为目标），请在`src/app.rs`中使用`app.search().embed_with`注册嵌入器功能。你的嵌入器会收到一个`Vec<String>`，并以相同的顺序为每个输入文本返回一个`laravel::db::Vector`：
 
 ```rust
 // src/app.rs
+use laravel::ai;
 use laravel::db::Vector;
 
 Application::configure()
     .with_services(|app| {
         app.search().embed_with(|texts: Vec<String>| async move {
-            // Generate embeddings with OpenAI or another provider...
-            Ok(Vec::<Vector>::new())
+            let response = ai::embeddings(texts)
+                .provider("openai")
+                .dimensions(1536)
+                .await?;
+
+            Ok(response.embeddings.into_iter().map(Vector::from).collect())
         });
     })
     // ...
 ```
 
-注册后，Laravel 每当[同步](#keeping-the-index-in-sync)时都会嵌入一个模型（每次调用最多 100 行）。在`database`引擎上，Laravel 仍然在`create!`之后以及更新标记字段后嵌入模型，将向量保存到`embedding`列，而不会触发另一次同步。要嵌入已存在的行，请运行[`search:import`](#importing-and-flushing)。
+Laravel 每当[同步](#keeping-the-index-in-sync)时嵌入模型（每次调用最多 100 行）。在`database`引擎上，Laravel 仍然在`create!`之后以及更新标记字段之后嵌入模型，将向量保存到`embedding`列，而不会触发另一次同步。要嵌入已存在的行，请运行[`search:import`](#importing-and-flushing)。
 
 <a name="customizing-the-embedded-text"></a>
 #### 自定义嵌入文本
@@ -707,11 +714,20 @@ impl Searchable for Post {}
 <a name="typesense-embeddings"></a>
 #### Typesense
 
-将`TYPESENSE_EMBEDDING_MODEL`设置为Typesense支持的模型，例如其内置的`ts/all-MiniLM-L12-v2`，然后运行`laravel search:index`。该命令添加 Typesense 根据模型的文本字段计算的`embedding`字段：
+将`TYPESENSE_EMBEDDING_MODEL`设置为模型 Typesense 支撑（如其内置`ts/all-MiniLM-L12-v2`），然后运行`laravel search:index`。该命令添加一个`embedding`字段，该字段 Typesense 根据模型的文本字段计算：
 
 ```ini
 TYPESENSE_EMBEDDING_MODEL=ts/all-MiniLM-L12-v2
 ```
+
+OpenAI 模型还需要`TYPESENSE_EMBEDDING_API_KEY`，Typesense 用来嵌入你的文档和搜索词：
+
+```ini
+TYPESENSE_EMBEDDING_MODEL=openai/text-embedding-3-small
+TYPESENSE_EMBEDDING_API_KEY=sk-...
+```
+
+更改`TYPESENSE_EMBEDDING_API_KEY`后，用`search:delete-index`、`search:index`、`search:import`重建集合，再次嵌入每个文档。
 
 <a name="turbopuffer-embeddings"></a>
 #### Turbopuffer
@@ -744,7 +760,7 @@ MEILISEARCH_EMBEDDING_API_KEY=sk-...
 
 如果您稍后更改源、模型或标记文本字段（或取消设置`MEILISEARCH_EMBEDDING_SOURCE`），请再次运行`laravel search:index`以更新或删除嵌入器。
 
-如果您想自己在每个索引的设置中配置嵌入器（例如带有自定义`documentTemplate`的嵌入器，如[Meilisearch人工智能搜索指南](https://www.meilisearch.com/docs/capabilities/hybrid_search/getting_started)所述），请将`MEILISEARCH_EMBEDDER`设置为其名称。然后 Laravel 使用该嵌入器进行搜索，而不修改其设置：
+如果你想自己在每个索引的设置中配置嵌入器（例如，具有自定义`documentTemplate`的嵌入器，如[MeilisearchAI 搜索指南](https://www.meilisearch.com/docs/capabilities/hybrid_search/getting_started)所述），请将`MEILISEARCH_EMBEDDER`设置为其名称。Laravel 然后在不修改其设置的情况下使用该嵌入器进行搜索：
 
 ```ini
 MEILISEARCH_EMBEDDER=posts
@@ -757,7 +773,7 @@ MEILISEARCH_EMBEDDER=posts
 
 Typesense和Turbopuffer反映同步写入一返回。 Meilisearch在后台异步应用写入，因此新的或更新的帖子可能需要一段时间才能在写入完成后出现在搜索结果中。
 
-每次同步都会通过[`indexed`](#choosing-which-rows-are-searchable)重新读取该行。如果`indexed`仍然返回该行，Laravel 将其标记的字段发送到索引。如果没有，例如当帖子取消发布或删除时，Laravel 会从索引中删除该行。
+每次同步都会通过[`indexed`](#choosing-which-rows-are-searchable)重新读取该行。如果`indexed`仍然返回该行，Laravel 将其标记的字段发送到索引。如果没有（例如，当帖子取消发布或删除时），Laravel 将从索引中删除该行。
 
 仅当更新更改标记字段或主键时才会同步，因此更新未标记的列（例如视图计数）会跳过同步。定义`indexed`或`embedding_input`的模型会在每次更新时同步，因为 Laravel 无法分辨这些方法检查哪些列。要控制哪些列更改会触发同步，请覆盖`needs_reindex`：
 
@@ -772,7 +788,7 @@ impl Searchable for Post {
 }
 ```
 
-如果搜索引擎在同步期间失败（例如当搜索服务无法访问时），数据库写入仍然会成功，因为该行已保存。 Laravel 没有使写入失败，而是[报告](errors.md#reporting-errors)模型名称和密钥的同步错误，以及`create!`、`update!`、`delete`或周围事务照常返回。要在短暂中断期间自动重试，请启用[排队同步](#queueing-syncs)。一旦服务恢复，将受影响的行传递给`search::sync`或运行`search:import`以重新同步表。因为你直接调用`search::sync`，它会向调用者返回同步错误。
+如果搜索引擎在同步期间失败（例如，当搜索服务无法访问时），数据库写入仍然会成功，因为该行已保存。Laravel[报告](errors.md#reporting-errors)模型名称和密钥的同步错误，以及`create!`、`update!`、`delete`或周围事务照常返回，而不是使写入失败。要在短暂中断期间自动重试，请启用[排队同步](#queueing-syncs)。一旦服务恢复，将受影响的行传递给`search::sync`或运行`search:import`以重新同步表。因为你直接调用`search::sync`，它会向调用者返回同步错误。
 
 `database`引擎直接查询表，没有单独的索引来同步，除了[他们宣称](#embedding-your-models)模型的嵌入。
 
@@ -785,7 +801,7 @@ impl Searchable for Post {
 SEARCH_QUEUE=true
 ```
 
-当编辑在一分钟内多次保存帖子时，索引只需要最终版本。 Laravel [去抖](queues.md#debounced-jobs)单行同步，因此任务在运行之前等待 5 秒以进行进一步编辑（最多 1 分钟）。如果搜索服务暂时不可用，排队同步会重试最多 10 次，并延迟 1、5 和 30 秒，然后再移动到失败的任务表，并出现模型和键命名错误（例如``syncing `Post` 42: ...``）。
+当编辑在一分钟内多次保存帖子时，索引只需要最终版本。Laravel [去抖](queues.md#debounced-jobs) 单行同步，因此任务在运行前等待 5 秒以进行进一步编辑（最多 1 分钟）。如果搜索服务暂时不可用，排队同步会重试最多 10 次，并延迟 1、5 和 30 秒，然后再移动到失败的任务表，并出现模型和键命名错误（例如，``syncing `Post` 42: ...``）。
 
 每个单行同步还会在默认的[缓存](cache.md)存储中获取该行的锁定，因此较旧、较慢的同步无法覆盖较新的同步。如果排队同步发现该行被锁定，它会释放回队列一秒钟，这算作 10 次尝试之一。由于去抖动和行锁都存在于缓存中，因此在生产中使用共享缓存存储，例如`database`或`redis`。
 
@@ -824,7 +840,7 @@ Post::query()
 search::sync(Post::query().filter(Post::author_id.eq(author.id))).await?;
 ```
 
-`search::sync`接受模型查询、单个模型（例如`&post`）或模型列表。它提取它们的主键，通过[`indexed`](#choosing-which-rows-are-searchable)以 500 个块的形式重新查询数据库，更新插入仍然匹配的行，并删除不再存在或不再匹配`indexed`的任何键。当`SEARCH_QUEUE=true`时，每 500 行调度一个队列任务，不进行去抖动。
+`search::sync`接受模型查询、单个模型（`&post`）或模型列表。它提取它们的主键，通过[`indexed`](#choosing-which-rows-are-searchable)以 500 个块的形式重新查询数据库，更新插入仍然匹配的行，并删除不再存在或不再匹配`indexed`的任何键。当`SEARCH_QUEUE=true`时，每 500 行调度一个排队任务，不进行去抖动。
 
 当您已有要删除的记录 ID 时，`Post::destroy(ids).await?`将删除它们并自动同步索引。对于基于查询的批量删除，`search::sync`看不到已删除的行，因此首先加载帖子，运行删除，然后将它们传递给`search::sync`以将其从索引中删除：
 
@@ -842,7 +858,7 @@ search::sync(&deleted).await?;
 <a name="pausing-syncing"></a>
 ### 暂停同步
 
-当您需要写入多行而不单独同步每一行时，例如在随后导入整个表的数据填充器中，请将写入包装在`search::without_syncing`中：
+当你需要写入多行而不单独同步每一行时（例如在随后导入整个表的播种器中），请将写入包装在`search::without_syncing`中：
 
 ```rust
 use laravel::search;
@@ -999,7 +1015,7 @@ async fn the_search_page_finds_published_posts(
 }
 ```
 
-每次同步时[声明其嵌入](#embedding-your-models)都会调用您的嵌入器的模型，即使在`database`引擎上也是如此，因此这些测试将调用您的嵌入提供程序。当测试不关心搜索时，例如帖子编辑表单的测试，请在`discard`引擎上运行。 `discard`引擎不会索引任何内容，也不会找到任何内容，也不会调用您的嵌入器。要在每次测试中使用它，请更改`src/testing.rs`中的`SEARCH_ENGINE`覆盖：
+每次同步时[声明其嵌入](#embedding-your-models)都会调用你的嵌入器的模型，即使在`database`引擎上也是如此，因此这些测试将调用你的嵌入提供者。当测试不关心搜索时（例如，帖子编辑表单的测试），请在`discard`引擎上运行它。`discard`引擎不会索引任何内容，也不会找到任何内容，也不会调用你的嵌入器。要在每次测试中使用它，请更改`src/testing.rs`中的`SEARCH_ENGINE`覆盖：
 
 ```rust
 // src/testing.rs
@@ -1012,7 +1028,7 @@ async fn the_search_page_finds_published_posts(
 <a name="testing-against-a-dedicated-engine"></a>
 #### 针对专用引擎进行测试
 
-引擎特定的行为，例如Typesense的拼写错误容忍度，仅在真实服务中显示。将这些测试保存在单独的文件中，例如`tests/search_engines.rs`并将其标记为`#[ignore]`。用`with_envs`覆盖`SEARCH_ENGINE`并设置专用的`SEARCH_PREFIX`（例如`test_blog_`），这样删除测试索引就不会影响您的开发索引：
+引擎特定的行为（例如 Typesense 的拼写错误容忍度）仅在真实服务中显示。将这些测试保存在一个单独的文件中，例如`tests/search_engines.rs`并将其标记为`#[ignore]`。用`with_envs`覆盖`SEARCH_ENGINE`并设置专用的`SEARCH_PREFIX`（例如`test_blog_`），这样删除测试索引就不会影响你的开发索引：
 
 ```rust
 // tests/search_engines.rs

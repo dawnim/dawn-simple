@@ -31,6 +31,8 @@ func main() {
 }
 ```
 
+Before it builds your application, `laravel.Run` copies variables from your `.env` file into the process's environment. That way, a library that calls `os.Getenv` can read them as soon as `services.New` runs.
+
 Your tests build the same application from the same options, through the `tests.New` function in `tests/tests.go`.
 
 Whether your application is serving requests or running a test, Laravel puts it together in this order:
@@ -47,7 +49,7 @@ Laravel keeps none of the application's state in global variables. Instead, it p
 <a name="running-a-command"></a>
 ### Running a command
 
-Once the application is built, `laravel.Run` makes your application's logger the default `slog` logger, and copies the variables from your `.env` file into the process's environment, so a library that reads the environment itself sees them too. Then it reads the command name from the command line.
+Once the application is built, `laravel.Run` makes your application's logger the default `slog` logger and reads the command name from the command line.
 
 With no command name, `laravel.Run` runs `serve`, which serves your application on `127.0.0.1:8000` by default. When you name a [console command](console.md), such as `laravel route:list` or one your application defines, `laravel.Run` runs that command instead, with the same configuration, database, and services.
 
@@ -73,7 +75,7 @@ Then the router finds the route that matches the request. If routes match the pa
 
 Once Laravel has the route, the route's [timeout](routing.md#timeouts) starts, and the request runs through the route's middleware, then its handler:
 
-1. **The route file's middleware group.** Routes in `routes/web.go` run the middleware in the `web` [middleware group](middleware.md#laravels-default-middleware), which decrypt cookies, start the session, and check the CSRF token. Your application also adds session authentication and the Inertia middleware to the `web` group in `bootstrap/app.go`. Routes in `routes/api.go` run the `api` middleware group instead, which has no middleware until you add some, so API routes have no session or cookies.
+1. **The route file's middleware group.** Routes in `routes/web.go` run the middleware in the `web` [middleware group](middleware.md#laravels-default-middleware), which decrypt cookies, start the session, and check the CSRF token. Your application also adds session authentication and the Inertia middleware to the `web` group in `bootstrap/app.go`. Routes in `routes/api.go` run the `api` middleware group instead.
 2. **The route's own middleware.** These are the [middleware you assign](middleware.md#assigning-middleware-to-routes) to the route or to a route group that contains it, such as `auth.Authenticate`.
 3. **The handler.** Laravel reads the request's body first, so a body that's malformed or [too large](routing.md#request-limits) fails before your code sees it. Then your [handler](handlers.md) does your application's work and returns a `*web.Response`.
 
@@ -84,7 +86,7 @@ The response travels back out through the route's middleware in reverse order, s
 
 If a middleware fails or panics instead, Laravel turns that into an error response too. One failing request never takes down the server.
 
-Once the outermost middleware returns, the kernel writes the response. The session has been saved by then, so a [streamed response](responses.md#streamed-responses) or a file starts sending only after that. Finally, the kernel runs the functions the handler registered with [`r.OnFinish`](context.md#running-work-after-the-response), and logs the request with its status and duration.
+Once the outermost middleware returns, the kernel runs any registered [`laravel.OnFinish`](context.md#finish-callbacks) callbacks and writes the response. The session has been saved by then, so a [streamed response](responses.md#streamed-responses) or a file starts sending only after that. Finally, the kernel runs the functions the handler registered with [`r.AfterResponse`](context.md#running-work-after-the-response), and logs the request with its status and duration.
 
 <a name="shutting-down"></a>
 ## Shutting down

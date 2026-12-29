@@ -8,6 +8,7 @@
 - [将数据传递给视图](#passing-data-to-views)
     - [与所有视图共享数据](#sharing-data-with-all-views)
     - [传递标记](#passing-markup)
+    - [传递 MiniJinja 值](#passing-minijinja-values)
 - [渲染片段](#rendering-fragments)
 - [重新加载和部署视图](#reloading-views)
 - [来自包的视图](#views-from-packages)
@@ -50,7 +51,7 @@ pub async fn show() -> View {
 }
 ```
 
-第一个参数是视图的名称（其在`resources/views`内的路径，不带`.html`扩展名），第二个参数是要传递给模板的数据。对于不需要数据的视图，如`view("about", ())`中那样传递`()`。
+第一个参数是视图的名称（其在`resources/views`内的路径，不带`.html`扩展名），第二个参数是要传递给模板的数据。对于不需要数据的视图，传递`()`：`view("about", ())`。
 
 如果视图不存在或引用未传递给它的变量，Laravel 将返回`500`错误。 [调试模式](errors.md#debug-mode)中，错误页面直接指向模板的文件和行。
 
@@ -150,7 +151,7 @@ pub fn configure() -> ApplicationBuilder {
 
 包可以通过调用其服务提供者的`register`方法内的`app.views().share(...)`来与所有视图共享数据。
 
-对于每个请求都不同的数据，例如登录用户，请在[中间件](middleware.md)内调用`laravel::view::share`。只有在该请求期间呈现的视图才会收到共享值：
+对于每个请求都不同的数据（例如登录用户），请在[中间件](middleware.md)内调用`laravel::view::share`。只有在该请求期间呈现的视图才会收到共享值：
 
 ```rust
 use laravel::http::{Next, Request, Response, middleware};
@@ -191,6 +192,59 @@ pub async fn show(post: Post) -> View {
 
 > [!WARNING]
 > 切勿在未先转义或清理的情况下将不受信任的用户输入直接传递给`Html::raw`。未转义的 HTML 按书面形式呈现，并且可能允许跨站点脚本 (XSS) 攻击。
+
+<a name="passing-minijinja-values"></a>
+### 传递 MiniJinja 值
+
+通常，Laravel 将视图数据序列化为 JSON，以便模板看到简单的 map、列表和基元。当你希望模板与动态 MiniJinja[`Object`](https://docs.rs/minijinja/latest/minijinja/value/trait.Object.html)（例如，按需计算属性或公开方法的结构体）交互时，可以直接用`with_value`传递[`minijinja::Value`](https://docs.rs/minijinja/latest/minijinja/value/struct.Value.html)：
+
+```rust
+use std::sync::Arc;
+
+use laravel::prelude::*;
+use laravel::view::View;
+use laravel::view::minijinja::value::{Object, Value, from_args};
+use laravel::view::minijinja::{Error, ErrorKind, State};
+
+#[derive(Debug)]
+struct Entry {
+    slug: String,
+}
+
+impl Object for Entry {
+    fn call_method(
+        self: &Arc<Self>,
+        _state: &State<'_, '_>,
+        method: &str,
+        args: &[Value],
+    ) -> Result<Value, Error> {
+        match method {
+            "url" => {
+                let (section,): (&str,) = from_args(args)?;
+
+                Ok(Value::from(format!("/{section}/{}", self.slug)))
+            }
+            _ => Err(Error::from(ErrorKind::UnknownMethod)),
+        }
+    }
+}
+
+pub async fn show() -> View {
+    let entry = Entry { slug: "hello".into() };
+
+    view("entries.show", ()).with_value("entry", Value::from_object(entry))
+}
+```
+
+然后，你的模板（及其布局和包含内容）可以直接调用该方法：
+
+```html
+<!-- resources/views/entries/show.html -->
+
+<a href="{{ entry.url('blog') }}">Read post</a>
+```
+
+用`with_value`传递的值优先于常规数据或同名标记。因为这些值是 MiniJinja 特有的，所以它们不会序列化到视图数据中，并且对于像`assert_view_has`这样的断言不可见。
 
 <a name="rendering-fragments"></a>
 ## 渲染片段
@@ -281,7 +335,7 @@ impl ServiceProvider for BillingServiceProvider {
 
 包视图以`namespace::`前缀引用，因此`billing::invoice`解析为包的`resources/views/invoice.html`。要覆盖应用程序中包的视图，请将自定义模板放置在`resources/views/vendor/billing/invoice.html`处，Laravel 在回退到包的嵌入副本之前会检查该模板。
 
-如果您想将应用程序自己的一些视图保留在`resources/views`之外，例如将`views.namespace("mail", "resources/mail")`保留在`with_views`内，`namespace`也接受目录路径。
+如果你想将应用自己的一些视图保留在`resources/views`之外（例如，`views.namespace("mail", "resources/mail")`在`with_views`内），`namespace`也接受目录路径。
 
 <a name="other-template-engines"></a>
 ## 其他模板引擎

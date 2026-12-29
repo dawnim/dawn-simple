@@ -341,7 +341,7 @@ class WeatherServer extends Server
 <a name="tool-name-title-description"></a>
 #### 工具名称、标题和说明
 
-默认情况下，工具的名称和标题源自类名称。例如，`CurrentWeatherTool`将具有名称`current-weather`和标题`Current Weather Tool`。您可以使用`Name`和`Title`属性自定义这些值：
+默认情况下，工具的名称和标题源自类名称。例如，`CurrentWeatherTool`将具有名称`current-weather-tool`和标题`Current Weather Tool`。你可以使用`Name`和`Title`属性自定义这些值：
 
 ```php
 use Laravel\Mcp\Server\Attributes\Name;
@@ -700,6 +700,31 @@ public function handle(Request $request): array
 }
 ```
 
+<a name="embedded-resource-responses"></a>
+#### 嵌入式资源响应
+
+工具和提示可以使用`embeddedResource`方法将资源的内容直接嵌入到其响应中。URI、MIME 类型、注释和内容取自资源的`handle`方法，因此 AI 客户端收到的内容与读取资源时收到的内容相同，而无需发出单独的请求：
+
+```php
+return Response::embeddedResource(WeatherGuidelinesResource::class);
+```
+
+当嵌入[资源模板](#resource-templates)时，将模板的变量作为第二个参数传递。你还可以使用`annotations`参数覆盖资源的注释：
+
+```php
+return Response::embeddedResource(UserFileResource::class, ['userId' => 42, 'fileId' => 'notes.md']);
+
+return Response::embeddedResource(WeatherGuidelinesResource::class, annotations: ['priority' => 0.9]);
+```
+
+要嵌入不属于资源类的文本或 blob 内容，请将`asResource`方法链接到`text`或`blob`响应，并提供 URI 和可选的 MIME 类型：
+
+```php
+return Response::text($report)->asResource('file:///reports/weather.md', 'text/markdown');
+
+return Response::blob($radar)->asResource('file:///images/radar.png', 'image/png');
+```
+
 <a name="structured-responses"></a>
 #### 结构化回复
 
@@ -845,7 +870,7 @@ class WeatherServer extends Server
 <a name="prompt-name-title-and-description"></a>
 #### 提示名称、标题和说明
 
-默认情况下，提示的名称和标题源自类名。例如，`DescribeWeatherPrompt`将具有名称`describe-weather`和标题`Describe Weather Prompt`。您可以使用`Name`和`Title`属性自定义这些值：
+默认情况下，提示的名称和标题源自类名。例如，`DescribeWeatherPrompt`将具有名称`describe-weather-prompt`和标题`Describe Weather Prompt`。你可以使用`Name`和`Title`属性自定义这些值：
 
 ```php
 use Laravel\Mcp\Server\Attributes\Name;
@@ -1109,7 +1134,7 @@ class WeatherServer extends Server
 <a name="resource-name-title-and-description"></a>
 #### 资源名称、标题和描述
 
-默认情况下，资源的名称和标题源自类名称。例如，`WeatherGuidelinesResource`将具有名称`weather-guidelines`和标题`Weather Guidelines Resource`。您可以使用`Name`和`Title`属性自定义这些值：
+默认情况下，资源的名称和标题源自类名称。例如，`WeatherGuidelinesResource`将具有名称`weather-guidelines-resource`和标题`Weather Guidelines Resource`。你可以使用`Name`和`Title`属性自定义这些值：
 
 ```php
 use Laravel\Mcp\Server\Attributes\Name;
@@ -1246,7 +1271,7 @@ class UserProfileResource extends Resource implements HasUriTemplate
 
 每个资源都由唯一的 URI 标识，并具有关联的 MIME 类型，可帮助 AI 客户端理解资源的格式。
 
-默认情况下，资源的 URI 是根据资源名称生成的，因此`WeatherGuidelinesResource`的 URI 将为`weather://resources/weather-guidelines`。默认 MIME 类型为`text/plain`。
+默认情况下，资源的 URI 是根据资源名称生成的，因此`WeatherGuidelinesResource`的 URI 将为`file://resources/weather-guidelines-resource`。默认 MIME 类型为`text/plain`。
 
 您可以使用`Uri`和`MimeType`属性自定义这些值：
 
@@ -1708,6 +1733,36 @@ class ReleaseChecklist extends Skill
 
 `resources/list`中只出现`SKILL.md`，而`resources/read`可以读取该目录下的所有支持文件。点文件和符号链接被跳过，每个技能仅限于 512 个文件和 16 MiB。
 
+如果你的技能没有存储在磁盘上，例如存储在数据库中的技能，你可以使用`Skill::make`方法从其内容中定义它们。`SKILL.md`frontmatter 是根据给定的名称和描述生成的，`files`数组的键是技能内支持文件的路径。由于`$skills`属性是在服务器的`boot`方法运行后读取的，因此你可以为每个请求构建列表：
+
+```php
+use App\Models\SkillRecord;
+use Laravel\Mcp\Server;
+use Laravel\Mcp\Server\Skill;
+
+class ProjectServer extends Server
+{
+    /**
+     * Bootstrap the server.
+     */
+    protected function boot(): void
+    {
+        $this->skills = SkillRecord::all()
+            ->map(fn (SkillRecord $record) => Skill::make(
+                name: $record->name,
+                description: $record->description,
+                instructions: $record->instructions,
+                files: [
+                    'references/checklist.md' => $record->checklist,
+                ],
+            ))
+            ->all();
+    }
+}
+```
+
+使用`Skill::make`定义的技能在`skill://{name}/SKILL.md`处服务，并遵循与技能目录相同的命名规则和限制。
+
 <a name="metadata"></a>
 ## 元数据
 
@@ -1837,6 +1892,20 @@ public function handle(Request $request): Response
 ```
 
 声明为数组的能力对象（包括`['sampling' => ['tools' => []]]`等空对象）的计算结果为`true`。布尔能力标志按声明返回，因此`['roots' => ['listChanged' => true]]`为`roots.listChanged`返回`true`，而`['sampling' => ['enabled' => false]]`为`sampling.enabled`返回`false`。
+
+由于`io.modelcontextprotocol/ui`等扩展标识符包含点，因此应该使用`clientSupportsExtension`方法来确定客户端是否声明了扩展。该方法接受`Laravel\Mcp\Enums\Extension`大小写或扩展标识符字符串：
+
+```php
+use Laravel\Mcp\Enums\Extension;
+
+if ($request->clientSupportsExtension(Extension::Ui)) {
+    // ...
+}
+
+if ($request->clientSupportsExtension('io.modelcontextprotocol/tasks')) {
+    // ...
+}
+```
 
 <a name="authentication"></a>
 ## 身份认证
@@ -2455,7 +2524,7 @@ $response->assertErrorCode(-32021, [
 您可以使用`assertName()`、`assertTitle()`和`assertDescription()`方法断言响应包含特定元数据：
 
 ```php
-$response->assertName('current-weather');
+$response->assertName('current-weather-tool');
 $response->assertTitle('Current Weather Tool');
 $response->assertDescription('Fetches the current weather forecast for a specified location.');
 ```

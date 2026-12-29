@@ -219,6 +219,12 @@ res, err := httpclient.BasicAuth("taylor@laravel.com", "secret").Get(r, "https:/
 res, err := httpclient.Header("X-Api-Key", "your-api-key").Get(r, "https://api.example.com/events")
 ```
 
+有些服务直接在 URL 路径中放置密钥，例如 Discord 或 Slack 传入的 webhooks。调用`RedactURL`，以便跟踪、调试日志和错误消息仅保留 URL 的方案和主机（例如`https://discord.com`），而不记录路径：
+
+```go
+_, err := httpclient.RedactURL().JSON(message).EnsureSuccessful().Post(r, webhookURL)
+```
+
 在生产应用程序中，请将密钥和令牌保留在源代码之外。读取`services.New`中[你自己的设置](configuration.md#your-own-settings)中的每一项，并将其存储在您应用程序的服务中：
 
 ```go
@@ -228,7 +234,7 @@ type Services struct {
 }
 
 func New(env *config.Env, app *laravel.App) Services {
-	return Services{GitHubToken: env.String("GITHUB_TOKEN", "")}
+	return Services{GitHubToken: env.String("GITHUB_TOKEN")}
 }
 ```
 
@@ -268,7 +274,7 @@ type Services struct {
 func New(env *config.Env, app *laravel.App) Services {
 	return Services{
 		GitHub: httpclient.BaseURL("https://api.github.com").
-			Token(env.String("GITHUB_TOKEN", "")).
+			Token(env.String("GITHUB_TOKEN")).
 			AcceptJSON().
 			EnsureSuccessful(),
 	}
@@ -307,7 +313,7 @@ res, err := httpclient.URLParameters("owner", "laravel", "repo", "framework").
 	Get(r, "https://api.github.com/repos/{owner}/{repo}")
 ```
 
-要插入一个值而不对其进行编码，例如整个基础 URL，请写入`{+name}`。例如，`{+api}/users`和`"api", "https://api.example.com/v2"`请求`https://api.example.com/v2/users`。
+要插入一个值而不对其进行编码（如整个基本 URL），请写入`{+name}`。例如，`{+api}/users`和`"api", "https://api.example.com/v2"`请求`https://api.example.com/v2/users`。
 
 <a name="timeouts"></a>
 ### 超时
@@ -323,7 +329,7 @@ res, err := httpclient.Timeout(3*time.Second).Get(r, "https://example.com")
 <a name="retries"></a>
 ### 重试
 
-服务有时会失败一会儿，例如在部署期间或在重负载下，但同一请求在一秒钟后会成功。要在无法连接或获得 2xx 之外的状态时重试请求，请使用`Retry`。给出`Retry`尝试的次数以及两次尝试之间等待的时间。如果您进行多次等待，客户端将依次使用每个等待，然后重复最后一个：
+服务有时会失败一会儿（例如在部署期间或在重负载下），而同一请求在一秒钟后会成功。要在无法连接或获得 2xx 之外的状态时重试请求，请使用`Retry`。给出`Retry`尝试的次数以及两次尝试之间等待的时间。如果你进行多次等待，客户端将依次使用每个等待，然后重复最后一个：
 
 ```go
 res, err := httpclient.JSON(map[string]string{"event": "order.shipped"}).
@@ -385,7 +391,7 @@ res, err := httpclient.EnsureSuccessful().Get(r, "https://api.github.com/users/t
 | `*httpclient.ConnectionError` | 没有响应到达，因为无法到达主机、TLS 失败或请求超时 |
 | `*httpclient.StatusError` | 状态在2xx之外，有`EnsureSuccessful`或`Retry`。其`Response`字段保存响应 |
 | `*httpclient.DecodeError` | `JSON`无法将正文解码为您赋予它的值 |
-| 任何其他错误 | 无法发送请求，例如 URL 或标头无效 |
+| 任何其他错误 | 无法发送请求（例如无效的 URL 或消息头） |
 
 要处理特定的故障，例如超时或丢失用户，请将错误与`errors.As`匹配：
 
@@ -470,7 +476,7 @@ if err != nil {
 <a name="streaming-responses"></a>
 ## 流式响应
 
-发送请求将整个请求体读取到内存中。对于大量下载，或分段答复的 API（例如流式传输答复的 AI 模型），请改用`Stream`。 `Stream`采用 HTTP 方法和 URL，并在标头到达后立即返回标准`*http.Response`，这样您就可以在正文到来时读取正文。完成后关闭正文。
+发送请求将整个请求体读取到内存中。对于大量下载或分片答复的 API（例如 AI 模型流式传输其答复），请改用`Stream`。`Stream`采用 HTTP 方法和 URL，并在消息头到达后立即返回标准`*http.Response`，这样你就可以在正文到来时读取正文。完成后关闭正文。
 
 例如，此处理函数将一个大导出写入您的[`local`盘](filesystem.md#streaming-large-files)，而不将整个导出保存在内存中：
 
@@ -590,7 +596,7 @@ HTTP: func(client *httpclient.Client) *httpclient.Client {
 
 钩子让您可以检查或更改通过客户端传递的每个请求和响应。 `BeforeSending` 在发送每次尝试之前，钩子按照您添加它们的顺序运行，并且返回错误的钩子会使请求失败。 `AfterResponse`钩子可以看到每个返回的响应，包括对每个重试尝试的响应以及测试中的模拟响应。如果钩子对主体进行签名，则用`req.GetBody`读取主体，因此请求仍然有其主体要发送。
 
-如果`BeforeSending`钩子只适用于一个 API，例如添加凭据的钩子，请在更改请求之前检查请求的 URL：
+如果`BeforeSending`挂钩只适用于一个 API（例如添加凭据的 API），请在更改请求之前检查请求的 URL：
 
 ```go
 client.BeforeSending(func(req *http.Request) error {
@@ -605,7 +611,7 @@ client.BeforeSending(func(req *http.Request) error {
 <a name="transport-options"></a>
 ### 交通选择
 
-如果 API 需要代理、私有 CA 或客户端证书等连接选项，请向`Transport`传入配置了这些选项的自定义`*http.Transport`。`Transport`也接受包装了其他传输实现的`http.RoundTripper`，例如记录指标的包装器。若要更改客户端处理重定向的方式，请为`CheckRedirect`提供策略，其用法与`http.Client`的`CheckRedirect`字段相同。若要禁用重定向，请返回`http.ErrUseLastResponse`：
+当 API 需要连接选项（例如代理、私有证书颁发机构或客户端证书）时，请为这些选项指定你自己的`Transport`和`*http.Transport`。`Transport`也可以接受任何扩展包另一个的`http.RoundTripper`，就像记录指标的那样。要更改客户端遵循重定向的方式，请指定`CheckRedirect`一个策略，其作用与`http.Client`的`CheckRedirect`字段的作用相同。如果不遵循任何重定向，请返回`http.ErrUseLastResponse`：
 
 ```go
 transport := http.DefaultTransport.(*http.Transport).Clone()
@@ -690,7 +696,7 @@ func TestShowsAGitHubProfile(t *testing.T) {
 }
 ```
 
-每个测试应用都有独立的测试替身，并行测试之间不会共享。同一客户端第二次调用`httpclienttest.New`会导致测试失败；要测试多个 API，请在同一个替身上分别配置匹配规则。通过`client.Context()`直接发出的请求也会由这个替身响应，例如直接调用队列任务的`Handle`时。
+每个测试的应用都有自己的假值，因此并行运行的测试永远不会共享假值。一个应用只需要一个假，并且对同一测试客户端的第二次调用`httpclienttest.New`会导致测试失败，因此为你的测试调用的每个 API 提供该单个模拟的模式。模拟者还会回答你的测试通过`client.Context()`发送的请求（例如，通过调用任务的`Handle`）。
 
 要模拟特定 URL，请将 URL 模式传递给`Respond`。模式可以匹配 URL 中的任何位置，并且`*`匹配任何内容。每个请求都会得到与其匹配的第一个模式的答案。 `httpclienttest.Status`、`Text`、`JSON`做出响应，`WithStatus`、`WithHeader`、`WithBody`更改响应：
 
@@ -731,7 +737,7 @@ github := httpclienttest.New(client).Respond("api.github.com/*", httpclienttest.
 ))
 ```
 
-一旦序列用完，其请求就会失败并返回`httpclient.ErrNotFaked`。要继续回答，请为以后的每个请求提供`WhenEmpty`答案。 `WhenEmpty`接受任何答案，例如响应、`FailedConnection()`或[`AnswerFunc`](#fake-callbacks)：
+一旦序列用完，其请求就会失败并返回`httpclient.ErrNotFaked`。要继续回答，请为以后的每个请求提供`WhenEmpty`答案。`WhenEmpty`接受任何答案，包括响应、`FailedConnection()`或[`AnswerFunc`](#fake-callbacks)：
 
 ```go
 httpclienttest.NewSequence(httpclienttest.Text("Hello World")).
@@ -800,7 +806,7 @@ github.AssertNothingSent()
 
 | 字段或方法 | 描述 |
 | --- | --- |
-| `Method` | HTTP方法，如`GET` |
+| `Method` | HTTP 方法（例如`GET`） |
 | `URL` | 完整 URL，包括基础 URL 和查询字符串 |
 | `Header` | 每个标题，作为`http.Header` |
 | `HasHeader(name, value)` | 标头是否以完全相同的值发送 |

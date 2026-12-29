@@ -936,6 +936,9 @@ return $this->belongsToMany(Podcast::class)
     ->wherePivotNotNull('expired_at');
 ```
 
+> [!NOTE]
+> 当按来自用户输入的主值进行过滤时，你应始终显式指定运算符：`->wherePivot('invite_code', '=', $code)`。
+
 `wherePivot`为查询添加where子句约束，但通过定义的关系创建新模型时不添加指定值。如果您需要查询并创建与特定枢轴值的关系，您可以使用`withPivotValue`方法：
 
 ```php
@@ -1717,12 +1720,18 @@ use App\Models\Post;
 $posts = Post::whereRelation('comments', 'is_approved', false)->get();
 ```
 
-当然，就像调用查询构建器的`where`方法一样，你也可以指定一个运算符：
+你还可以指定一个运算符：
 
 ```php
 $posts = Post::whereRelation(
     'comments', 'created_at', '>=', now()->minus(hours: 1)
 )->get();
+```
+
+与查询构建器的`where`方法不同，当省略运算符时，`whereRelation`、`orWhereRelation`、`whereDoesntHaveRelation`、`orWhereDoesntHaveRelation`、`whereMorphRelation`、`orWhereMorphRelation`、`whereMorphDoesntHaveRelation`和`orWhereMorphDoesntHaveRelation`方法可能会将`<>`等值解释为运算符。当值来自用户输入时，你应始终显式指定运算符：
+
+```php
+$posts = Post::whereRelation('comments', 'author_id', '=', $request->input('author'))->get();
 ```
 
 <a name="querying-relationship-absence"></a>

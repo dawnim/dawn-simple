@@ -30,7 +30,7 @@ Laravel 从应用程序的`.env`文件中读取环境变量。新的应用程序
 > [!WARNING]
 > 您的`.env`文件包含加密密钥和数据库密码等秘密，因此请勿将其提交给源代码管理。
 
-将包含空格的值用双引号引起来。一个值可以将另一个变量引用为`${NAME}`。如果一个值包含`$`，例如密码，请将其放在单引号中以保持书写形式：
+将包含空格的值用双引号引起来。一个值可以将另一个变量引用为`${NAME}`。如果一个值包含`$`（例如密码），请将其放在单引号中以保持其原样：
 
 ```ini
 APP_NAME="My Application"
@@ -50,7 +50,7 @@ Laravel 在制作上更加细心。例如：
 
 您也可以仅在某些环境下[运行计划任务](scheduling.md#additional-constraints)。您的测试始终在`testing`环境中运行。
 
-您可以在应用程序中的任何位置检查环境，例如在处理函数中：
+你可以在应用中的任何位置检查环境，包括处理函数中：
 
 ```rust
 use laravel::config::app::Environment;
@@ -69,7 +69,7 @@ if matches!(environment, Environment::Local | Environment::Staging) {
 <a name="config-files"></a>
 ## 配置文件
 
-环境变量涵盖了大多数设置，但有些需要代码，例如额外的缓存存储或第二个数据库连接。为此，在`src/config/`中写入配置文件。您的应用程序已经包含数据库和CORS的配置文件，因此您也可以编辑它们。
+环境变量涵盖了大多数设置，但有些需要代码（例如，额外的缓存存储或第二个数据库连接）。为此，在`src/config/`中写入配置文件。你的应用已经包含数据库和 CORS 的配置文件，因此你也可以编辑它们。
 
 配置文件是一个标记为`#[config::section]`的函数，它接收环境并返回框架的其中一个部分。例如，要为`src/config/database.rs`中的报告数据库添加第二个数据库连接，请从`Database::from_env(env)`开始并注册额外的连接：
 
@@ -84,7 +84,7 @@ fn database(env: &Env) -> Database {
 
     database.add_connection(
         "reporting",
-        ConnectionConfig::new(env.get("REPORTING_DATABASE_URL").unwrap_or_default()),
+        ConnectionConfig::new(env.get::<String>("REPORTING_DATABASE_URL").unwrap_or_default()),
     );
 
     database
@@ -93,7 +93,7 @@ fn database(env: &Env) -> Database {
 
 `Database::from_env`从`DB_CONNECTION`、`DATABASE_URL`、`DB_MAX_CONNECTIONS`读取您的默认连接。 [数据库指南](database.md#configuration)详细介绍了连接。
 
-当你新建一个配置文件时，比如`src/config/cache.rs`，在`src/config/mod.rs`处为其添加`mod`行：
+当你新建一个配置文件（如`src/config/cache.rs`）时，在`src/config/mod.rs`中添加`mod`行：
 
 ```rust
 // src/config/mod.rs
@@ -111,13 +111,13 @@ let domain: Option<String> = env.get("SESSION_DOMAIN");
 ```
 
 <a name="required-variables"></a>
-读取应用程序无法运行的变量，例如 API 密钥，用`require`代替：
+使用`require`读取应用无法运行的变量（如 API 密钥）：
 
 ```rust
 let stripe_key: String = env.require("STRIPE_KEY");
 ```
 
-当缺少必需的变量，或者变量具有无意义的值（例如`APP_DEBUG=maybe`）时，您的应用程序将拒绝启动并列出所有问题：
+当缺少必需的变量或变量具有无意义的值（例如`APP_DEBUG=maybe`）时，你的应用将拒绝启动并列出所有问题：
 
 ```text
 the environment is invalid:
@@ -128,7 +128,7 @@ the environment is invalid:
 <a name="accessing-configuration-values"></a>
 ### 访问配置值
 
-您可以通过调用`laravel::config()`来读取应用程序中任何位置的配置，例如处理函数、中间件或控制台命令中。框架的每个部分都有自己的部分，例如`app`、`session`或`mail`，每个设置都是其上的一个字段：
+你可以通过调用`laravel::config()`在应用中的任何位置（在处理函数、中间件或控制台命令中）读取你的配置。框架的每个部分都有自己的部分（`app`、`session`、`mail`等），每个设置都是其上的一个字段：
 
 ```rust
 use laravel::prelude::*;
@@ -164,7 +164,7 @@ impl ServiceProvider for MailPreviewServiceProvider {
 <a name="your-own-config-sections"></a>
 ## 您自己的配置部分
 
-当您的应用程序调用第三方服务（例如 Stripe）时，它需要该服务的密钥，或许还需要其自己的设置，例如等待响应的时间。为这些设置提供您自己的部分：一个派生`Section`的结构，每个字段都命名它读取的环境变量。
+当你的应用调用 Stripe 等第三方服务时，它需要该服务的密钥，或许还需要其自己的设置（例如，等待响应的时间）。为这些设置提供你自己的部分：一个派生`Section`的结构，每个字段都命名它读取的环境变量。
 
 您的应用程序的`src/config/services.rs`以 Sentry 部分开头，作为如何定义 Sentry 的示例。它是您的应用程序调用的服务的凭据的方便之家，但您不必使用它。要添加 Stripe，请在 Sentry 旁边添加一个部分：
 
@@ -216,6 +216,7 @@ pub async fn store(stripe: Section<Stripe>) -> laravel::Result<Redirect> {
         .token(&stripe.key)
         .timeout(stripe.timeout)
         .form([("amount", "2000"), ("currency", "usd")])
+        .ensure_successful()
         .await?;
 
     Ok(Redirect::back())

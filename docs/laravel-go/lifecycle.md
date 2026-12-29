@@ -31,6 +31,8 @@ func main() {
 }
 ```
 
+在构建你的应用之前，`laravel.Run`将变量从`.env`文件复制到进程的环境中。这样，调用`os.Getenv`的库就可以在`services.New`运行后立即读取它们。
+
 您的测试通过`tests/tests.go`中的`tests.New`函数从相同的选项构建相同的应用程序。
 
 无论您的应用程序是在处理请求还是在运行测试，Laravel 都会按以下顺序将其组合在一起：
@@ -47,7 +49,7 @@ Laravel 不会在全局变量中保留应用程序的任何状态。相反，它
 <a name="running-a-command"></a>
 ### 运行命令
 
-一旦构建了应用程序，`laravel.Run`将使应用程序的记录器成为默认的`slog`记录器，并将变量从`.env`文件复制到进程的环境中，因此读取环境本身的库也可以看到它们。然后它从命令行读取命令名称。
+应用构建完成后，`laravel.Run`将使应用的记录器成为默认的`slog`记录器，并从命令行读取命令名称。
 
 如果没有命令名称，`laravel.Run`运行`serve`，默认在`127.0.0.1:8000`上为您的应用程序提供服务。当您命名[控制台命令](console.md)（例如`laravel route:list`）或您的应用程序定义的命令时，`laravel.Run`将使用相同的配置、数据库和服务运行该命令。
 
@@ -73,7 +75,7 @@ Laravel 不会在全局变量中保留应用程序的任何状态。相反，它
 
 一旦 Laravel 有了路由，路由的[超时](routing.md#timeouts)开始，请求通过路由的中间件，然后是它的处理函数：
 
-1. **路由文件的中间件组。** `routes/web.go`中的路由运行`web`[中间件组](middleware.md#laravels-default-middleware)中的中间件，解密cookie，启动会话并检查CSRF令牌。您的应用程序还将会话身份验证和 Inertia 中间件添加到`bootstrap/app.go`中的`web`组中。 `routes/api.go`中的路由改为运行`api`中间件组，在您添加一些中间件之前，该中间件组没有中间件，因此API路由没有会话或cookie。
+1. **路由文件的中间件组。**`routes/web.go`中的路由运行`web`[中间件组](middleware.md#laravels-default-middleware)中的中间件，解密 cookie，启动会话，并检查 CSRF 令牌。你的应用还将会话身份认证和 Inertia 中间件添加到`bootstrap/app.go`中的`web`组中。`routes/api.go`中的路由改为运行`api`中间件组。
 2. **路由自己的中间件。**  这些是路由或包含它的路由组的[您分配的中间件](middleware.md#assigning-middleware-to-routes)，例如`auth.Authenticate`。
 3. **处理函数。**  Laravel 首先读取请求的主体，因此格式错误或[太大](routing.md#request-limits)的主体在您的代码看到它之前就会失败。然后你的[处理函数](handlers.md)完成你的应用程序的工作并返回`*web.Response`。
 
@@ -84,7 +86,7 @@ Laravel 不会在全局变量中保留应用程序的任何状态。相反，它
 
 如果中间件失败或出现panic，Laravel 也会将其转换为错误响应。一个失败的请求永远不会导致服务器瘫痪。
 
-一旦最外层的中间件返回，内核就会写入响应。此时会话已保存，因此[流式响应](responses.md#streamed-responses)或文件仅在此之后才开始发送。最后，内核运行处理函数在[`r.OnFinish`](context.md#running-work-after-the-response)中注册的函数，并记录请求及其状态和持续时间。
+一旦最外层的中间件返回，内核就会运行任何注册的[`laravel.OnFinish`](context.md#finish-callbacks)回调并写入响应。此时会话已保存，因此[流式响应](responses.md#streamed-responses)或文件仅在此之后才开始发送。最后，内核运行处理函数在[`r.AfterResponse`](context.md#running-work-after-the-response)中注册的函数，并记录请求及其状态和持续时间。
 
 <a name="shutting-down"></a>
 ## 正在关闭

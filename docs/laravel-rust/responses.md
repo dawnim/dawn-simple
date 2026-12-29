@@ -50,6 +50,7 @@ pub fn routes(route: &mut Router) {
 
 ```rust
 use laravel::prelude::*;
+use serde::Serialize;
 
 #[derive(Serialize)]
 pub struct Health {
@@ -269,7 +270,7 @@ pub async fn forget_theme() -> Redirect {
 <a name="redirects"></a>
 ## 重定向
 
-保存表单或完成操作后，您通常会将用户发送到另一个页面，而不是直接呈现页面。要重定向到路径或完整 URL，例如支付提供商的结账页面，请返回`Redirect::to`。要将用户返回到原来的页面，请返回`Redirect::back()`：
+保存表单或完成操作后，你通常会将用户发送到另一个页面，而不是直接呈现页面。要重定向到路径或完整 URL（例如支付服务商的结账页面），请返回`Redirect::to`。要将用户返回到原来的页面，请返回`Redirect::back()`：
 
 ```rust
 use laravel::prelude::*;
@@ -308,7 +309,7 @@ pub async fn store(
 }
 ```
 
-要将查询参数附加到重定向，例如活动选项卡或过滤器，请直接传递命名参数或将`with_query`与任何`Serialize`值（例如键值对或结构体）链接起来。将用户滚动到目标页面的特定部分，例如帖子的评论部分，链`with_fragment`。例如，重定向到`/posts/42?tab=comments#reply`：
+要将查询参数附加到重定向（例如，活动选项卡或过滤器），请直接传递命名参数或将`with_query`与任何`Serialize`值（键值对或结构）链接起来。将用户滚动到目标页面的特定部分，例如帖子的评论部分，链`with_fragment`。例如，重定向到`/posts/42?tab=comments#reply`：
 
 ```rust
 redirect!(posts::show, &post)
@@ -385,7 +386,7 @@ pub async fn report() -> File {
 <a name="file-responses"></a>
 ### 文件回复
 
-要直接在浏览器中显示文件而不是下载它，例如图像或PDF，请返回`File::new`：
+要直接在浏览器中显示文件而不是下载它（例如图像或 PDF），请返回`File::new`：
 
 ```rust
 use laravel::http::File;
@@ -409,7 +410,7 @@ pub async fn avatar(Params(id): Params<u64>) -> File {
 }
 ```
 
-如果您在磁盘上生成了一个临时文件专门用于此响应，例如一次性导出，请调用`delete_after_send`，以便 Laravel 在发送后删除该文件：
+如果你专门为此响应在磁盘上生成了一个临时文件（例如一次性导出），请调用`delete_after_send`，以便 Laravel 在文件发送后将其删除：
 
 ```rust
 pub async fn export() -> File {
@@ -445,7 +446,7 @@ pub async fn export() -> laravel::Result<Download> {
 }
 ```
 
-对于大型导出，将整个文件保存在内存中是不切实际的。相反，当生成块可能失败时，将块的[流](#streamed-responses)传递给`Download::try_stream`，例如使用模型的`cursor`读取行。 Laravel 在生成每个块时发送它：
+对于大型导出，将整个文件保存在内存中是不切实际的。相反，当生成块可能失败时，将块的[流](#streamed-responses)传递给`Download::try_stream`（例如使用模型的`cursor`读取行）。Laravel 发送每个生成的块：
 
 ```rust
 use laravel::http::Download;
@@ -487,7 +488,7 @@ pub async fn deploy() -> Streamed {
 }
 ```
 
-一旦客户端断开连接，`sender.send`就会失败，因此`?`干净地停止关闭。如果闭包返回任何其他错误，Laravel [报告](errors.md#reporting-errors)它会突然关闭响应，这样客户端就可以知道流被切断了。
+当客户端断开连接时，Laravel 会在当前的`.await`处丢弃闭包，而`sender.send`会失败而不会报告错误，因此`?`干净地停止了闭包。如果你需要在客户端离开后运行异步清理，请将`sender`移至`laravel::task::background`并等待`sender.closed()`。如果关闭返回任何其他错误，Laravel[报告](errors.md#reporting-errors)它会突然关闭响应，这样客户端就可以知道流被缩短了。
 
 流式响应默认使用`text/plain`。要发送其他内容类型，请将`content_type`链接到响应上：
 
@@ -514,7 +515,7 @@ pub async fn answer() -> Streamed {
 npm install @laravel/stream-react
 ```
 
-`useStream`发送`POST`请求，所以在`src/routes/web.rs`中注册`route.post`的路由，如`route.post("/deploy", deploys::deploy)`。该钩子从`web`组设置的`XSRF-TOKEN`cookie中读取CSRF标记。一旦调用`send`，钩子就会自动将每个传入的块附加到`data`：
+`useStream`发送`POST`请求，所以在`src/routes/web.rs`（`route.post("/deploy", deploys::deploy)`）中注册`route.post`的路由。该钩子从`web`组设置的`XSRF-TOKEN`cookie 中读取 CSRF 令牌。一旦调用`send`，钩子就会自动将每个传入的块附加到`data`：
 
 ```tsx
 import { useStream } from "@laravel/stream-react";
@@ -537,7 +538,7 @@ export default function Deploy() {
 <a name="streamed-json-responses"></a>
 ### 流式 JSON 响应
 
-当您需要以 JSON 形式返回大型列表（例如数据库中的每个用户）时，将整个列表一次加载到内存中可能会很慢且成本高昂。相反，返回一个`JsonStream`，它会在每个项目到达时序列化并发送该项目。
+当你需要以 JSON 形式返回大型列表（例如数据库中的每个用户）时，将整个列表一次性加载到内存中可能会很慢且成本高昂。相反，返回一个`JsonStream`，它会在每个项目到达时序列化并发送该项目。
 
 将`JsonStream::try_new`与可能失败的流一起使用，例如模型查询的`cursor`，它一次从数据库读取一行。默认情况下，`JsonStream`将项目作为 JSON 数组发送：
 
@@ -624,7 +625,7 @@ pub async fn progress(mut export: Export) -> EventStream {
 }
 ```
 
-一旦客户端断开连接，`sender.send`就会失败，因此`?`干净地停止关闭。如果闭包返回任何其他错误，Laravel [报告](errors.md#reporting-errors)它会结束流，而不发送最终的`</stream>`事件。
+当客户端断开连接时，Laravel 会在当前的`.await`处丢弃闭包，而`sender.send`会失败而不会报告错误，因此`?`干净地停止了闭包。如果你需要在客户端离开后运行异步清理，请将`sender`移至`laravel::task::background`并等待`sender.closed()`。如果闭包返回任何其他错误，则 Laravel[报告](errors.md#reporting-errors)它并结束流，而不发送最终的`</stream>`事件。
 
 如果您想为事件指定一个浏览器可以单独监听的自定义名称，请将其数据包装在`Event`中：
 
@@ -681,6 +682,7 @@ EventStream::new(events).without_end_event();
 
 ```rust
 use laravel::prelude::*;
+use serde::Serialize;
 
 pub struct Accepted<T>(pub T);
 

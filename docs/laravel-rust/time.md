@@ -26,12 +26,12 @@ Web 应用经常处理日期和时间戳，例如显示帖子发布时间，或�
 | `Timestamp` | 与时区无关的即时，非常适合数据库存储和比较。 |
 | `civil::Date` | 没有时间的日历日期，例如生日。 |
 
-`laravel::time`中的`Dates`trait为所有三种类型添加了`is_past`、`plus`、`minus`、`diff_in_days`和`format`等便利助手，并包含在[预导入模块](prelude.md)中。
+`laravel::time`中的`Dates`特征为所有三种类型添加了便利助手（`is_past`，`plus`，`minus`，`diff_in_days`，`format`），并包含在[前奏曲](prelude.md)中。
 
 <a name="the-current-time"></a>
 ## 当前时间
 
-`laravel::now()`将当前时间返回为 UTC 格式的`ZonedDateTime`。您可以在应用程序中的任何位置调用它，例如在处理函数或任务中：
+`laravel::now()`将当前时间返回为 UTC 格式的`ZonedDateTime`。你可以在应用中的任何位置调用它，包括在处理函数或任务中：
 
 ```rust
 let now = laravel::now();
@@ -102,7 +102,7 @@ now.plus(1.month());   // A month after January 31 is February 28
 
 天、周和月遵循日期的时区，因此在夏令时更改中添加一天可以保留一天中的同一时间。对于用户输入的范围，请使用 Jiff 的`checked_add`和`checked_sub`，当计算的日期超出 -9999 到 9999 的范围时，它们会返回错误而不是panic。
 
-要将日期移动到一段时间的开始或结束位置，例如计算今天下的订单，请使用这些 Jiff 方法。每个返回一个`Result`：
+要将日期移动到一段时间的开始或结束位置（例如，计算今天下的订单），请使用这些 Jiff 方法。每个返回一个`Result`：
 
 ```rust
 use laravel::time::Unit;
@@ -137,7 +137,7 @@ pub async fn show(user: Authenticated<User>) -> laravel::Result<Response> {
 user.created_at.in_tz("America/Chicago")?.is_today();
 ```
 
-要比较两个日期，请使用`<`和`==`或`is_same_day`和`is_between`等运算符（`is_between`包括两个端点）：
+要比较两个日期，请使用标准运算符，例如`<`和`==`，或`is_same_day`和`is_between`（`is_between`包括两个端点）：
 
 ```rust
 let starts_at = laravel::now();
@@ -167,7 +167,7 @@ let trial_ends_at = user.created_at.plus(30.days());
 let days_left = laravel::now().timestamp().diff_in_days(&trial_ends_at);
 ```
 
-对于跨多个单位的跨度，例如 2 小时 30 分钟，请使用 Jiff 的`until`和`since`。当你想指定跨度中的最大单位时，传递`(Unit, &date)`元组：
+对于跨多个单位的跨度（例如 2 小时 30 分钟），请使用 Jiff 的`until`和`since`。当你想指定跨度中的最大单位时，传递`(Unit, &date)`元组：
 
 ```rust
 use laravel::time::Unit;
@@ -213,7 +213,7 @@ cache::put("users:count", count, 10.minutes()).await?;
 
 任务延迟和临时 URL 过期也接受明确的目标日期，例如`laravel::now().end_of_day()?`。
 
-当 Laravel 存储或公开配置的持续时间（例如您的会话生命周期）时，它使用`ExactDuration`。您可以将其直接与跨度（例如`lifetime > 1.hour()`）进行比较，并且对于标准库或第三方API，它会取消引用`std::time::Duration`。要在[配置](configuration.md)中分配一个，请在`src/app.rs`中的跨度上调用`.into()`：
+当 Laravel 存储或公开配置的持续时间（例如，你的会话生命周期）时，它使用`ExactDuration`。你可以将其直接与跨度（`lifetime > 1.hour()`）进行比较，并且对于标准库或第三方 API，它会取消引用`std::time::Duration`。要在[配置](configuration.md)中分配 1，请在`src/app.rs`中的跨度上调用`.into()`：
 
 ```rust
 Application::configure()
@@ -267,7 +267,7 @@ let recent: Vec<Post> = db::table("posts")
 
 默认情况下，Laravel 以微秒精度（6 个小数位）存储时间戳，并在将输出值写入数据库之前将其截断为该精度。您可以通过`DB_TIME_PRECISION`自定义；详见数据库指南[时间精度](database.md#time-precision)。
 
-Jiff 的类型支持Serde。 `Timestamp`序列化为 RFC 3339 文本，例如`"2026-10-05T19:30:00Z"`，因此它通过 JSON 和[Inertia](inertia.md)属性进行往返。要了解每个数据库引擎如何存储日期和时间戳，请查看数据库指南中的[日期和时间戳](database.md#dates-and-timestamps)。
+Jiff 的类型支持 Serde。`Timestamp`序列化为 RFC 3339 文本（`"2026-10-05T19:30:00Z"`），因此它通过 JSON 和[Inertia](inertia.md)属性进行往返。要了解每个数据库引擎如何存储日期和时间戳，请查看数据库指南中的[日期和时间戳](database.md#dates-and-timestamps)。
 
 <a name="testing"></a>
 ## 测试

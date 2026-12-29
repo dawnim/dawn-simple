@@ -214,6 +214,9 @@ echo __('messages.welcome', ['name' => 'dayle']);
 'goodbye' => 'Goodbye, :Name', // Goodbye, Dayle
 ```
 
+> [!WARNING]
+> `__`函数不会转义翻译字符串或其替换值。在 Blade 模板中显示翻译字符串时，应使用`{{ }}`echo 语法，以便对输出进行转义。`@lang`和`@choice`Blade 指令显示翻译字符串而不对其进行转义，就像`{!! !!}`语法一样，因此你应该自己转义任何用户提供的替换值：`@lang('messages.welcome', ['name' => e($user->name)])`。
+
 <a name="object-replacement-formatting"></a>
 #### 对象替换格式
 

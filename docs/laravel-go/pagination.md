@@ -120,7 +120,7 @@ summaries := posts.Map(func(post models.Post) PostSummary {
 
 ```go
 posts, err := model.Query[models.Post]().
-	Latest("created_at").
+	Latest().
 	Latest("id").
 	CursorPaginate(r, r.Page(15))
 ```
@@ -529,4 +529,4 @@ export default function Index({ posts }) {
 }
 ```
 
-对于反向滚动、滚动缓冲区和表布局等其他选项，请查看[Inertia 的无限滚动文档](https://inertiajs.com/docs/v3/data-props/infinite-scroll)。
+对于反向滚动、滚动缓冲区和表格布局等其他选项，请查看[Inertia 的无限滚动文档](https://laravel.com/inertia/docs/infinite-scroll)。

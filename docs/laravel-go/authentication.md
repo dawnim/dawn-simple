@@ -17,9 +17,16 @@
     - [重定向未登录用户](#redirecting-guests)
     - [仅供访客使用的页面](#pages-for-guests-only)
 - [注销](#logging-out)
+    - [退出当前设备](#logging-out-the-current-device)
     - [注销其他设备](#logging-out-other-devices)
+- [密码确认](#password-confirmation)
 - [更改密码](#changing-a-password)
 - [无状态认证](#stateless-authentication)
+    - [备用认证守卫](#fallback-guards)
+    - [可选认证](#optional-authentication)
+- [事件](#events)
+    - [派发 `Registered` 事件](#dispatching-the-registered-event)
+    - [事件数据与监听器行为](#event-payloads-and-listener-behavior)
 - [测试](#testing)
 
 <a name="introduction"></a>
@@ -27,24 +34,27 @@
 
 Laravel 的会话认证支持校验密码、通过[会话](session.md)和“记住我”Cookie 保持登录状态、[重置忘记的密码](passwords.md)以及[验证电子邮件地址](verification.md)。页面和表单由应用自行提供。要支持 Google、GitHub 或 Microsoft 登录，请参阅[社交登录指南](social-login.md)。
 
-身份验证通过中间件和一组用户查询进行。 `auth.Session`中间件从`web`路由上的会话 cookie 中识别每个请求的用户，而查询从存储（通常是您的`users`表）加载该用户。对于发送令牌而不是会话cookie的API客户端，您可以编写[请求认证守卫](#stateless-authentication)。
+身份认证通过“认证守卫”和“用户提供者”进行。守卫识别每个传入请求的用户，而提供者从存储（通常是你的`users`表）加载该用户。`auth.Session`中间件在`web`路由上使用 cookie。在`api`路由上，你可以[颁发个人访问令牌或共享你的前端会话](api-authentication.md)条。
 
 一旦身份验证确定了用户是谁，[授权](authorization.md)就决定他们可以执行哪些操作。
 
 <a name="setting-up"></a>
 ## 设置
 
-新应用程序包括`User`模型、`users`表的迁移以及`bootstrap/app.go`中的会话中间件，同时将登录、注册和注销路由留给您的应用程序。下面的部分将介绍每个部分，以便您可以自定义它们，例如通过用户名而不是电子邮件登录用户。
+新应用包括`User`模型、`users`表的迁移以及`bootstrap/app.go`中的会话中间件，同时将登录、注册和注销路由留给你的应用。下面的部分将介绍每个部分，以便你可以自定义它们（例如，通过用户名而不是邮件登录用户）。
 
 <a name="your-user-type"></a>
 ### 您的用户类型
 
-您的用户是一个带有`ID`的[模型](models.md)、一个保存密码[哈希](hashing.md)的`Password`和一个`RememberToken`。 Laravel 按名称读取这些字段。新应用中的`User`模型，在`models/user.go`中，看起来像这样：
+你的用户是实现`auth.Authenticatable`的[模型](models.md)。它的方法返回用户的 ID、密码的[哈希](hashing.md)和记住令牌。新应用中的`User`模型，在`models/user.go`中，看起来像这样：
 
 ```go
 package models
 
-import "time"
+import (
+	"strconv"
+	"time"
+)
 
 type User struct {
 	ID              int64      `json:"id"`
@@ -55,6 +65,22 @@ type User struct {
 	RememberToken   *string    `json:"-"`
 	CreatedAt       time.Time  `json:"created_at"`
 	UpdatedAt       time.Time  `json:"updated_at"`
+}
+
+func (u User) AuthIdentifier() string {
+	return strconv.FormatInt(u.ID, 10)
+}
+
+func (u User) AuthPassword() string {
+	return u.Password
+}
+
+func (u User) AuthRememberToken() string {
+	if u.RememberToken == nil {
+		return ""
+	}
+
+	return *u.RememberToken
 }
 ```
 
@@ -109,14 +135,14 @@ type 参数命名您的用户类型。如果没有其他设置，`auth.Session`�
 m.Web.Append(auth.Session[models.User]{Username: "username"})
 ```
 
-如果您需要将特定帐户保留在您的申请之外，例如暂停的用户，您可以[自己寻找用户](#finding-users-yourself)或在[登录](#handling-a-failed-login-yourself)期间检查其帐户状态。
+如果你需要将特定账户（如已暂停的用户）排除在你的申请之外，你可以[自己寻找用户](#finding-users-yourself)或在[登录](#handling-a-failed-login-yourself)期间检查其账户状态。
 
 一个应用程序对于一种用户类型有一个`auth.Session`个中间件。对于管理员等角色，请将角色存储在`User`模型中，并在[能力](authorization.md)中检查。
 
 <a name="finding-users-yourself"></a>
 ### 自定义用户查找逻辑
 
-Laravel 找到登录的用户，在每个请求上加载登录的用户，并用`auth.ModelUsers`存储新密码，这会读取和写入您的用户模型的表。如果您需要自定义这些查询，例如阻止暂停的帐户登录，请编写一个嵌入`auth.ModelUsers`的类型并替换您需要的方法。例如，如果您的`users`表有一个可以为空的`suspended_at`列，那么`models/users.go`中的这种类型会排除已暂停的帐户：
+Laravel 查找登录的用户，在每个请求上加载登录的用户，并用`auth.ModelUsers`存储新密码，这会读取和写入你的用户模型的表。如果你需要自定义这些查询，请编写一个嵌入`auth.ModelUsers`的类型并替换你需要的方法。例如，如果你的`users`表有一个可以为空的`suspended_at`列，那么`models/users.go`中的这种类型会排除已暂停的账户：
 
 ```go
 package models
@@ -135,13 +161,17 @@ type Users struct {
 func (Users) Find(ctx context.Context, id string) (*User, error) {
 	user, err := model.Query[User]().WhereNull("suspended_at").Find(ctx, id)
 
-	return auth.Found(&user, err)
+	return &user, err
 }
 
 func (Users) FindForLogin(ctx context.Context, email string) (*User, error) {
-	user, err := model.Query[User]().WhereNull("suspended_at").Where("email", "=", email).First(ctx)
+	user, err := model.Query[User]().WhereNull("suspended_at").WhereEq("email", email).First(ctx)
 
-	return auth.Found(&user, err)
+	return &user, err
+}
+
+func (u Users) FindByEmail(ctx context.Context, email string) (*User, error) {
+	return u.FindForLogin(ctx, email)
 }
 ```
 
@@ -153,6 +183,22 @@ Users: []laravel.UserProvider{laravel.Users[models.User](models.Users{})},
 
 然后，Laravel 在找到用户的任何地方都使用您的类型：通过`auth.Session`登录，通过[请求认证守卫](#stateless-authentication)、[密码重置](passwords.md)和[邮箱验证](verification.md)验证路由。已登录的暂停用户将在下一个请求时注销。
 
+当查询没有匹配到任何行时，原样返回其错误，Laravel 将用户视为失踪。要拒绝你的查询找到的用户，请返回`auth.ErrUserNotFound`。例如，这个版本的`Find`检查模型上的`Suspended`方法而不是列：
+
+```go
+func (Users) Find(ctx context.Context, id string) (*User, error) {
+	user, err := model.Find[User](ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if user.Suspended() {
+		return nil, auth.ErrUserNotFound
+	}
+
+	return &user, nil
+}
+```
+
 <a name="naming-pages"></a>
 ### 命名页面
 
@@ -162,7 +208,9 @@ Laravel 需要知道哪些路由服务于一些核心身份验证页面，因此
 | --- | --- | --- |
 | `login` | 登录页面 | [`Authenticate`](#redirecting-guests)，给客人 |
 | `dashboard`，否则`home` | 登录用户的家 | [`RedirectIfAuthenticated`](#pages-for-guests-only)，针对已登录用户 |
+| `password.confirm` | 确认用户当前密码的表单 | [`RequirePassword`](#password-confirmation) |
 | `password.reset` | 设置新密码的表单 | 链接在[密码重置电子邮件](passwords.md#sending-reset-links) |
+| `two-factor.challenge` | 要求输入双因素代码的表格 | [`Attempt`](#attempting-a-login)和[`LoginWithTwoFactor`](two-factor-authentication.md#challenging-users-at-login) |
 | `verification.notice` | 要求用户验证电子邮件的页面 | [`RequireVerifiedEmail`](verification.md#requiring-a-verified-email) |
 | `verification.verify` | 验证电子邮件的处理函数 | 链接在[验证邮件](verification.md#sending-verification-links) |
 
@@ -232,15 +280,12 @@ Laravel 使用 bcrypt 对密码进行哈希处理。当您提出`BCRYPT_ROUNDS`�
 <a name="throttling-login-attempts"></a>
 ### 限制登录尝试
 
-限制您的登录处理函数，使攻击者无法每分钟尝试数千个密码。要仅对失败的尝试进行计数并在用户登录后清除计数器，请在调用`auth.Attempt`之前检查[速率限制](rate-limiting.md#counting-only-some-attempts)，并仅在失败时调用`rate.Hit`：
+为了减慢密码猜测速度，`auth.Attempt`和`auth.Validate`允许同一[客户端网络](middleware.md#trusting-proxies)每次登录每分钟尝试五次。Laravel 按 IPv4 地址或 IPv6 `/64`网络进行尝试计数。如需更改登录表单的限制，请调用`auth.AttemptThrottled`：
 
 ```go
 package sessions
 
 import (
-	"errors"
-	"strings"
-
 	"go.laravel.com/auth"
 	"go.laravel.com/rate"
 	"go.laravel.com/web"
@@ -252,28 +297,26 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	limit := rate.PerMinute(5)
-	key := "login:" + strings.ToLower(form.Email) + "|" + r.IP()
-
-	if _, err := rate.Check(r, key, limit); err != nil {
-		if tooMany, ok := errors.AsType[*rate.TooManyAttemptsError](err); ok {
-			return web.Fail(tooMany.On("email", "Too many login attempts. Please try again later."))
-		}
-
+	err = auth.AttemptThrottled(
+		r,
+		form.Email,
+		form.Password,
+		form.Remember,
+		rate.PerMinute(3),
+	)
+	if err != nil {
 		return web.Fail(err)
 	}
-
-	if err := auth.Attempt(r, form.Email, form.Password, form.Remember); err != nil {
-		_, _ = rate.Hit(r, key, limit)
-
-		return web.Fail(err)
-	}
-
-	_ = rate.Clear(r, key)
 
 	return auth.RedirectIntendedRoute("dashboard")
 }
 ```
+
+Laravel 在检查密码之前对每次尝试进行计数，并在密码匹配时清除计数。一旦用户达到限制，Laravel 会将他们发送回表单，并在登录字段上显示一条消息，告诉他们需要等待多少秒。JSON 客户端收到状态为`429`的相同消息。在此示例中，用户每 20 秒获得一次尝试返回。
+
+该限制忽略邮箱地址或用户名中的大小写、重音符号以及周围的空格。如果你运行多个服务器，请使用[共享缓存](rate-limiting.md#cache-configuration)，以便它们都强制执行相同的限制。
+
+如果用户启用了[双因素认证](two-factor-authentication.md)，Laravel 会将他们重定向到你的二次验证页面，然后使用相同的登录处理函数进行登录。双因素代码有其自己的速率限制，因此开始新登录不会给攻击者带来额外的猜测。
 
 <a name="remembering-users"></a>
 ### 记住用户
@@ -288,16 +331,33 @@ if err := auth.Attempt(r, form.Email, form.Password, form.Remember); err != nil 
 
 记住的用户会获得一个加密的 cookie`remember_web`，有效期为 400 天。他们的会话过期后，cookie 会在他们下次访问时再次将他们登录。
 
+要检查记住 cookie 是否在此请求中登录了用户，请调用`auth.ViaRemember`。一旦浏览器使用新的会话，即使浏览器仍然发送 cookie，`auth.ViaRemember`也会返回`false`：
+
+```go
+if auth.ViaRemember(r) {
+	// The remember cookie signed the user in...
+}
+```
+
+如果你的应用需要记住的登录名尽快过期，请在`bootstrap/app.go`中的`auth.Session`上设置`RememberFor`：
+
+```go
+Middleware: func(m *laravel.Middleware, cfg *config.Config) {
+	m.Web.Append(auth.Session[models.User]{RememberFor: 30 * 24 * time.Hour})
+},
+```
+
 <a name="logging-in-a-user-you-already-have"></a>
 ### 使用已有用户对象登录
 
-要在不检查密码的情况下登录用户（例如注册后立即登录），请将其传递给`auth.Login`。最后一个参数表示是否记住它们：
+如果你刚刚注册了用户，你可能希望立即让他们登录。将用户传递至`auth.Login`即可登录，无需输入密码或双因素代码。最后一个参数表示是否记住它们。例如，注册处理函数可以在创建账户后调度[`Registered` 活动](#events)，然后登录新用户：
 
 ```go
 package registrations
 
 import (
 	"go.laravel.com/auth"
+	"go.laravel.com/event"
 	"go.laravel.com/hash"
 	"go.laravel.com/model"
 	"go.laravel.com/validation"
@@ -337,6 +397,10 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
+	if err := event.Dispatch(r, auth.Registered[models.User]{User: user}); err != nil {
+		return web.Fail(err)
+	}
+
 	if err := auth.Login(r, &user, false); err != nil {
 		return web.Fail(err)
 	}
@@ -352,9 +416,11 @@ func Store(r *web.Request) *web.Response {
 <a name="handling-a-failed-login-yourself"></a>
 ### 自行处理登录失败
 
-`Attempt`呼叫`auth.Validate`，然后呼叫`auth.Login`。当您想确定登录失败会执行什么操作时，请自行调用这两个函数。 `Validate`返回邮箱和密码匹配的用户，但不登录，否则返回nil。
+如果你想自己处理登录失败的情况，请在用户登录之前调用`auth.Validate`。如果邮件和密码匹配，则`Validate`返回用户，如果不匹配，则返回`nil`。它不会让用户登录。只有`auth.Attempt`和`auth.AttemptThrottled`调度`LoginFailed`事件。
 
-例如，假设您的`users`表有一个可为空的`suspended_at`列，您的`User`将其保存在`SuspendedAt *time.Time`字段中。此处理函数针对`Login`表单[上面](#attempting-a-login)，记录失败的尝试并告诉暂停的用户无法登录的原因：
+由于`auth.Login`立即让用户登录，如果启用了[双因素认证](two-factor-authentication.md)，请调用`auth.LoginWithTwoFactor`询问密码。
+
+例如，假设你的`users`表有一个可为空的`suspended_at`列，你的`User`将其保存在`SuspendedAt *time.Time`字段中。`Login`表单[上面](#attempting-a-login)的处理函数会记录失败的尝试，并通知暂停的用户其账户被锁定的原因：
 
 ```go
 import (
@@ -385,7 +451,7 @@ func Store(r *web.Request) *web.Response {
 		return web.Invalid("email", "This account has been suspended.")
 	}
 
-	if err := auth.Login(r, user, form.Remember); err != nil {
+	if err := auth.LoginWithTwoFactor(r, user, form.Remember); err != nil {
 		return web.Fail(err)
 	}
 
@@ -526,7 +592,7 @@ func Web(route *routing.Router, cfg *config.Config) {
 <a name="pages-for-guests-only"></a>
 ### 仅供访客使用的页面
 
-`auth.RedirectIfAuthenticated`中间件将登录用户发送到名为`dashboard`、或者`home`、或者`/`的路由。将其用于只有访客需要的页面，例如登录页面：
+`auth.RedirectIfAuthenticated`中间件将登录用户发送到名为`dashboard`、或者`home`、或者`/`的路由。将其用于仅限访客的页面，例如登录页面：
 
 ```go
 route.Middleware(auth.RedirectIfAuthenticated{}).Group(func(route *routing.Router) {
@@ -568,10 +634,21 @@ m.Web.Append(inertia.Middleware{
 })
 ```
 
+<a name="logging-out-the-current-device"></a>
+### 退出当前设备
+
+如需仅让用户退出当前设备，请拨打`auth.LogoutCurrentDevice`。与`auth.Logout`一样，它清除会话，为会话提供新的 ID 和 CSRF 令牌，并删除该浏览器的“记住我”cookie，但用户在其他设备上的“记住我”cookie 继续工作：
+
+```go
+if err := auth.LogoutCurrentDevice(r); err != nil {
+	return web.Fail(err)
+}
+```
+
 <a name="logging-out-other-devices"></a>
 ### 注销其他设备
 
-在共享计算机上保持登录状态的用户可能希望从自己的设备中注销。要使用户退出其他会话而不退出其所在的设备，请确认其当前密码并将其传递给`auth.UpdatePassword`：
+如果用户忘记在共享计算机上注销，他们可以从他们正在使用的设备上注销其他会话。询问他们当前的密码并将其传递给`auth.LogoutOtherDevices`：
 
 ```go
 import (
@@ -586,8 +663,12 @@ type LogoutOtherDevices struct {
 	Password string `json:"password"`
 }
 
+func (LogoutOtherDevices) Authorize(r *web.Request) error {
+	return auth.Authenticated(r)
+}
+
 func (f *LogoutOtherDevices) Rules() validation.Rules {
-	return validation.For(f, rule.Field(&f.Password, rule.Required, auth.CurrentPassword))
+	return validation.For(f, rule.Field(&f.Password, rule.Required))
 }
 
 func LogoutOthers(r *web.Request) *web.Response {
@@ -596,7 +677,7 @@ func LogoutOthers(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	if err := auth.UpdatePassword(r, form.Password); err != nil {
+	if err := auth.LogoutOtherDevices(r, form.Password); err != nil {
 		return web.Fail(err)
 	}
 
@@ -606,9 +687,76 @@ func LogoutOthers(r *web.Request) *web.Response {
 }
 ```
 
-当字段与登录用户的密码不匹配时，[`auth.CurrentPassword`](validation.md#current-password)规则将拒绝该表单。
+如果密码不正确，Laravel 在`password`上返回验证错误。否则，Laravel 会使用户的其他会话和“记住我”cookie 失效。这并不撤销[个人访问令牌](api-authentication.md)。
 
-在底层，Laravel 在每个会话中存储用户密码哈希的签名指纹和“记住我”cookie，并在每个请求时检查它。 Bcrypt 每次对密码进行哈希处理时都会生成一个新的随机盐，因此即使对于相同的密码，`UpdatePassword`也会存储不同的哈希值。 Laravel 为当前设备提供新的指纹，因此它保持登录状态，而其他所有设备的会话和“记住我”cookie 无法检查其下一个请求并被注销。
+<a name="password-confirmation"></a>
+## 密码确认
+
+在构建应用时，你可能会执行敏感操作，要求用户在继续之前确认其密码，例如查看恢复码、更新计费设置或删除其账户。为了保护这些路由，请将`auth.RequirePassword`附加到`routes/web.go`中，并将确认表单本身保留在该组之外：
+
+```go
+route.Middleware(auth.Authenticate{}).Group(func(route *routing.Router) {
+	route.Get("/confirm-password", password.Show).Name("password.confirm")
+	route.Post("/confirm-password", password.Confirm).Middleware(middleware.ThrottlePerMinute(5))
+})
+
+route.Get("/settings/security", security.Show).Middleware(auth.RequirePassword{})
+```
+
+`auth.RequirePassword`将访客引导至登录页面。如果登录用户在过去三个小时内未确认其密码，Laravel 会将其重定向到名为`password.confirm`的路由。期望 JSON 的请求会收到`423`响应。
+
+在`http/handlers/password/password.go`中，显示一个带有`password`字段的表单。当用户提交后，调用`auth.ConfirmPassword`并将其重定向到他们最初请求的页面：
+
+```go
+package password
+
+import (
+	"go.laravel.com/auth"
+	"go.laravel.com/inertia"
+	"go.laravel.com/validation"
+	"go.laravel.com/validation/rule"
+	"go.laravel.com/web"
+)
+
+func Show(r *web.Request) *web.Response {
+	return inertia.Render("Auth/ConfirmPassword", inertia.Props{})
+}
+
+type ConfirmPassword struct {
+	Password string `json:"password"`
+}
+
+func (ConfirmPassword) Authorize(r *web.Request) error {
+	return auth.Authenticated(r)
+}
+
+func (f *ConfirmPassword) Rules() validation.Rules {
+	return validation.For(f, rule.Field(&f.Password, rule.Required))
+}
+
+func Confirm(r *web.Request) *web.Response {
+	form, err := r.Validate[ConfirmPassword]()
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	if err := auth.ConfirmPassword(r, form.Password); err != nil {
+		return web.Fail(err)
+	}
+
+	return auth.RedirectIntendedRoute("dashboard")
+}
+```
+
+如果密码不正确，Laravel 对`password`返回验证错误；否则，它会记住会话中的确认。如需比默认三小时更频繁地要求确认，请传递一个持续时间，例如`auth.RequirePassword{Within: 15 * time.Minute}`。
+
+如果用户填写表单时确认过期，则当浏览器包含你网站上的`Referer`时，`auth.RedirectIntended`会将其发送回表单，或者退回到你提供的路由。Laravel 不会重放原始表单提交，因此用户需要再次提交表单。
+
+测试中，将`PasswordConfirmed`链接到`ActingAs`即可访问受保护的路由，无需先提交确认表：
+
+```go
+client.ActingAs(&user).PasswordConfirmed().Get("/settings/security").AssertOK()
+```
 
 <a name="changing-a-password"></a>
 ## 更改密码
@@ -664,7 +812,7 @@ func Update(r *web.Request) *web.Response {
 <a name="stateless-authentication"></a>
 ## 无状态认证
 
-API 客户端（例如移动应用程序或其他服务器）通常使用不记名令牌、API 密钥标头或签名凭据（而不是会话 cookie）对每个请求进行身份验证。要验证这些无状态请求，请编写请求防护。请求防护是一种检查传入请求并返回匹配用户的功能，或者当请求无法验证时返回`nil`。
+对于大多数移动应用和集成，你只需要[个人访问令牌](api-authentication.md)即可。如果你的应用已经发布了自己的凭据，你可以编写一个请求守卫。请求守卫是一种检查传入`*web.Request`并返回匹配用户的功能，如果请求无法通过身份认证则返回`auth.ErrUserNotFound`。
 
 存储每个 API 令牌的哈希值，而不是 API 令牌本身，因此泄漏的数据库不会泄漏工作令牌。对于长随机令牌来说，SHA-256 哈希就足够了，并且与 bcrypt 哈希不同，数据库可以通过它查找一行。例如，假设您的`users`表有一个`api_token`列，用于保存 SHA-256 哈希值。该守卫在`handlers/apitokens/apitokens.go`中从`Authorization: Bearer`标头读取 API 令牌：
 
@@ -685,13 +833,13 @@ import (
 func User(r *web.Request) (*models.User, error) {
 	token := r.BearerToken()
 	if token == "" {
-		return nil, nil
+		return nil, auth.ErrUserNotFound
 	}
 	sum := sha256.Sum256([]byte(token))
 
-	user, err := model.Query[models.User]().Where("api_token", "=", hex.EncodeToString(sum[:])).First(r)
+	user, err := model.Query[models.User]().WhereEq("api_token", hex.EncodeToString(sum[:])).First(r)
 
-	return auth.Found(&user, err)
+	return &user, err
 }
 ```
 
@@ -703,7 +851,7 @@ func API(route *routing.Router, cfg *config.Config) {
 }
 ```
 
-如果守卫返回 nil，则请求将获得`Authenticate`为访客提供的内容：API 路由上的`401`。否则，`r.User`、`auth.Can`和其他函数将在您的处理函数中返回守卫的用户：
+如果守卫没有发现用户，则请求将获取`Authenticate`为访客提供的内容：API 路由上的`401`。否则，`r.User`、`auth.Can`和其他函数将在处理函数中返回守卫的用户：
 
 ```go
 func Me(r *web.Request) *web.Response {
@@ -711,7 +859,114 @@ func Me(r *web.Request) *web.Response {
 }
 ```
 
-请求防护不需要会话，因此它在`api`组中的路由上工作。因为那里没有会话，所以`Attempt`、`Login`、`Logout`和`UpdatePassword`在这些路由上返回错误。
+请求守卫无需会话即可工作。当自定义守卫验证无状态请求时，`Login`、`Attempt`、`Logout`、`LogoutCurrentDevice`和`UpdatePassword`返回错误。Laravel 的内置[个人访问令牌](api-authentication.md)还允许用户无需会话即可更改密码。
+
+<a name="fallback-guards"></a>
+### 备用认证守卫
+
+要在同一路由上接受多个守卫请求，请连锁`.Or`。Laravel 按顺序尝试守卫并使用找到的第一个用户：
+
+```go
+route.Middleware(auth.Via(apitokens.User).Or(devicetokens.User)).
+	Get("/items", items.Index)
+```
+
+要在没有请求守卫匹配时退回到会话守卫，请链接`.OrSession()`。由于会话回退会读取会话，因此请在具有会话的路由上使用它，例如启用了`web`组的路由或启用了`m.StatefulAPI`的`api`路由。在 API 路由上，只要请求包含`Authorization`请求头，Laravel 就会忽略会话 cookie。请注意，在`web`路由上，`ValidateCSRFToken`在路由中间件之前运行，因此来自非浏览器令牌客户端的状态更改（`POST`、`PUT`、`PATCH`、`DELETE`）请求需要 CSRF 处理或单独的无状态`api`路由：
+
+```go
+route.Middleware(auth.Via(apitokens.User).OrSession()).
+	Get("/me", users.Me)
+```
+
+<a name="optional-authentication"></a>
+### 可选认证
+
+为了允许客人通过公共路由，在存在凭证时定制其响应，链`.Optional()`。在无状态路由上，`r.User`和`auth.User`然后为客人返回`nil`，而不是因为缺少身份认证中间件而 panic。如果没有`.OrSession()`，`.Optional()`即使在`web`路由上也会忽略会话 cookie；链`.OrSession().Optional()`（无论顺序）尝试请求守卫，然后是会话守卫，并且仍然允许客人：
+
+```go
+// Bearer token or guest (stateless API route)...
+route.Middleware(auth.Via(apitokens.User).Optional()).
+	Get("/posts", posts.Index)
+
+// Bearer token, browser session, or guest (web route)...
+route.Middleware(auth.Via(apitokens.User).OrSession().Optional()).
+	Get("/feed", feed.Index)
+```
+
+<a name="events"></a>
+## 事件
+
+你可能想要记录用户登录的时间或在他们重置密码时通知他们。例如，要记录每次登录而不记录用户发出的每个请求，请在`listeners/listeners.go`中将`auth.LoggedIn[models.User]`替换为[注册一个监听器](events.md#registering-listeners)：
+
+```go
+package listeners
+
+import (
+	"context"
+	"log/slog"
+
+	laravel "go.laravel.com"
+	"go.laravel.com/auth"
+
+	"app/models"
+)
+
+var All = []laravel.Listener{
+	laravel.Listen(func(ctx context.Context, e auth.LoggedIn[models.User]) error {
+		slog.InfoContext(ctx, "User logged in", "user_id", e.User.ID)
+
+		return nil
+	}),
+}
+```
+
+Laravel 在`auth`包中提供以下事件。对于携带用户的事件，请将`U`替换为你的用户类型：
+
+| 活动 | 发送时间 |
+| --- | --- |
+| `AttemptingLogin` | `Attempt`或`AttemptThrottled`即将检查凭证。|
+| `CredentialsValidated[U]` | `Attempt`、`AttemptThrottled`或`Validate`在用户登录之前发现凭据有效。|
+| `CurrentDeviceLoggedOut[U]` | `LogoutCurrentDevice`注销用户。|
+| `EmailVerified[U]` | `VerifyEmail`验证之前未验证的地址。|
+| `LoggedIn[U]` | `Login`、`LoginWithTwoFactor`、`Attempt`或`AttemptThrottled`让用户登录，或者“记住我”cookie 将他们重新登录。|
+| `LoggedOut[U]` | `Logout`注销用户。|
+| `LoginFailed[U]` | `Attempt`或`AttemptThrottled`失败，因为凭据错误。|
+| `LoginThrottled` | 密码检查超出登录限制。|
+| `OtherDevicesLoggedOut[U]` | `LogoutOtherDevices`或`UpdatePassword`用户在其他设备上注销。|
+| `PasswordReset[U]` | `ResetPassword`使用有效令牌重置密码。|
+| `PasswordResetLinkSent[U]` | Laravel 将重置邮件排队或你的自定义发件人成功。|
+| `PasswordUpdated[U]` | `UpdatePassword`修改密码。|
+| `RecoveryCodesGenerated[U]` | Laravel 在设置或更换设置时生成恢复码。|
+| `RecoveryCodeUsed[U]` | 恢复码完成登录。`Remaining`告诉你还剩多少个密码。|
+| `Registered[U]` | 你的注册处理函数在创建账户后调度此事件。|
+| `TwoFactorChallenged[U]` | 登录需要第二个因素。|
+| `TwoFactorDisabled[U]` | 用户删除其身份验证器。|
+| `TwoFactorEnabled[U]` | 用户确认双因素设置。|
+| `TwoFactorFailed[U]` | Laravel 登录时拒绝无效或已使用的代码。|
+| `TwoFactorThrottled[U]` | 用户在登录或设置期间超出了代码尝试限制。|
+| `UserAuthenticated[U]` | 请求从会话或个人访问令牌加载其用户，或者`Login`、`Attempt`或`AttemptThrottled`登录用户。|
+
+<a name="dispatching-the-registered-event"></a>
+### 派发 `Registered` 事件
+
+你的应用决定用户何时注册。在你的[注册处理函数](#logging-in-a-user-you-already-have)中，在创建用户之后、调用`auth.Login`之前调度`Registered`。与身份认证期间分派的事件 Laravel 不同，来自你[派遣自己](events.md)事件的监听器的错误将返回到你的处理函数：
+
+```go
+if err := event.Dispatch(r, auth.Registered[models.User]{User: user}); err != nil {
+	return web.Fail(err)
+}
+```
+
+<a name="event-payloads-and-listener-behavior"></a>
+### 事件数据与监听器行为
+
+对于登录和安全审核监听器，多个事件与用户一起携带附加字段：
+
+- `LoggedIn`包括`e.Remember`，当用户在登录时选中“记住我”以及当记住 cookie 将其重新登录时，即为`true`。要区分这些情况，请在请求中选中[`auth.ViaRemember`](#remembering-users)。当用户启用[双因素认证](two-factor-authentication.md)时，密码匹配后会触发`CredentialsValidated`，因此请等待`LoggedIn`后再记录完成的登录。
+- `AttemptingLogin`、`LoginFailed`和`LoginThrottled`包括`e.Login`（提交的邮箱地址或用户名，而不是密码）。`LoginFailed`还包括`e.User`（如果没有找到匹配的用户，则为`nil`），并且受限制的尝试会用`e.IP`和`e.RetryAfter`而不是`AttemptingLogin`和`LoginFailed`触发`LoginThrottled`。
+- `TwoFactorThrottled`包括`e.User`和`e.RetryAfter`，它告诉你用户必须等待多长时间才能重试。Laravel 在阻止尝试时不检查代码或调度`TwoFactorFailed`。
+
+Laravel[报告](errors.md#reporting-errors)即使监听器运行[事务提交后](events.md#database-transactions)，监听器错误也不会中断身份认证，并且如果事务回滚，则丢弃挂起的事件。在测试中使用[请求守卫](#stateless-authentication)或`ActingAs`验证用户不会调度登录事件。
 
 <a name="testing"></a>
 ## 测试
@@ -755,7 +1010,18 @@ func TestUsersCanLogIn(t *testing.T) {
 }
 ```
 
-`AssertAuthenticated`在请求完成后检查会话是否有登录用户，`AssertAuthenticatedAs(&user)`检查哪个用户，`AssertGuest`检查是否没有登录用户，例如登录失败后。要检查登录是否记住了用户，请使用`AssertCookiePresent("remember_web")`。
+`AssertAuthenticated`在请求完成后检查会话是否有登录用户，`AssertAuthenticatedAs(&user)`检查哪个用户，`AssertGuest`检查是否没有（例如，在登录失败后）。要检查登录是否记住了用户，请使用`AssertCookiePresent("remember_web")`。
 
 > [!NOTE]
 > 身份认证断言以会话为准，而`ActingAs`模拟登录时不会写入会话。因此，用`ActingAs`发送的请求在这些断言中仍被视作访客请求，除非处理函数实际执行了登录。
+
+要测试受[`auth.RequirePassword`](#password-confirmation)保护的路由而不先提交确认表，请将`PasswordConfirmed`链接到`ActingAs`：
+
+```go
+func TestUsersCanViewSecuritySettings(t *testing.T) {
+	client := tests.New(t)
+	user := client.Create(factories.User)
+
+	client.ActingAs(&user).PasswordConfirmed().Get("/settings/security").AssertOK()
+}
+```

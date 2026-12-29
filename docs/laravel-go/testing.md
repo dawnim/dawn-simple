@@ -66,7 +66,7 @@ func TestTheWelcomePageRenders(t *testing.T) {
 
 Laravel 测试是普通的 Go 测试，因此您可以使用已经使用的工具来运行它们。测试是一个名称以`Test`开头的函数，位于一个名称以`_test.go`结尾的文件中。
 
-您的应用程序的测试位于`feature_test`包的`tests/feature`目录中。新申请以`tests/feature/welcome_test.go`开头，检查欢迎页面。在其旁边为您的申请的每个部分添加一个文件，例如为您的帖子添加`posts_test.go`。每个测试都会使用`tests.New`构建您的应用程序，其中`tests/tests.go`定义：
+你的应用的测试位于`feature_test`包的`tests/feature`目录中。新申请以`tests/feature/welcome_test.go`开头，检查欢迎页面。在其旁边为你的应用的每个部分添加一个文件（例如你的帖子的`posts_test.go`）。每个测试都会使用`tests.New`构建你的应用，其中`tests/tests.go`定义：
 
 ```go
 package tests
@@ -103,7 +103,7 @@ func New(t testing.TB, with ...laraveltest.Option) *laraveltest.Client {
 }
 ```
 
-`laraveltest.New`按照`main.go`的方式构建应用程序，从[`bootstrap.Options`](structure.md#configuring-your-application)开始，包括您的[服务](services.md)。 `with`中的每个选项都会改变一次测试的申请，例如[`laraveltest.FakeDisk("public")`](filesystem.md#testing)。您的应用程序的`tests.New`添加了[`RefreshDatabase`](#refreshing-the-database)，因此每个测试都有自己的数据库。将每个测试需要的内容保留在`tests.New`中，因此每个测试仅命名其更改的内容。对您的任务、监听器和命令的测试也使用`tests.New`，因此它们也属于`tests/feature`。
+`laraveltest.New`按照`main.go`的方式构建应用，从[`bootstrap.Options`](structure.md#configuring-your-application)开始，包括你的[服务](services.md)。`with`中的每个选项都会更改一次测试的申请（例如[`laraveltest.FakeDisk("public")`](filesystem.md#testing)）。你的应用的`tests.New`添加了[`RefreshDatabase`](#refreshing-the-database)，因此每个测试都有自己的数据库。将每个测试需要的内容保留在`tests.New`中，因此每个测试仅命名其更改的内容。对你的任务、监听器和命令的测试也使用`tests.New`，因此它们也属于`tests/feature`。
 
 仅计算值的代码（例如为订单定价的函数）不需要应用程序。在同一个包中，在代码旁边使用简单的 Go 测试对其进行测试：
 
@@ -143,11 +143,11 @@ go test ./tests/feature -run Invitations
 <a name="configuring-your-tests"></a>
 ## 配置您的测试
 
-`laraveltest.New`读取`.env`文件（优先考虑shell中设置的变量），将`APP_ENV`设置为`testing`，并应用`tests/tests.go`中`laraveltest.Env`传递的覆盖。 `tests/tests.go`不覆盖`.env`中的任何变量，例如`DATABASE_URL`或您应用程序自己的API密钥，照常生效。
+`laraveltest.New`读取`.env`文件（优先考虑 shell 中设置的变量），将`APP_ENV`设置为`testing`，并应用`tests/tests.go`中`laraveltest.Env`传递的覆盖。`tests/tests.go`不覆盖`.env`中的任何变量，包括`DATABASE_URL`或你应用自己的 API 密钥，照常生效。
 
-如果`.env`中的变量丢失或为空，例如 CI 中的`APP_KEY`没有`.env`文件，`laraveltest.New`将填充新的`APP_KEY`以及`tests/tests.go`设置的相同快速内存回退，以便您的测试仍然运行。
+如果`.env`中的变量丢失或为空（例如，CI 中的`APP_KEY`没有`.env`文件），`laraveltest.New`将填充新的`APP_KEY`以及`tests/tests.go`设置的相同快速内存回退，以便你的测试仍然运行。
 
-要更改每个测试的变量，请在`tests/tests.go`内的`laraveltest.Env`中添加或编辑条目。要让`.env`值生效而不是`tests/tests.go`中的覆盖，例如针对`.env`中配置的Redis缓存进行测试，请从`tests/tests.go`中删除该条目。
+要更改每个测试的变量，请在`tests/tests.go`内的`laraveltest.Env`中添加或编辑条目。要让`.env`值生效而不是`tests/tests.go`中的覆盖（例如，针对`.env`中配置的 Redis 缓存进行测试），请从`tests/tests.go`中删除该条目。
 
 您也可以在项目根目录中创建一个`.env.testing`文件。当`.env.testing`存在时，`laraveltest.New`读取它而不是`.env`，并且`tests/tests.go`中的覆盖仍然适用于它。
 
@@ -175,7 +175,7 @@ func TestPricesAreShownInEuros(t *testing.T) {
 }
 ```
 
-传递一个空字符串，例如`"STRIPE_KEY": ""`，以清除单个测试中继承自`.env`的变量。
+传递一个空字符串（`"STRIPE_KEY": ""`）以清除单个测试中从`.env`继承的变量。
 
 <a name="making-requests"></a>
 ## 发送请求
@@ -195,15 +195,21 @@ func TestPostsAreListed(t *testing.T) {
 <a name="named-routes"></a>
 ### 命名路由
 
-为避免对路由器已命名的路径进行硬编码，请使用`client.Route`、`client.SignedRoute`和`client.TemporarySignedRoute`构建 URL。如果路由名称或参数无效，则每个测试都会失败：
+使用`client.GetRoute`访问指定路由。对于只有一个参数的路由，请传递模型或其密钥。如果你需要 URL 本身，请使用`client.Route`、`client.SignedRoute`或`client.TemporarySignedRoute`。如果路由名称或参数无效，则每个测试都会失败：
 
 ```go
 post := client.Create(factories.Post)
 
-client.Get(client.Route("posts.show", "post", &post)).AssertOK()
+client.GetRoute("posts.show", &post).AssertOK()
 
-link := client.TemporarySignedRoute("invitations.accept", time.Hour, "invitation", invitation.ID)
+link := client.TemporarySignedRoute("invitations.accept", time.Hour, &invitation)
 client.Get(link).AssertOK()
+```
+
+你也可以显式传递参数名称，如`client.GetRoute("posts.show", "post", &post)`或`client.Route("posts.show", "post", &post)`。客户接受[路由参数](urls.md#route-parameters)与`urls.Route`相同，包括多个模型。例如，要使用`Post`和`Comment`访问`/posts/{post}/comments/{comment}`：
+
+```go
+client.GetRoute("comments.show", &post, &comment).AssertOK()
 ```
 
 <a name="customizing-request-headers"></a>
@@ -250,7 +256,7 @@ func TestUsersCanSignUp(t *testing.T) {
 }
 ```
 
-要完全按照您编写的方式发送原始正文（例如签名的 Webhook 负载），请使用`PostBody`、`PutBody`或`PatchBody`以及内容类型和字节：
+要完全按照你编写的方式发送原始正文（例如签名的 Webhook 载荷），请使用`PostBody`、`PutBody`或`PatchBody`以及内容类型和字节：
 
 ```go
 client.WithHeader("Stripe-Signature", signature).
@@ -295,7 +301,7 @@ client.Upload("/documents", nil, webtest.FakeFile("document", "report.pdf", 6000
 	AssertInvalid("document")
 ```
 
-由于`FakeFile`用零填充文件，因此检查文件包含内容的验证规则（例如`rule.Image`和`rule.Mimes`）将拒绝它。
+由于`FakeFile`用零填充文件，因此检查文件包含内容的验证规则（`rule.Image`和`rule.Mimes`）会拒绝它。
 
 <a name="cookies-and-sessions"></a>
 ### Cookie 和会话
@@ -312,7 +318,7 @@ func TestTheCartRemembersItsItems(t *testing.T) {
 }
 ```
 
-每个测试开始时都没有会话。要使用其中已有的数据（例如先前页面存储的优惠券）启动一个，请致电`WithSession`。然后使用`AssertSessionHas`和`AssertSessionMissing`查看handler存储的内容或[闪烁](session.md#flash-data)：
+每个测试开始时都没有会话。要开始使用其中已有的数据（例如先前页面存储的优惠券），请拨打`WithSession`。然后使用`AssertSessionHas`和`AssertSessionMissing`查看 handler 存储的内容或[闪烁](session.md#flash-data)：
 
 ```go
 client.WithSession(map[string]any{"coupon": "WELCOME10"}).
@@ -322,7 +328,7 @@ client.WithSession(map[string]any{"coupon": "WELCOME10"}).
 	AssertSessionMissing("coupon")
 ```
 
-会话密钥可以使用点符号，例如`settings.theme`。使用`AssertSessionPresent`仅检查某个键是否有值，或者使用`AssertSessionWhere`使用您自己的函数检查值，其参数类型是读取值的类型：
+会话密钥可以使用点符号（`settings.theme`）。使用`AssertSessionPresent`仅检查某个键是否有值，或者使用`AssertSessionWhere`使用你自己的函数检查值，其参数类型是读取值的类型：
 
 ```go
 client.Post("/cart", url.Values{"product": {"7"}}).
@@ -535,6 +541,8 @@ client.Get("/posts").
 | --- | --- |
 | `AssertSee(text)`, `AssertDontSee(text)` | 正文包含文本或不包含文本，如书面形式或模板转义它 |
 | `AssertSeeInOrder(texts...)` | 正文按顺序包含文本 |
+| `AssertSeeText(text)`, `AssertDontSeeText(text)` | 正文的文本包含文本（或不包含文本）、忽略标签、解码字符引用和折叠空白。因为标签先被删除，所以使用`AssertDontSeeHTML`来断言标记不存在 |
+| `AssertSeeTextInOrder(texts...)` | 正文的文本按顺序包含每个字符串 |
 | `AssertSeeHTML(markup)`, `AssertDontSeeHTML(markup)` | 正文包含的标记与所写的完全一致，或者不包含 |
 
 <a name="validation-assertions"></a>
@@ -562,7 +570,7 @@ client.Post("/settings/password", url.Values{"password": {"short"}}).
 <a name="inspecting-responses-directly"></a>
 ### 直接检查响应
 
-对于没有断言覆盖的检查，读取响应的`Status`、`Header`和`Body`字段，并用`t.Errorf`报告，就像在任何 Go 测试中一样。 `Cookie(name)`返回响应设置的cookie，保存其解密值，`JSON[T]()`将主体解码为`T`类型的值。 `Request`字段保存您的应用程序看到的请求，例如回答哪条路由：
+对于没有断言覆盖的检查，读取响应的`Status`、`Header`和`Body`字段，并用`t.Errorf`报告，就像在任何 Go 测试中一样。`Cookie(name)`返回响应设置的 cookie，保存其解密值，`JSON[T]()`将主体解码为`T`类型的值。`Request`字段保存你的应用看到的请求，包括回答的路由：
 
 ```go
 res := client.Get("/users/7").AssertOK()
@@ -579,9 +587,9 @@ t.Log(res.Body)
 <a name="testing-json-apis"></a>
 ## 测试 JSON API
 
-`GetJSON`发送`GET`请求，要求返回 JSON。 `PostJSON`、`PutJSON`和`PatchJSON`执行相同的操作，并将您的值作为 JSON 正文发送，例如结构体或映射。 `DeleteJSON`发送`DELETE`请求，要求返回 JSON，并带有可选的 JSON 正文。
+`GetJSON`发送`GET`请求，要求返回 JSON。`PostJSON`、`PutJSON`和`PatchJSON`执行相同的操作并发送你的值（例如结构体或映射）作为 JSON 正文。`DeleteJSON`发送`DELETE`请求，要求返回 JSON，并带有可选的 JSON 主体。
 
-`AssertJSON`检查主体是否包含值。将结构镜像到您关心的字段，Laravel 会忽略您未提及的对象的键，例如`id`、`email`或`meta`，以及列表中您给出的项目之后的项目。列表中的项目按顺序进行比较，从第一个项目开始。例如，如果`/api/users`返回：
+`AssertJSON`检查主体是否包含值。将结构镜像到你关心的字段，Laravel 会忽略你未提及的对象的键（`id`、`email`或`meta`），以及列表中你给出的项目之后的项目。列表中的项目按顺序进行比较，从第一个项目开始。例如，如果`/api/users`返回：
 
 ```json
 {
@@ -608,7 +616,7 @@ func TestUsersAreListed(t *testing.T) {
 }
 ```
 
-断言失败时，JSON首先不同的失败名称，如`data.1.name`。
+当断言失败时，JSON 首先不同的失败名称（例如`data.1.name`）。
 
 要通过点路径检查一个值，请调用`AssertJSONPath`。路径的段是对象键和列表索引，因此`data.0.name`读取第一个用户的名称。要计算列表或对象的项目，请使用`AssertJSONCount`，其中路径`""`计算主体本身：
 
@@ -628,7 +636,7 @@ client.GetJSON("/api/users").
 
 要匹配整个正文，没有其他键或项目，请使用`AssertExactJSON`或`AssertSimilarJSON`接受任意顺序的列表。
 
-`AssertJSON`从正文顶部开始匹配，`AssertJSONFragment`检查对象是否出现在正文中的任何位置，例如列表中的一个用户，而`AssertJSONMissing`检查它是否出现在任何地方：
+`AssertJSON`从正文顶部开始匹配，`AssertJSONFragment`检查对象是否出现在正文中的任何位置（例如列表中的一个用户），`AssertJSONMissing`检查它是否出现在任何地方：
 
 ```go
 client.GetJSON("/api/users").
@@ -723,12 +731,20 @@ client.Get("/users/1").
 	AssertPropMissing("user.password")
 ```
 
+使用`AssertPropCount`来统计道具中的物品数量。例如，如果页面收到用户列表，你可以在检查第一个用户之前检查其大小：
+
+```go
+client.Get("/users").
+	AssertPropCount("users", 3).
+	AssertProp("users.0.name", "Taylor")
+```
+
 对于延迟属性、闪现数据、部分重新加载以及用`AssertInertiaMatches`检查每个属性，请查看Inertia指南的[测试页面](inertia.md#testing-pages)部分。
 
 <a name="testing-views"></a>
 ## 测试视图
 
-呈现[视图](views.md)的响应会保留视图的名称和处理函数传递给它的数据，因此您可以在不匹配 HTML 的情况下检查它们。 `AssertViewIs`检查名称，`AssertViewHas`检查跨映射键、导出的结构体字段、零参数导出方法（例如分页器的`Items`）和切片索引的点路径处的值，例如`Users.0.Name`或`Posts.Items.0.Title`：
+呈现[查看](views.md)的响应会保留视图的名称和处理函数传递给它的数据，因此你可以在不匹配 HTML 的情况下检查它们。`AssertViewIs`检查名称，`AssertViewHas`检查跨映射键、导出结构字段、零参数导出方法（如分页器的`Items`）和切片索引（`Users.0.Name`或`Posts.Items.0.Title`）的点路径处的值：
 
 ```go
 func TestTheUserListShowsEachUser(t *testing.T) {
@@ -747,7 +763,7 @@ func TestTheUserListShowsEachUser(t *testing.T) {
 <a name="testing-head-metadata"></a>
 ## 测试页面元数据
 
-要检查页面的[页面元数据](head.md)，例如标题和社交标签，请使用`AssertTitle`、`AssertMeta`和`AssertMetaMissing`。他们读取 HTML 页面的`<head>`或 Inertia 页面的`head`属性，因此一个测试对两者都适用：
+要检查页面的[头元数据](head.md)（如标题和社交标签），请使用`AssertTitle`、`AssertMeta`和`AssertMetaMissing`。他们读取 HTML 页面的`<head>`或 Inertia 页面的`head`属性，因此一个测试对两者都适用：
 
 ```go
 client.Get("/posts/1").
@@ -817,9 +833,9 @@ func TestPublishingAPostSavesIt(t *testing.T) {
 
 - 自动增量 ID 从一个测试一直计数到下一个测试，因为回滚不会重置它们。断言您的应用程序返回的 ID，而不是固定的 ID，例如`1`。
 - 在迁移中而不是在测试中创建表。在 MySQL 上，诸如`CREATE TABLE`之类的语句会提交事务。
-- 测试写入的行对其他连接不可见，例如您自己启动的队列工作进程。
+- 测试写入的行对其他连接不可见（例如，你自己启动的队列工作进程）。
 
-要为测试提供所需的行，请使用客户端的`Create`和[模型工厂](factories.md)创建它们，如[充当用户](#acting-as-a-user)中所示。 `Create`通过客户端的事务插入模型，插入失败时测试失败。
+要为测试提供所需的行，请使用客户端的`Create`和[模型工厂](factories.md)创建它们，如[充当用户](#acting-as-a-user)中所示。`Create`通过客户端的事务插入模型，插入失败时测试失败。
 
 <a name="seeding-the-database"></a>
 ### 为数据库数据填充
@@ -829,7 +845,7 @@ func TestPublishingAPostSavesIt(t *testing.T) {
 ```go
 user := client.Create(factories.User)
 
-posts := client.CreateMany(3, factories.Post.For("user", user))
+posts := client.CreateMany(3, factories.Post.For(user))
 ```
 
 当测试需要更大的行集时，用您的[数据填充器](seeding.md)之一的名字来调用客户的`Seed`。它在客户端的事务中运行，因此当测试结束时它的行会消失。没有名字，它运行每个数据填充器，就像`db:seed`一样：
@@ -842,7 +858,7 @@ func TestTheArchiveListsEveryPost(t *testing.T) {
 }
 ```
 
-当大多数测试需要相同的行（例如您的角色）时，请为测试数据库的每个副本数据填充一次。 `tests/tests.go`中的`RefreshDatabase`旁添加`laraveltest.SeedOnce`：
+当大多数测试需要相同的行（例如你的角色）时，请为测试数据库的每个副本播种一次。`tests/tests.go`中的`RefreshDatabase`旁添加`laraveltest.SeedOnce`：
 
 ```go
 func New(t testing.TB, with ...laraveltest.Option) *laraveltest.Client {
@@ -889,24 +905,25 @@ func TestCancellingAnImportFailsIt(t *testing.T) {
 
 `nil`值与 NULL 匹配。当`AssertDatabaseHas`失败时，它会显示表的第一行，因此您可以看到应用程序写入的内容。
 
-断言读取您的默认数据库。如果您的应用程序写入[命名连接](database.md#using-more-than-one-database)，例如审核`reporting`数据库中的行，请首先使用连接名称调用`OnConnection`：
+断言读取你的默认数据库。如果你的应用写入[命名连接](database.md#using-more-than-one-database)（例如，审核`reporting`数据库中的行），请首先使用连接名称调用`OnConnection`：
 
 ```go
 client.OnConnection("reporting").AssertDatabaseCount("audits", 1)
 ```
 
-您还可以加载带有`client.Context()`的模型并自己检查其字段，这对于日期和计算值通常更清晰：
+要检查日期或计算值，请使用`client.Find`通过主键加载模型。如果你已有模型，`client.Refresh`会在收到请求后将其重新加载到位。如果查找失败，则两者都会失败：
 
 ```go
-imported, err := model.Find[models.Import](client.Context(), importID)
-if err != nil {
-	t.Fatal(err)
-}
+imported := client.Find[models.Import](importID)
+client.Post(client.Route("imports.cancel", &imported), nil).AssertRedirect("/imports")
+client.Refresh(&imported)
 
 if imported.FailedAt == nil {
 	t.Error("the import has no failed_at time")
 }
 ```
+
+当请求删除模型时，检查`client.AssertModelMissing(&post)`行是否已消失，而不是重新加载。
 
 <a name="fakes"></a>
 ## 测试替身
@@ -948,7 +965,7 @@ func TestPlacingAnOrder(t *testing.T) {
 
 要测试与外部系统（例如支付提供商）通信的代码，请将应用程序使用的服务替换为不会离开流程的服务。您的处理函数和任务从`services.From(ctx)`获取服务，这会返回`services.New`为应用程序构建的服务。每个测试都会构建自己的应用程序，因此测试可能会替换服务，并且之后没有任何内容可以交换回来。
 
-如果服务使用 Laravel 的[HTTP客户端](http-client.md#base-urls-and-reusable-clients)发送请求，则使用`httpclienttest`模拟它们，如[测试替身](#fakes)所示。对于发出自己的请求的客户端（例如提供商的 SDK），请将其指向您的测试启动的服务器。例如，假设您的`billing.Client`呼叫提供者的`BaseURL`字段中的地址。该测试使用标准库的`httptest`包启动一个假的提供程序，并设置`services.From(client.Context())`返回的服务的`Billing`字段：
+如果服务发送的请求带有 Laravel 的[HTTP 客户端](http-client.md#base-urls-and-reusable-clients)，则用`httpclienttest`模拟它们，如[模拟对象](#fakes)所示。对于发出自己的请求的客户端（例如服务商的 SDK），请将其指向测试启动的服务器。例如，假设你的`billing.Client`调用提供者的`BaseURL`字段中的地址。该测试使用标准库的`httptest`包启动一个模拟的提供者，并设置`services.From(client.Context())`返回的服务的`Billing`字段：
 
 ```go
 package feature_test
@@ -982,7 +999,7 @@ func TestInvoicesAreListed(t *testing.T) {
 
 应用程序在每次请求时都会读取其服务，因此下一个请求将使用替换，而其他服务仍保持为`services.New`构建的状态。
 
-当服务是一个接口时，例如查找地址坐标的`Geocoder`，您的测试替身可以是实现该接口的自己的小型类型。这个假的返回固定坐标并记录它所询问的每个地址，因此测试永远不会调用真正的地理编码服务：
+当服务是一个接口（例如查找地址坐标的`Geocoder`）时，你的模拟对象可以是实现该接口的自己的小型类型。这个模拟的返回固定坐标并记录它所询问的每个地址，因此测试永远不会调用真正的地理编码服务：
 
 ```go
 package feature_test
@@ -1026,7 +1043,7 @@ func TestStoresAreFoundNearTheAddress(t *testing.T) {
 <a name="time-travel"></a>
 ## 时间旅行
 
-要测试稍后会发生什么（例如邀请到期），请将应用程序的时间提前而不是等待。例如，假设您的邀请链接有效一天：
+要测试稍后会发生什么（例如，邀请到期），请将应用的时间提前而不是等待。例如，假设你的邀请链接有效一天：
 
 ```go
 package feature_test
@@ -1054,8 +1071,8 @@ func TestInvitationsExpireAfterADay(t *testing.T) {
 
 `Travel`将时间向前移动`time.Duration`。在它运行之后，应用程序的时间保持静止，直到您调用`TravelBack`。每个方法都会返回客户端，因此您可以在其后链接一个请求。您还可以调用这些方法：
 
-- `TravelTo(t)`前往`time.Time`。对于一个月或一年，将其添加到当前时间，如`client.TravelTo(client.Now().AddDate(0, 1, 0))`。
-- `Now()`返回应用程序的当前时间，用于将您的应用程序与其自身的构建时间进行比较，例如安排在现在两小时后的帖子：`client.Now().Add(2 * time.Hour)`。
+- `TravelTo(t)`前往`time.Time`。对于一个月或一年，将其添加到当前时间：`client.TravelTo(client.Now().AddDate(0, 1, 0))`。
+- `Now()`返回应用的当前时间，用于将你的应用与其自身的构建时间进行比较（例如，从现在开始两小时后发布的帖子：`client.Now().Add(2 * time.Hour)`）。
 - `Freeze()`时间停止在原处。
 - `FreezeSecond()`在当前秒开始时停止时间，因此您的测试的时间与数据库存储到第二秒的时间进行比较完全匹配。
 - `TravelBack()`回到现在。
@@ -1102,8 +1119,8 @@ import (
 func TestPopularPostsStartWithTheMostVoted(t *testing.T) {
 	client := tests.New(t)
 	user := client.Create(factories.User)
-	client.Create(factories.Post.For("user", user), func(p *models.Post) { p.Votes = 10 })
-	popular := client.Create(factories.Post.For("user", user), func(p *models.Post) { p.Votes = 150 })
+	client.Create(factories.Post.For(user), func(p *models.Post) { p.Votes = 10 })
+	popular := client.Create(factories.Post.For(user), func(p *models.Post) { p.Votes = 150 })
 
 	posts, err := digest.PopularPosts(client.Context(), user)
 	if err != nil {

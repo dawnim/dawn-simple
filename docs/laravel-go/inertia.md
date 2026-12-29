@@ -28,6 +28,7 @@
 - [历史加密](#history-encryption)
 - [静态资源版本管理](#asset-versioning)
 - [服务端渲染](#server-side-rendering)
+- [在开发者工具中检查请求](#inspecting-requests-with-devtools)
 - [测试页面](#testing-pages)
     - [范围断言](#scoping-assertions)
     - [测试部分重新加载](#testing-partial-reloads)
@@ -35,7 +36,7 @@
 <a name="introduction"></a>
 ## 简介
 
-构建单页应用通常需要维护两部分：服务端提供 JSON API，前端负责路由和数据获取。[Inertia](https://inertiajs.com)让你可以省去这层 API。像编写服务端渲染的[视图](views.md)一样定义路由和处理函数，再由每个处理函数渲染 React、Vue 或 Svelte 页面组件，并传入组件所需的属性。
+构建单页应用通常意味着维护两个独立的应用：服务器上的 JSON API 和管理路由和数据获取的前端客户端。[Inertia](https://laravel.com/inertia)让你跳过 API。你可以像服务器渲染的[意见](views.md)一样定义路由和处理函数，每个处理函数都会使用其所需的道具渲染 React、Vue 或 Svelte 页面组件。
 
 例如，`handlers/posts/posts.go`中的处理函数加载帖子并将其传递给`Posts/Show`组件：
 
@@ -51,7 +52,7 @@ import (
 )
 
 func Show(r *web.Request) *web.Response {
-	post, err := model.FromRoute[models.Post](r, "post")
+	post, err := model.FromRoute[models.Post](r)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -82,7 +83,7 @@ export default function Show({ post }: { post: Post }) {
 Laravel 中内置了Inertia支持，位于`inertia`包中。 [新应用](installation.md)设置好React、TypeScript、Tailwind和[Vite](vite.md)，并为您添加Inertia中间件，这样您就可以立即开始[渲染页面](#rendering-pages)了。
 
 > [!NOTE]
-> 本指南介绍了 Inertia 如何与 Laravel 集成及其最常见的功能。有关持久布局、手动访问、滚动管理和 Vue 或 Svelte 适配器等客户端功能的完整详细信息，请查看[Inertia文档](https://inertiajs.com/docs/v3)。
+> 本指南介绍了 Inertia 如何与 Laravel 集成及其最常见的功能。有关客户端功能的完整详细信息，例如持久布局、手动访问、滚动管理和 Vue 或 Svelte 适配器，请查看[Inertia 文档](https://laravel.com/inertia/docs)。
 
 <a name="the-inertia-middleware"></a>
 ## Inertia中间件
@@ -127,7 +128,7 @@ func share(r *web.Request) (inertia.Props, error) {
 
 `inertia.Middleware`其他字段自定义[根视图](#using-another-root-view)、[资源版本](#asset-versioning)，每页开启[历史加密](#history-encryption)。 `AllErrors`发送字段的[每条验证消息](#validation-errors)而不仅仅是第一个字段。如果您的`createInertiaApp`调用将页面装载到除`app`之外的元素中，请将`RootID`设置为相同的`id`。
 
-Inertia仅适用于运行`inertia.Middleware`的路由。在`web`组之外的路由上调用`inertia.Render`，例如`routes/api.go`中的路由，将返回服务器错误。
+Inertia 仅适用于运行`inertia.Middleware`的路由。在`web`组之外的路由上调用`inertia.Render`（例如`routes/api.go`中的路由）会返回服务器错误。
 
 <a name="the-root-view"></a>
 ## 根视图
@@ -155,11 +156,11 @@ Inertia仅适用于运行`inertia.Middleware`的路由。在`web`组之外的路
 | --- | --- |
 | `{{.Body}}` | Inertia 安装页面的根元素。 |
 | `{{.Head}}` | 页面的[页面元数据](head.md#in-inertia-pages)，后面是[服务器端渲染](#server-side-rendering)返回的任何其他头标签。 |
-| `{{.Component}}` | 页面组件的名称，如`Users/Show`。 |
+| `{{.Component}}` | 页面组件的名称（例如`Users/Show`）。|
 | `{{.Props}}`, `{{.URL}}`, `{{.Version}}` | 页面的 props、URL 和[资源版本](#asset-versioning)。 |
 | `{{.Data}}` | 你的handler传递的数据是`inertia.ViewData`，如下图。 |
 
-根视图是一个标准的[视图](views.md)，因此它可以调用[Laravel 的帮手](templates.md#laravels-helpers)中的任何一个，例如`vite`，并且它可以使用布局。有时，根视图需要一个页面组件不需要的值，例如用于深色主题的`<html>`元素上的类。要仅将数据传递到根视图以获得单个响应而不将其作为 Inertia 属性发送，请在渲染之前调用`inertia.ViewData`：
+根视图是标准的[查看](views.md)，因此它可以调用[Laravel 的帮手](templates.md#laravels-helpers)中的任何一个（如`vite`）并使用布局。有时，根视图需要一个页面组件不需要的值，例如深色主题的`<html>`元素上的类。要仅将数据传递到根视图以获得单个响应而不将其作为 Inertia 道具发送，请在渲染之前调用`inertia.ViewData`：
 
 ```go
 func Dashboard(r *web.Request) *web.Response {
@@ -203,7 +204,7 @@ import (
 )
 
 func Show(r *web.Request) *web.Response {
-	user, err := model.FromRoute[models.User](r, "user")
+	user, err := model.FromRoute[models.User](r)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -233,18 +234,18 @@ type ShowUserPage struct {
 func (ShowUserPage) Component() string { return "Users/Show" }
 
 func Show(r *web.Request) *web.Response {
-	user, err := model.FromRoute[models.User](r, "user")
+	user, err := model.FromRoute[models.User](r)
 	if err != nil {
 		return web.Fail(err)
 	}
 
 	posts := model.Query[models.Post]().
 		WhereEq("user_id", user.ID).
-		Latest("created_at")
+		Latest()
 
 	activity := model.Query[models.Activity]().
 		WhereEq("user_id", user.ID).
-		Latest("created_at")
+		Latest()
 
 	return inertia.RenderPage(ShowUserPage{
 		User:     user,
@@ -264,7 +265,7 @@ route.Inertia("/about", "About")
 <a name="props"></a>
 ### 属性
 
-`inertia.Props`是从每个 prop 的名称到其值的映射，值可以是编码为 JSON 的任何内容，例如模型。要设置嵌套 prop，请用点写出它的键，这样`"auth.permissions"`就变成`auth`内的`permissions`：
+`inertia.Props`是从每个 prop 的名称到其值的映射，值可以是编码为 JSON 的任何内容，包括模型。要设置嵌套 prop，请用点写出它的键，这样`"auth.permissions"`就变成`auth`内的`permissions`：
 
 ```go
 return inertia.Render("Users/Show", inertia.Props{
@@ -291,12 +292,12 @@ return inertia.Render("Users/Show", props)
 
 每个属性都会发送到浏览器，并且对检查页面的任何人都可见。仅发送页面需要的内容，并使用`json:"-"`将结构体的私有字段保留在其 JSON 之外，就像新应用程序中的`User`模型对其密码和记住令牌所做的那样。
 
-JavaScript 只能精确表示不超过`9007199254740991`的整数。更大的整数（例如来自其他系统的 64 位 ID）到了浏览器中可能丢失精度，导致用它构造的链接指向错误记录。如果页面属性含有这类整数，请在`inertia.Middleware`上设置`PreserveBigIntegers: true`，或在单个页面的处理函数中调用`inertia.PreserveBigIntegers(r)`。如果已全局启用`PreserveBigIntegers`，可以用`inertia.PreserveBigIntegers(r, false)`为特定页面关闭它。启用时，Inertia 客户端将以[`BigInt`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/BigInt)接收这些整数；相应的组件属性应声明为`bigint`。
+JavaScript 仅保存最大到`9007199254740991`的整数，因此浏览器会舍入较大的整数（例如来自另一个系统的 64 位 ID），并且根据它构建的链接将指向错误的记录。如果你的 props 包含这样的整数，请在`inertia.Middleware`上设置`PreserveBigIntegers: true`，或者在单个页面的处理函数中调用`inertia.PreserveBigIntegers(r)`。如果`PreserveBigIntegers`全局开启，则调用`inertia.PreserveBigIntegers(r, false)`针对特定页面关闭。然后，Inertia 的客户端接收每个整数作为[`BigInt`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/BigInt)，因此在组件中将道具输入为`bigint`。
 
 <a name="deferred-props"></a>
 ### 延迟加载属性
 
-当页面包含不应延迟初始页面渲染的昂贵数据（例如用户的帖子或仪表板分析）时，请将其包装在`inertia.Defer`中。 Inertia 忽略了第一个响应中的 prop，并在页面安装后立即在后台请求中自动获取它：
+当页面包含不应延迟初始页面渲染的昂贵数据（例如，用户的帖子或控制台分析）时，请将其包装在`inertia.Defer`中。Inertia 省略第一个响应中的 prop，并在页面安装后立即在后台请求中自动获取它：
 
 ```go
 package users
@@ -310,12 +311,12 @@ import (
 )
 
 func Show(r *web.Request) *web.Response {
-	user, err := model.FromRoute[models.User](r, "user")
+	user, err := model.FromRoute[models.User](r)
 	if err != nil {
 		return web.Fail(err)
 	}
 
-	posts := model.Query[models.Post]().WhereEq("user_id", user.ID).Latest("created_at")
+	posts := model.Query[models.Post]().WhereEq("user_id", user.ID).Latest()
 
 	return inertia.Render("Users/Show", inertia.Props{
 		"user":  user,
@@ -324,7 +325,7 @@ func Show(r *web.Request) *web.Response {
 }
 ```
 
-prop 函数接受`context.Context`并返回一个值和一个错误，因此您可以按原样传递查询的`Get`方法。对于其他工作，传递一个函数文字，如`inertia.Defer(func(ctx context.Context) (int, error) { ... })`中。 Laravel 在处理函数返回后、页面呈现时运行 prop 函数，并向它们传递请求的上下文。
+prop 函数接受`context.Context`并返回一个值和一个错误，因此你可以按原样传递查询的`Get`方法。对于其他工作，传递一个函数文字：`inertia.Defer(func(ctx context.Context) (int, error) { ... })`。Laravel 在处理函数返回后、页面呈现时运行 prop 函数，并向它们传递请求的上下文。
 
 在前端，将延迟内容包装在 Inertia 的`<Deferred>`组件中，并传递一个`fallback`元素以在属性加载时显示：
 
@@ -360,11 +361,11 @@ export default function Show({ user, posts }: { user: User; posts?: Post[] }) {
 <a name="load-when-visible"></a>
 ### 可见时加载
 
-有时，不需要加载页面下方的部分，例如评论或相关项目，除非用户实际滚动到它。将服务器上的`inertia.Optional`与前端的 Inertia 的`<WhenVisible>`组件配对：
+有时，不需要加载页面下方的部分（例如评论或相关项目），除非用户实际滚动到它。将服务器上的`inertia.Optional`与前端上的 Inertia 的`<WhenVisible>`组件配对：
 
 ```go
 func Show(r *web.Request) *web.Response {
-	post, err := model.FromRoute[models.Post](r, "post")
+	post, err := model.FromRoute[models.Post](r)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -401,19 +402,19 @@ export default function Show({ post, comments }: { post: Post; comments?: Commen
 }
 ```
 
-您可以传递一个像素`buffer`属性，例如`buffer={500}`，在用户一直滚动到元素之前开始加载数据。
+你可以传递一个像素`buffer`属性（`buffer={500}`）来在用户一直滚动到元素之前开始加载数据。
 
 <a name="lazy-deferred-and-other-props"></a>
 ### 惰性属性及其他属性
 
-除了延迟的 props 之外，Inertia 还提供了 prop 类型，用于控制每个 prop 的评估时间以及客户端在部分重新加载期间如何更新它，例如当用户更改过滤器时的`router.reload({ only: ['posts'] })`：
+除了延迟的 props 之外，Inertia 还提供了 props 类型，用于控制何时评估每个 props 以及客户端在部分重新加载期间如何更新它（例如，`router.reload({ only: ['posts'] })`当用户更改过滤器时）：
 
 | 属性 | 行为 |
 | --- | --- |
 | `inertia.Lazy(fn)` | 仅当响应包含 prop 时才进行评估。 `inertia.Props`中的普通函数也是惰性函数。 |
 | `inertia.Optional(fn)` | 仅在部分重新加载明确请求时发送。 |
 | `inertia.Always(value)` | 包含在每个响应中，甚至是未要求的部分重新加载。 |
-| `inertia.Merge(value)` | 附加到客户端上现有的 prop 值，例如在“加载更多”列表中。链接`.Prepend()`将新项目放在前面，`.MatchOn("id")`替换页面已有的项目，或`.AppendAt("data")`仅合并[分页器](pagination.md)内的列表。 `inertia.DeepMerge(value)`在每个深度都融合。 |
+| `inertia.Merge(value)` | 附加到客户端上现有的 prop 值（例如，在“加载更多”列表中）。链接`.Prepend()`将新项目放在前面，`.MatchOn("id")`替换页面已有的项目，或`.AppendAt("data")`仅合并[分页器](pagination.md)内的列表。`inertia.DeepMerge(value)`在每个深度都融合。|
 | `inertia.Once(value)` | 解决一次并缓存在客户端。链接`.For(24 * time.Hour)`使其在一段时间后过期，链接`.Until(t)`使其在`time.Time`处过期，或链接`.Fresh(condition)`以在条件为真时强制刷新。 |
 | `inertia.Scroll(fn)` | 包裹Inertia的`<InfiniteScroll>`分量的[分页器](pagination.md#infinite-scroll)。 |
 
@@ -435,7 +436,7 @@ func share(r *web.Request) (inertia.Props, error) {
 }
 ```
 
-`Share`在处理函数之前运行每个请求。如果共享属性的计算成本很高或者可能会被处理函数修改，例如存储在会话中的购物车计数，请将其包装在[`inertia.Lazy`](#lazy-deferred-and-other-props)中，以便 Inertia 在处理函数返回后渲染页面时对其进行评估：
+`Share`在处理函数之前运行每个请求。如果共享道具的计算成本很高或者可能会被处理函数修改（例如存储在会话中的购物车计数），请将其包装在[`inertia.Lazy`](#lazy-deferred-and-other-props)中，以便 Inertia 在处理函数返回后页面呈现时对其进行评估：
 
 ```go
 package bootstrap
@@ -469,7 +470,7 @@ func share(r *web.Request) (inertia.Props, error) {
 
 ```go
 func ShareTeam(r *web.Request, next web.Next) *web.Response {
-	team, err := model.FromRoute[models.Team](r, "team")
+	team, err := model.FromRoute[models.Team](r)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -503,7 +504,7 @@ export default function Navigation() {
 }
 ```
 
-当链接使用`GET`以外的方法时，例如`POST`或`DELETE`，请传递`as="button"`，以便Inertia渲染`<button>`元素而不是锚标记。
+当链接使用`GET`以外的方法（`POST`或`DELETE`）时，传递`as="button"`，以便 Inertia 渲染`<button>`元素而不是锚标记。
 
 <a name="prefetching"></a>
 ### 预取
@@ -569,7 +570,7 @@ export default function CreatePost() {
 }
 ```
 
-当您需要对表单状态进行编程控制时，例如动态修改字段或提交后重置值，请改用`useForm`钩子：
+当你需要对表单状态进行编程控制时（例如，动态修改字段或提交后重置值），请改用`useForm`钩子：
 
 ```tsx
 import { useForm } from '@inertiajs/react';
@@ -654,23 +655,23 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	return web.RedirectRoute("posts.show", "post", post.ID)
+	return web.RedirectRoute("posts.show", &post)
 }
 ```
 
 如果验证失败，Laravel 会重定向回来并在页面上填充`errors`，因此`<Form>`和`useForm`会立即显示每个字段的错误，同时保持用户输入完整。
 
 > [!NOTE]
-> 要了解有关文件上传、重置字段、脏状态和其他客户端表单选项的更多信息，请查看[Inertia 表单文档](https://inertiajs.com/docs/v3/the-basics/forms)。
+> 要了解有关文件上传、重置字段、脏状态和其他客户端表单选项的更多信息，请查看[Inertia 表格文档](https://laravel.com/inertia/docs/forms)。
 
 <a name="validation-errors"></a>
 ### 验证错误
 
-用[`r.Validate`](validation.md)验证表单提交，并将其错误传递给`web.Fail`。当验证失败时，Laravel 会重定向回来，并用每个字段的第一条消息填充页面的`errors`属性，例如`{"title": "The title field is required."}`，因此 Inertia 的表单助手会显示每个字段的错误。
+用[`r.Validate`](validation.md)验证表单提交，并将其错误传递给`web.Fail`。当验证失败时，Laravel 重定向回来，并用每个字段的第一条消息（`{"title": "The title field is required."}`）填充页面的`errors`属性，因此 Inertia 的表单助手显示每个字段的错误。
 
-如果您的表单同时显示某个字段的所有问题，例如新密码违反的每个规则，请在`inertia.Middleware`上设置`AllErrors: true`。然后，每个字段都保存其消息列表，因此请在页面上键入`errors`作为字符串列表。
+如果你的表单同时显示某个字段的所有问题（例如新密码违反的每个规则），请在`inertia.Middleware`上设置`AllErrors: true`。然后，每个字段都保存其消息列表，因此请在页面上键入`errors`作为字符串列表。
 
-如果您的处理函数检测到验证规则未捕获的错误（例如已使用的名称），请返回[`web.Invalid`](validation.md#adding-errors-after-validation)以及该字段及其消息。 Laravel 重定向回来并填充`errors`属性：
+如果你的处理函数检测到验证规则未捕获的错误（例如，名称已被占用），请返回[`web.Invalid`](validation.md#adding-errors-after-validation)以及该字段及其消息。Laravel 重定向回来并填充`errors`道具：
 
 ```go
 return web.Invalid("name", "This name is already in use.")
@@ -722,7 +723,7 @@ export default function Layout({ children }: { children: ReactNode }) {
 
 像往常一样使用[`web.Redirect`](responses.md#redirects)从Inertia处理函数重定向。在`PUT`、`PATCH`或`DELETE`请求之后，`inertia.Middleware`将`302`重定向转换为`303`，因此浏览器会跟随`GET`请求重定向。
 
-由于Inertia访问无法重定向到另一个域，因此在重定向到外部 URL（例如 Stripe 结帐页面）或要强制整个页面重新加载时返回`inertia.Location`：
+由于 Inertia 访问无法跟随重定向到另一个域，因此在重定向到外部 URL（例如 Stripe 结帐页面）时，或者当你想要强制重新加载整个页面时，请返回`inertia.Location`：
 
 ```go
 func Billing(r *web.Request) *web.Response {
@@ -903,7 +904,7 @@ m.Web.Append(inertia.Middleware{
 })
 ```
 
-`resources/js/pages/Error.tsx`中的`Error`组件接收您的共享属性和一个`error`属性，其中包含要显示的错误的`status`和`message`，例如`{"status": 404, "message": "Not Found"}`。该消息是状态的原因短语，但在`403`上除外，它是错误的消息，例如策略的拒绝。期望 JSON 的请求仍然收到 JSON，并且[调试模式](errors.md#debug-mode)中的服务器错误仍然显示调试页面。
+`resources/js/pages/Error.tsx`中的`Error`组件接收你的共享道具和一个`error`道具，其中包含错误的`status`和要显示的`message`（`{"status": 404, "message": "Not Found"}`）。该消息是状态的原因短语，但在`403`上除外，它是错误的消息（如策略的拒绝）。期望 JSON 的请求仍然收到 JSON，并且[调试模式](errors.md#debug-mode)中的服务器错误仍然显示调试页面。
 
 在运行`inertia.Middleware`的路由上，该组件会替换您的 HTML[错误视图](errors.md#error-pages)。因为不匹配的 URL 不会运行路由中间件，所以新应用程序以[后备路由](routing.md#fallback-routes)结尾`routes/web.go`，因此`404`页面也通过 Inertia`Error` 组件呈现：
 
@@ -936,25 +937,34 @@ func (e *CardDeclined) Respond(r *web.Request) *web.Response {
 <a name="expired-pages"></a>
 ### 页面过期
 
-失败[跨站请求伪造保护](csrf.md#how-laravel-protects-your-application)的请求会收到`419 Page Expired`响应。 HTTPS 上的现代浏览器会通过源验证，但在普通 HTTP 或更旧的浏览器上，如果用户的会话在表单打开时过期，则会收到`419`。因为 CSRF 保护在`inertia.Middleware`之前运行，所以 Laravel 渲染内置的`419`页面，并且 Inertia 的客户端在表单上以模态方式显示它。
+请求未通过 [CSRF 防护](csrf.md#how-laravel-protects-your-application)时，会收到 `403` 错误 `middleware.ErrCSRFTokenMismatch`。现代浏览器通过 HTTPS 访问时可通过来源校验，但在普通 HTTP 或旧版浏览器中，如果用户打开表单后会话过期，就会出现令牌不匹配。由于 CSRF 检查先于 `inertia.Middleware` 执行，Laravel 会渲染内置的 `403` 页面，Inertia 客户端会将它显示在表单上方的弹窗中。
 
-为了获得更链式体验，请通过通知将用户重定向回其表单。编写一个类似下面`finishError`的函数，并将其设置为`bootstrap/app.go`中`Errors`选项的[`Respond`功能](errors.md#adjusting-every-error-response)，如`Errors: web.Errors{Respond: finishError}`：
+为了获得更流畅的体验，请通过通知将用户重定向回其表单。编写如下`renderError`这样的函数，并将其设置为`bootstrap/app.go`（`Errors: web.Errors{Render: renderError}`）中`Errors`选项的[`Render`功能](errors.md#rendering-errors)：
 
 ```go
-func finishError(r *web.Request, res *web.Response, err error) *web.Response {
-	if res.Status == 419 && r.Header.Get("X-Inertia") != "" {
+import (
+	"errors"
+	"net/http"
+
+	"go.laravel.com/middleware"
+	"go.laravel.com/web"
+)
+
+func renderError(r *web.Request, err error) *web.Response {
+	if errors.Is(err, middleware.ErrCSRFTokenMismatch) && r.Header.Get("X-Inertia") != "" {
 		return web.Back().
 			WithStatus(http.StatusSeeOther).
 			With("status", "The page expired. Please try again.")
 	}
 
-	return res
+	return nil
 }
 ```
 
-保留`X-Inertia`头检查和`303`状态码：
+保留该函数的所有三个部分：
 
-- 选中`X-Inertia`限制重定向到 Inertia 访问，因此 JSON 客户端仍然收到`419`JSON 响应，并且跨站点表单提交仍然收到错误页面。
+- 将`middleware.ErrCSRFTokenMismatch`与`errors.Is`匹配仅针对 CSRF 令牌失败，因此其他`403`响应（例如授权拒绝）仍然照常呈现。
+- 选中`X-Inertia`将重定向限制为 Inertia 次访问，因此 JSON 客户端仍会收到`403`个 JSON 响应，并且跨站点表单提交仍会收到错误页面。
 - 返回`303`指示浏览器遵循带有`GET`请求的重定向。由于`inertia.Middleware`还没有运行，Laravel 还没有将`PUT`、`PATCH`、`DELETE`请求的`302`转换为`303`，`302`会重复原来的请求方法。
 
 重定向使用`With`将通知存储为[会话一次性会话数据](session.md#flash-data)。要显示通知，请从`share`功能中的会话中读取`status`。目标页面收到的通知为`props.status`，而不是在其`flash`字段中：
@@ -966,6 +976,19 @@ func share(r *web.Request) (inertia.Props, error) {
 		"status": r.Session().Get("status"),
 	}, nil
 }
+```
+
+如果你希望在前端处理过期表单而不从未保存的输入重定向，请在`resources/js/app.tsx`中侦听 Inertia 的`httpException`事件，并检查 Laravel 在令牌不匹配时发送的`X-CSRF-Error`消息头：
+
+```tsx
+import { router } from "@inertiajs/react";
+
+router.on("httpException", (event) => {
+	if (event.detail.response.headers["x-csrf-error"] === "token-mismatch") {
+		event.preventDefault();
+		// Show a notice or dialog prompting the user to refresh...
+	}
+});
 ```
 
 <a name="history-encryption"></a>
@@ -983,7 +1006,7 @@ m.Web.Append(inertia.Middleware{
 
 然后在[将用户注销](authentication.md#logging-out)的处理函数中调用`inertia.ClearHistory(r)`。 Inertia 会丢弃其加密密钥，因此浏览器的后退按钮无法再解密之前访问过的页面。
 
-如果您只想加密特定页面，例如账单页面，请关闭`EncryptHistory`并在这些页面的处理函数中调用`inertia.EncryptHistory(r)`：
+如果你只想加密特定页面（例如账单页面），请关闭`EncryptHistory`并在这些页面的处理函数中调用`inertia.EncryptHistory(r)`：
 
 ```go
 inertia.EncryptHistory(r)
@@ -1006,7 +1029,7 @@ return inertia.Render("Pricing")
 
 当您部署新的前端资源时，已打开应用程序的用户仍在运行旧版 JavaScript。 Inertia 在下次访问时检测到版本不匹配，并执行整页重新加载，以便他们获取新资源。
 
-默认情况下，Laravel 通过哈希 Vite 构建清单来计算资源版本，因此大多数应用程序不需要更改它。如果您想提供自己的资源版本，例如您的版本的 Git 提交，请从`inertia.Middleware`的`Version`函数返回它：
+默认情况下，Laravel 通过哈希你的 Vite 构建清单来计算资产版本，因此大多数应用不需要更改它。如果你想提供自己的资产版本（例如，你的版本的 Git 提交），请从`inertia.Middleware`的`Version`函数返回它：
 
 ```go
 m.Web.Append(inertia.Middleware{
@@ -1034,16 +1057,28 @@ INERTIA_SSR=true
 > [!NOTE]
 > 如果您部署到[Laravel Cloud](https://laravel.com/cloud)，Cloud 可以为您构建并运行您的 Inertia SSR 服务器，无需额外的服务器管理。
 
+<a name="inspecting-requests-with-devtools"></a>
+## 在开发者工具中检查请求
+
+使用[Inertia 开发工具扩展](https://laravel.com/inertia/docs/devtools)可以查看参观的道具、状态以及匹配的路由。要开始录音，请在`.env`中设置`INERTIA_DEVTOOLS_ENABLED=true`并重新启动应用。在`localhost`或`127.0.0.1`上打开应用，然后在浏览器的开发者工具中选择**Inertia**选项卡。
+
+Laravel 仅在`APP_ENV=local`与浏览器环回连接时记录。它将最近的条目保留在内存中，并且不记录请求正文或凭证消息头。对于访问分组等客户端详细信息，运行 Vite 开发服务器。
+
+如果你通过其他主机（例如隧道或远程开发环境）访问本地应用，请在`INERTIA_DEVTOOLS_HOSTS`中列出该主机，并以逗号分隔。诸如`*.example.com`之类的名称与`example.com`的每个子域相匹配。Laravel 然后在`APP_ENV=local`时记录从任何地址向这些主机发出的请求：
+
+```ini
+INERTIA_DEVTOOLS_HOSTS=*.ngrok.app
+```
+
 <a name="testing-pages"></a>
 ## 测试页面
 
-在[HTTP 测试](testing.md)中，对测试响应调用`AssertInertia`可以断言渲染了哪个页面组件，调用`AssertProp`可以断言组件收到的属性：
+在你的[HTTP 测试](testing.md)中，调用`AssertInertia`检查渲染的页面组件，调用`AssertProp`检查其 props。例如，此测试访问`users.show`[命名路由](testing.md#named-routes)并检查该页面是否包含用户名但省略了密码：
 
 ```go
 package feature_test
 
 import (
-	"fmt"
 	"testing"
 
 	"app/database/factories"
@@ -1056,7 +1091,7 @@ func TestTheUserPageShowsTheUser(t *testing.T) {
 
 	user := client.Create(factories.User, func(u *models.User) { u.Name = "Taylor" })
 
-	client.Get(fmt.Sprintf("/users/%d", user.ID)).
+	client.GetRoute("users.show", &user).
 		AssertOK().
 		AssertInertia("Users/Show").
 		AssertProp("user.name", "Taylor").
@@ -1064,18 +1099,27 @@ func TestTheUserPageShowsTheUser(t *testing.T) {
 }
 ```
 
-属性路径支持“点”表示法，例如`user.name`或`users.0.name`。 `AssertProp`将 prop 与您期望值编码到的 JSON 进行比较，因此您可以传递结构体、映射或切片。 `AssertInertia`还验证`resources/js/pages`中是否存在匹配的页面文件，因此拼写错误的组件名称无法通过测试。
+道具路径支持“点”表示法（`user.name`或`users.0.name`）。`AssertProp`将 prop 与你期望值编码到的 JSON 进行比较，因此你可以传递结构体、映射或切片。`AssertInertia`还验证`resources/js/pages`中是否存在匹配的页面文件，因此拼写错误的组件名称无法通过测试。
+
+要检查列表或对象包含多少项而不比较每个值，请使用`AssertPropCount`。例如，创建三个帖子后，你可以检查所有三个帖子是否都出现在索引页面上：
+
+```go
+client.Get("/posts").
+	AssertInertia("Posts/Index").
+	AssertPropCount("posts", 3)
+```
 
 | 断言 | 断言 |
 | --- | --- |
 | `AssertInertia(component)` | 页面的组件。 |
 | `AssertProp(path, want)`, `AssertPropMissing(path)` | prop 的值，或者页面没有该 prop。 |
+| `AssertPropCount(path, n)` | 列表或对象中的项目数。|
 | `AssertDeferred(props...)` | 页面在渲染后加载每个属性。 |
 | `AssertFlash(path, want)` | 该页的[一次性会话数据](#flash-data)。 |
 | `AssertInertiaMatches(check)` | 属性，带[链式 JSON 断言](testing.md#fluent-json-assertions)，如下图[范围断言](#scoping-assertions)。 |
 | `AssertTitle(text)`, `AssertMeta(name, content)` | 该页的[页面元数据](head.md#testing-the-head)。 |
 
-有时，测试需要为其下一步提供 prop 的值，例如要遵循的邀请链接。直接用`Prop[T]`解码prop，或者用`Flash[T]`解码页面的[一次性会话数据](#flash-data)，比如页面只显示一次的新API token：
+有时，测试需要为下一步提供 prop 的值，例如要遵循的邀请链接。直接用`Prop[T]`解码 prop，或者用`Flash[T]`解码页面的[闪存数据](#flash-data)（例如页面只显示一次的新 API token）：
 
 ```go
 link := client.Get("/events/7").AssertOK().Prop[string]("inviteLink")
@@ -1100,7 +1144,7 @@ client.Get("/posts").AssertInertia("Posts/Index").AssertInertiaMatches(func(prop
 })
 ```
 
-如果作用域对象内的任何 prop 未断言，则作用域函数会失败，从而捕获滑入页面的意外 prop，例如公共列表上的用户电子邮件地址。当您想要允许剩余的 props 而不对每个 props 进行断言时，请在范围末尾调用`Etc`。在顶层，您可以不选中属性，例如`errors`以及每个页面共享的属性。
+如果作用域对象内的任何 prop 未断言，则作用域函数会失败，从而捕获滑入页面的意外 prop，例如公共列表上的用户邮箱地址。当你想要允许剩余的 props 而不对每个 props 进行断言时，请在范围末尾调用`Etc`。在顶层，你可以不检查道具，包括`errors`和每个页面共享的道具。
 
 <a name="testing-partial-reloads"></a>
 ### 测试部分重新加载

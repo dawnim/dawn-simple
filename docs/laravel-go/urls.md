@@ -23,7 +23,7 @@
 <a name="configuration"></a>
 ## 配置
 
-`urls`包中的每个函数都将`context.Context`作为其第一个参数，它告诉 Laravel URL 的构建位置。在 HTTP 请求期间，传递`r`，生成的 URL 将使用请求到达时所使用的方案和主机。在请求之外，例如在[队列任务](queues.md)或[控制台命令](console.md)中，传递Laravel给任务或命令的`ctx`，Laravel将使用`APP_URL`环境变量来代替。确保将`APP_URL`设置为生产中应用程序的公共 URL，以便从后台任务发送的链接不会指向`http://localhost`：
+`urls`包中的每个函数都将`context.Context`作为其第一个参数，它告诉 LaravelURL 正在哪里构建。在 HTTP 请求期间，传递`r`，生成的 URL 将使用请求到达时所用的方案和主机。在请求之外（例如在[排队任务](queues.md)或[控制台命令](console.md)中），传递 Laravel 给出任务或命令的`ctx`，而 Laravel 则使用`APP_URL`环境变量。确保将`APP_URL`设置为生产中应用的公共 URL，以便从后台任务发送的链接不会指向`http://localhost`：
 
 ```ini
 APP_URL=https://example.com
@@ -45,7 +45,7 @@ import (
 )
 
 func Store(r *web.Request) *web.Response {
-	link, err := urls.Route(r, "users.show", "user", 1) // "http://example.com/users/1"
+	link, err := urls.Route(r, "users.show", 1) // "http://example.com/users/1"
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -56,15 +56,16 @@ func Store(r *web.Request) *web.Response {
 
 `urls.Route`当没有该名称的路由或缺少必需的参数时返回错误。将错误传递给`web.Fail`，Laravel 响应`500`和[报告错误](errors.md)。
 
-在模板中，将路由名称和参数传递给`route`，例如`{{route "users.show" "user" .ID}}`。要了解有关在视图中生成链接的更多信息，请查看模板指南的[网址](templates.md#urls)部分。如果您想将用户重定向到处理函数的路由，请返回[`web.RedirectRoute`](responses.md#redirecting-to-routes)，它接受相同的参数。
+在模板中，将路由名称和参数传递给`route`而不是（`{{route "users.show" "user" .ID}}`）。要了解有关在视图中生成链接的更多信息，请查看模板指南的[URLs](templates.md#urls)部分。如果你想将用户重定向到处理函数的路由，请返回[`web.RedirectRoute`](responses.md#redirecting-to-routes)，它接受相同的参数。
 
 <a name="route-parameters"></a>
 ### 路由参数
 
-在路由名称之后传递路由参数，作为名称和值成对传递。不带参数的路由仅采用其名称。任何名称与路由的`{placeholders}`之一不匹配的参数都会附加到 URL 的查询字符串中：
+对于只有一个参数的路由，你可以单独传递值，也可以同时给出名称和值。要传递多个 ID，请给出每个参数的名称，后跟其值。任何额外的名称都会成为查询字符串参数：
 
 ```go
 urls.Route(r, "home")                                   // "http://example.com"
+urls.Route(r, "users.show", 1)                          // "http://example.com/users/1"
 urls.Route(r, "users.show", "user", 1)                  // "http://example.com/users/1"
 urls.Route(r, "comments.show", "post", 1, "comment", 2) // "http://example.com/posts/1/comments/2"
 
@@ -75,7 +76,24 @@ urls.Route(r, "users.index", "page", 2)
 urls.Route(r, "users.show", "user", 1, "tab", "posts")
 ```
 
-有时，您的代码会决定在运行时传递哪些参数，例如仅在用户输入搜索过滤器时才保留用户搜索过滤器的链接。在这种情况下，从每个参数的名称到其值构建一个`urls.Params`映射，并传递该映射来代替参数对：
+如果你已经有模型，可以直接传递。例如，要链接到`/posts/{post}/comments/{comment}`，请传递`Post`和`Comment`。Laravel 将每个模型类型的蛇形名称与域或路径中的参数相匹配，因此你可以按任一顺序传递模型：
+
+```go
+link, err := urls.Route(r, "comments.show", &post, &comment)
+```
+
+如果两个模型匹配相同的参数或一个模型不匹配，`urls.Route`返回错误。你始终可以成对或在单个`urls.Params`映射中显式命名参数：
+
+```go
+link, err := urls.Route(r, "comments.show", "post", &post, "comment", &comment)
+
+link, err = urls.Route(r, "comments.show", urls.Params{
+	"post":    &post,
+	"comment": &comment,
+})
+```
+
+当你决定构建链接时要包含哪些参数时，map 也很有用。例如，你可能希望仅在用户输入搜索过滤器时保留搜索过滤器：
 
 ```go
 params := urls.Params{"page": 2}
@@ -99,7 +117,7 @@ urls.Route(r, "archive", "year", r.PathValue("year"), "month", r.PathValue("mont
 <a name="domain-parameters"></a>
 ### 域参数
 
-当在[域组](routing.md#domain-routing)内定义路由时，`urls.Route`从该域构建 URL 的主机。您必须始终显式传递域的参数，因为 Laravel 永远不会从当前请求中获取它们。域参数与路径参数以同一对形式传递。
+当在[域组](routing.md#domain-routing)内定义路由时，`urls.Route`从该域构建 URL 的主机。将域参数与路径参数一起传递。Laravel 永远不会将它们从当前请求中删除。
 
 例如，给定`{account}.example.com`组内`/users/{user}`处名为`users.show`的路由：
 
@@ -127,13 +145,13 @@ import (
 )
 
 func Show(r *web.Request) *web.Response {
-	post, err := model.FromRoute[models.Post](r, "post")
+	post, err := model.FromRoute[models.Post](r)
 	if err != nil {
 		return web.Fail(err)
 	}
 
 	// "http://example.com/posts/42/comments"
-	comments, err := urls.Route(r, "posts.comments.index", "post", &post)
+	comments, err := urls.Route(r, "posts.comments.index", &post)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -145,7 +163,7 @@ func Show(r *web.Request) *web.Response {
 }
 ```
 
-字符串、整数和 UUID 都可以作为开箱即用的路由参数，因为 Laravel 以`fmt.Sprint`的方式格式化每个值。如果您想传递自己的类型，例如类别枚举，请为该类型提供一个`String`方法，该方法返回 URL 应包含的文本：
+字符串、整数和 UUID 都可以作为开箱即用的路由参数，因为 Laravel 按照`fmt.Sprint`的方式格式化每个值。如果你想传递自己的类型（例如类别枚举），请为该类型提供一个`String`方法，该方法返回 URL 应包含的文本：
 
 ```go
 type Category int
@@ -161,7 +179,7 @@ func (c Category) String() string {
 }
 
 // "http://example.com/articles/engineering"
-link, err := urls.Route(r, "articles.category", "category", Engineering)
+link, err := urls.Route(r, "articles.category", Engineering)
 ```
 
 <a name="urls-for-paths"></a>
@@ -213,17 +231,17 @@ func Show(r *web.Request) *web.Response {
 import "go.laravel.com/urls"
 
 // "http://example.com/unsubscribe/1?signature=…"
-link, err := urls.SignedRoute(r, "unsubscribe", "user", 1)
+link, err := urls.SignedRoute(r, "unsubscribe", 1)
 ```
 
-如果链接在一段时间后过期（例如临时发票下载），请使用`urls.TemporarySignedRoute`表示链接的有效期限。如果链接应在特定时间停止工作，例如付款链接在发票到期时过期，请在该时间使用`urls.TemporarySignedRouteUntil`：
+如果链接在一段时间后过期（例如临时发票下载），请使用`urls.TemporarySignedRoute`表示链接的有效时间。如果链接应在特定时间停止工作（例如，付款链接在发票到期时过期），请在该时间使用`urls.TemporarySignedRouteUntil`：
 
 ```go
 import "time"
 
-download, err := urls.TemporarySignedRoute(r, "invoices.download", 30*time.Minute, "invoice", 42)
+download, err := urls.TemporarySignedRoute(r, "invoices.download", 30*time.Minute, 42)
 
-payment, err := urls.TemporarySignedRouteUntil(r, "invoices.pay", invoice.DueAt, "invoice", invoice.ID)
+payment, err := urls.TemporarySignedRouteUntil(r, "invoices.pay", invoice.DueAt, &invoice)
 ```
 
 Laravel 使用应用程序的`APP_KEY`对 URL 进行签名，因此如果未设置`APP_KEY`，签名将失败。签名 URL 还保留`signature`和`expires`查询参数，因此请避免将这些名称用于您自己的路由或查询参数。
@@ -258,7 +276,7 @@ func Unsubscribe(r *web.Request) *web.Response {
 > [!WARNING]
 > 签名只覆盖 URL，不覆盖请求体。请用`r.PathValue`从路由参数读取签名所保护的值，或用`r.Query`从查询字符串读取；不要从`r.Validate`或`r.Bind`读取。
 
-一些电子邮件提供商会自动将跟踪参数（例如`utm_source`）附加到外发电子邮件中的链接，这会使签名无效。如果要允许单个路由上的特定查询参数，请在`ValidateSignature`的`Ignore`字段中列出它们：
+一些邮件服务商会自动将`utm_source`等跟踪参数附加到外发邮件中的链接，这会使签名无效。如果要允许单个路由上的特定查询参数，请在`ValidateSignature`的`Ignore`字段中列出它们：
 
 ```go
 route.Get("/unsubscribe/{user}", newsletter.Unsubscribe).
@@ -281,7 +299,7 @@ APP_SIGNED_URL_IGNORE=utm_source,utm_campaign,fbclid
 
 当有人打开已过期或已修改的签名链接时，Laravel 会返回`403`错误页面，显示“此链接已过期”或“签名无效”。中间件失败的错误是`ValidateSignature`，对于已用完的临时链接，换行`urls.ErrExpired`，或者对于丢失或无效的签名，换行`urls.ErrInvalidSignature`，因此`errors.Is`将两者区分开来。
 
-要呈现自定义响应，例如在链接过期时主动发送新链接，请在`bootstrap`包中写入[`Render`功能](errors.md#rendering-errors)，并在`bootstrap/app.go`的`Errors`选项中将其设置为`Render`：
+要呈现自定义响应（例如，提供在链接过期时发送新链接），请在`bootstrap`包中写入[`Render`功能](errors.md#rendering-errors)，并在`bootstrap/app.go`的`Errors`选项中将其设置为`Render`：
 
 ```go
 package bootstrap

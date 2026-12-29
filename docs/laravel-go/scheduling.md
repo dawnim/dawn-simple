@@ -90,7 +90,7 @@ Laravel 自己的设置也在那里，通过`config.From(ctx)`。
 s.Command("emails:send Taylor --force").DailyAt("08:00")
 ```
 
-当您的代码计算参数（例如配置中的值）时，请在命令行之后传递该值。调度程序完全按照给定的方式添加每个参数，因此空格、引号和`$`不需要转义。要运行另一个程序，请使用`Exec`，它采用程序名称及其参数：
+当你的代码计算参数（例如配置中的值）时，请在命令行之后传递该值。调度器完全按照给定的方式添加每个参数，因此空格、引号和`$`不需要转义。要运行另一个程序，请使用`Exec`，它采用程序名称及其参数：
 
 ```go
 s.Command("backup:run --disk", config.From(ctx).Filesystems.Default).Daily()
@@ -134,7 +134,7 @@ s.Job(jobs.SendWeeklyDigest{}).
 * * * * * cd /path/to/your-app && ./app schedule:run >> /dev/null 2>&1
 ```
 
-由于任务同时运行，`schedule:run`等待所有任务完成才退出。如果任务失败，调度程序会记录错误，仍然运行其他任务，然后以状态 1 退出。调度程序不会赶上它错过的分钟数，例如服务器关闭时。
+由于任务同时运行，`schedule:run`等待所有任务完成才退出。如果任务失败，调度器会记录错误，仍然运行其他任务，然后以状态 1 退出。调度器不会赶上它错过的分钟数（例如，当服务器关闭时）。
 
 > [!NOTE]
 > 在[Laravel Cloud](https://laravel.com/cloud)，Cloud 为您的应用程序运行调度程序，因此您不需要 cron 条目。
@@ -189,7 +189,7 @@ s.Command("reports:generate").Weekly().Mondays().At("13:00")
 <a name="additional-constraints"></a>
 ### 额外的限制
 
-有时，任务应该仅在特定时间运行，例如在工作时间发送电子邮件。 `Between`仅在一个时间窗口内运行任务，`UnlessBetween`在一个时间窗口内跳过任务。两种方法都包含结束时间，窗口可能会跨越午夜，如`23:00`到`04:00`：
+有时，任务应该仅在特定时间运行，例如在工作时间发送邮件。`Between`仅在一个时间窗口内运行任务，`UnlessBetween`在一个时间窗口内跳过任务。两种方法都包含结束时间，并且窗口可能会跨越午夜（例如，`23:00`到`04:00`）：
 
 ```go
 s.Command("emails:send").Hourly().Between("08:00", "17:00")
@@ -214,7 +214,7 @@ s.Command("emails:send").Daily().Skip(func(ctx context.Context) (bool, error) {
 <a name="timezones"></a>
 ### 时区
 
-调度器按 UTC 计算所有时间。如果任务需要在夏令时切换前后始终按当地时间执行，例如全年都在芝加哥当地时间上午 8 点发送报告，请同时安排两个可能的 UTC 小时，再用`When`谓词检查当地小时数：
+调度器按 UTC 计算所有时间。若任务在夏令时切换前后都必须按当地时间执行（例如全年都在芝加哥时间早上 8 点发送报表），可同时安排两个可能的 UTC 时刻，再用`When`判断当地小时数：
 
 ```go
 chicago, _ := time.LoadLocation("America/Chicago")
@@ -235,11 +235,11 @@ s.Command("emails:send").EveryMinute().WithoutOverlapping()
 
 当任务运行时，`WithoutOverlapping`会锁定你的[缓存](cache.md)。每个`schedule:run`都是它自己的进程，因此锁需要每个进程共享的存储，例如[`database` 店铺](cache.md#the-database-store)及其锁表。 `memory`存储将锁保留在一个进程内，下一分钟的`schedule:run`看不到它。如果您使用`memory`存储的锁，`schedule:list`会警告您。
 
-如果你的默认缓存存储不是每个进程共享的，你可以将调度程序的锁保留在另一个带有`UseCache`的存储中。从[`cache.Named`](cache.md#using-several-stores)传递给它一个存储，每个任务的锁都放在那里：
+如果你的默认缓存存储不是每个进程共享的，你可以将调度器的锁保留在另一个带有`UseCache`的存储中。从[`cache.Use`](cache.md#using-several-stores)传递给它一个存储，每个任务的锁都放在那里：
 
 ```go
 func Schedule(ctx context.Context, s *schedule.Schedule) {
-	s.UseCache(cache.Named(ctx, "database"))
+	s.UseCache(cache.Use("database"))
 
 	s.Command("emails:send").EveryMinute().WithoutOverlapping()
 }
@@ -304,7 +304,7 @@ s.Command("orders:sync").EveryTenSeconds()
 
 当一分钟内的任务到期时，`schedule:run`将在该分钟的剩余时间内继续运行并重复其中的任务。其他频率方法仍然选择分钟，因此`EveryTenSeconds().Weekdays()`仅在工作日重复。如果在上一次运行仍在进行时重复到期，则调度程序会跳过该重复。对于较长的工作，将亚分钟任务缩短[调度队列任务](#scheduling-queued-jobs)，当多个服务器运行调度程序时，使用[`OnOneRunner`](#running-on-one-runner)。
 
-对于在每个服务器进程内重复的工作，例如刷新内存中缓冲的计数，请改用[勾选](tasks.md#ticks)。 Ticks 在`serve`内运行，不需要 cron 条目。
+对于在每个服务器进程内重复的工作（例如刷新内存中缓冲的计数），请改用[检查](tasks.md#ticks)。Ticks 在`serve`内运行，不需要 cron 条目。
 
 <a name="interrupting-sub-minute-tasks"></a>
 ### 中断亚分钟任务
@@ -333,7 +333,7 @@ s.Command("emails:send").Daily().AppendOutputTo("storage/logs/emails.log")
 <a name="task-hooks"></a>
 ## 任务钩子
 
-有时您需要知道任务的进展情况，例如在夜间导入失败时提醒某人。您可以在任务之前使用`Before`运行代码，在任务之后使用`After`、`OnSuccess`和`OnFailure`运行代码。当任务返回错误、panic或以非 0 状态退出时，任务将失败。如果`Before`钩子失败，则任务不会运行。其他钩子接收一个`schedule.Result`，其中保存任务的`Err`、`ExitCode`、`Duration`及其`Output`文件的路径：
+有时你需要知道任务的进展情况，例如在夜间导入失败时提醒某人。你可以在任务之前使用`Before`运行代码，在任务之后使用`After`、`OnSuccess`和`OnFailure`运行代码。当任务返回错误、panic 或以非 0 状态退出时，任务将失败。如果`Before`挂钩失败，则任务不会运行。其他钩子接收一个`schedule.Result`，其中保存任务的`Err`、`ExitCode`、`Duration`及其`Output`文件的路径：
 
 ```go
 s.Command("emails:send").Daily().
@@ -377,7 +377,7 @@ s.Command("reports:generate").Daily().
 <a name="events"></a>
 ## 事件
 
-Hook 一次处理一项任务。要在一个地方处理每个任务的失败，例如将它们全部报告给团队的聊天室，请在任务运行时监听调度程序从`schedule`包调度的[事件](events.md)：
+Hook 一次处理一项任务。要在一个地方处理每个任务的失败（例如将它们全部报告给团队的聊天室），请在任务运行时监听调度器从`schedule`包调度的[事件](events.md)：
 
 | 事件 | 发送时间 |
 | --- | --- |

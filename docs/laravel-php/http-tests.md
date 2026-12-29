@@ -1086,7 +1086,9 @@ Laravel的`Illuminate\Testing\TestResponse`类提供了多种自定义断言方�
 [断言内容](#assert-content)
 [断言无内容](#assert-no-content)
 [断言流式](#assert-streamed)
+[assertNotStreamed](#assert-not-streamed)
 [断言流内容](#assert-streamed-content)
+[assertStreamedJsonContent](#assert-streamed-json-content)
 [断言未找到](#assert-not-found)
 [断言确定](#assert-ok)
 [断言必须付款](#assert-payment-required)
@@ -1096,6 +1098,7 @@ Laravel的`Illuminate\Testing\TestResponse`类提供了多种自定义断言方�
 [断言RedirectBackWithErrors](#assert-redirect-back-with-errors)
 [断言RedirectBackWithoutErrors](#assert-redirect-back-without-errors)
 [断言重定向包含](#assert-redirect-contains)
+[assertRedirectToAction](#assert-redirect-to-action)
 [断言重定向到路由](#assert-redirect-to-route)
 [断言重定向到签名路由](#assert-redirect-to-signed-route)
 [断言请求超时](#assert-request-timeout)
@@ -1652,7 +1655,18 @@ $response->assertNoContent($status = 204);
 
 断言响应是流式响应：
 
-    $response->assertStreamed();
+```php
+$response->assertStreamed();
+```
+
+<a name="assert-not-streamed"></a>
+#### assertNotStreamed
+
+断言响应不是流式响应：
+
+```php
+$response->assertNotStreamed();
+```
 
 <a name="assert-streamed-content"></a>
 #### 断言流内容
@@ -1661,6 +1675,15 @@ $response->assertNoContent($status = 204);
 
 ```php
 $response->assertStreamedContent($value);
+```
+
+<a name="assert-streamed-json-content"></a>
+#### assertStreamedJsonContent
+
+断言给定的数据与流式传输的 JSON 响应内容匹配：
+
+```php
+$response->assertStreamedJsonContent($value);
 ```
 
 <a name="assert-not-found"></a>
@@ -1744,6 +1767,15 @@ $response->assertRedirectBackWithoutErrors();
 
 ```php
 $response->assertRedirectContains($string);
+```
+
+<a name="assert-redirect-to-action"></a>
+#### assertRedirectToAction
+
+断言响应是重定向到给定的[控制器动作](/docs/{{version}}/controllers)：
+
+```php
+$response->assertRedirectToAction($name, parameters: []);
 ```
 
 <a name="assert-redirect-to-route"></a>

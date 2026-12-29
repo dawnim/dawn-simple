@@ -18,7 +18,7 @@
 
 由于 HTTP 是无状态的，因此会话提供了一种跨多个请求存储有关用户的信息的方法。例如，会话跟踪谁登录、存储用户选择的颜色主题或通过重定向携带状态消息。
 
-Laravel 的`StartSession`中间件在每个请求开始时加载会话，并在发送响应时保存它。由于`web`[中间件组](middleware.md#middleware-groups)包含`StartSession`，因此`src/routes/web.rs`中的每条路由都会自动访问该会话。 `src/routes/api.rs`中的路由是无状态的，并且不会启动会话。
+Laravel 的`StartSession`中间件在每个请求开始时加载会话，并在发送响应时保存它。由于`web`[中间件组](middleware.md#middleware-groups)包含`StartSession`，因此`src/routes/web.rs`中的每路由都会自动访问该会话。`src/routes/api.rs`中的路由默认是无状态的。
 
 <a name="configuration"></a>
 ### 配置
@@ -56,24 +56,24 @@ SESSION_ENCRYPT=false
 <a name="the-database-session-table"></a>
 ### 数据库会话表
 
-`database`驱动程序将会话存储在`sessions`表中。新应用程序在其初始迁移中包含此表以及`users`表。如果您的应用程序还没有，请添加一个仅包含`session::table!`宏的[迁移](migrations.md)，该宏将创建表：
+`database`驱动将会话存储在`sessions`表中。新应用包括创建此表的迁移。如果你的应用还没有，请添加一个仅包含`session::table!`宏的[迁移](migrations.md)，该宏将创建表：
 
 ```rust
 // database/migrations/2026_01_01_000000_create_sessions_table.rs
 laravel::session::table!();
 ```
 
-如果您想更改表，例如因为您的用户使用 UUID 作为主键而将 UUID 存储在`user_id`中，请将宏替换为它代表的迁移并对其进行编辑。对于 UUID，定义`user_id`和`table.uuid("user_id")`：
+如果你想更改表（例如，将 UUID 存储在`user_id`中，因为你的用户使用 UUID 作为主键），请将宏替换为它代表的迁移并对其进行编辑。对于 UUID，定义`user_id`和`table.uuid("user_id")`：
 
 ```rust
 // database/migrations/2026_01_01_000000_create_sessions_table.rs
-use laravel::db::AnyTransaction;
+use laravel::db::Transaction;
 
-pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     tx.schema()
         .create("sessions", |table| {
             table.string("id").primary();
-            table.big_integer("user_id").nullable().index();
+            table.foreign_id("user_id").nullable().index();
             table.string("ip_address").length(45).nullable();
             table.text("user_agent").nullable();
             table.long_text("payload");
@@ -304,7 +304,7 @@ Laravel 会为您序列化和加密会话，因此您的存储后端会保存每
 
 - `read`返回存储在ID下的有效负载，或者当不存在会话或会话空闲时间超过`lifetime`时返回`None`。
 - `write`存储负载。当`write`为`Write::Existing`时，仅当会话仍然存在时才更新记录，因此在请求运行期间因注销而销毁的会话将保持销毁状态。 `identity`保存用户的ID、IP地址和用户代理，供记录它们的存储后端使用。
-- `destroy`删除会话，例如在其 ID 重新生成或失效后。
+- `destroy`删除会话（例如 ID 重新生成或失效后）。
 
 两种附加方法是可选的。当您的后端不会自动使密钥过期时，实施`collect_garbage`以删除过期会话，如果您的存储后端可以通过用户 ID 查找会话，则实施`destroy_others`以在用户更改密码时删除用户的其他会话。
 

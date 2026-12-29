@@ -2,7 +2,7 @@
 
 The official Laravel PHP 13.x guides, with a Simplified Chinese translation by Dawn.
 
-[Laravel PHP](https://laravel.com/php) · [Versioned source](https://github.com/laravel/docs/tree/dbb3ba7baa7fb6f646e0d183682182ffa92858af) · [MIT License](/licenses/laravel-php.txt) · © Taylor Otwell
+[Laravel PHP](https://laravel.com/php) · [Versioned source](https://github.com/laravel/docs/tree/e53aa7b71f4c66be6412ee2f7c64c09819a607b6) · [MIT License](/licenses/laravel-php.txt) · © Taylor Otwell
 
 ## Prologue
 
@@ -164,4 +164,4 @@ The official Laravel PHP 13.x guides, with a Simplified Chinese translation by D
 | [Socialite](socialite.md) |
 | [Telescope](telescope.md) |
 | [Valet](valet.md) |
-| [API Documentation](https://api.laravel.com/docs/13.x) |
+| [API Documentation](https://api.laravel.com/docs/13.x/) |

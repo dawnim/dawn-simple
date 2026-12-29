@@ -34,7 +34,7 @@ import (
 )
 
 func Show(r *web.Request) *web.Response {
-	post, err := model.FromRoute[models.Post](r, "post")
+	post, err := model.FromRoute[models.Post](r)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -68,7 +68,7 @@ func Show(r *web.Request) *web.Response {
 
 因为头部与视图一起渲染，所以在处理函数返回之前调用`head.Merge`。在`{{head}}`和[`vite`](templates.md#assets-with-vite)之后加载样式表和脚本。
 
-视图也可以自行指定标题，只需像`{{head "Users"}}`那样把标题传给`head`。Laravel 根据[标题模板](#titles)渲染标题，并覆盖处理函数先前合并的标题。有关如何在布局内设置页面标题，请参阅模板指南中的[布局](templates.md#layouts)。
+视图也可以通过将 1 传递给`head`：`{{head "Users"}}`来设置自己的标题。Laravel 通过[标题模板](#titles)呈现该标题，并使用它代替你的处理函数合并的任何标题。要了解页面如何从布局内部设置其标题，请查看模板指南的[布局](templates.md#layouts)部分。
 
 <a name="in-inertia-pages"></a>
 ### 在Inertia页面中
@@ -84,7 +84,7 @@ createInertiaApp({
 
 忽略 Inertia 的客户端`title`回调，因为 Laravel 已经在服务器上应用了您的[标题模板](#titles)。用`head.Merge`设置标题、描述和社交标签，并保留 Inertia 的`<Head>`组件用于服务器不渲染的标签。如果两者都设置了`<title>`，一旦页面填充，客户端就会替换服务器的标题，而爬虫仍然读取服务器的标题。
 
-[部分重新加载](inertia.md#lazy-deferred-and-other-props)，例如`router.reload({ only: ['reviews'] })`，会省略`head`属性，因此页面会在其他属性刷新时保留其现有的头标签。
+像`router.reload({ only: ['reviews'] })`一样的[部分重新加载](inertia.md#lazy-deferred-and-other-props)会省略`head`道具，因此页面会在其他道具刷新时保留其现有的头标签。
 
 <a name="setting-defaults"></a>
 ## 设置默认值
@@ -115,14 +115,14 @@ func Options() laravel.Options {
 }
 ```
 
-`head.CurrentURL()`为当前URL渲染一个`<link rel="canonical">`标签，不带查询字符串，因此`/posts?utm_source=news`和`/posts`共享一个规范URL。要保留特定的查询参数，例如列表的页码，请为其命名，如`head.CurrentURL("page")`。要完全指向不同的 URL，请使用`head.CanonicalURL("/posts/1")`。
+`head.CurrentURL()`为当前 URL 渲染一个`<link rel="canonical">`标签，不带查询字符串，因此`/posts?utm_source=news`和`/posts`共享一个规范 URL。要保留特定的查询参数（如列表的页码），请将其命名为：`head.CurrentURL("page")`。要完全指向不同的 URL，请使用`head.CanonicalURL("/posts/1")`。
 
 <a name="titles"></a>
 ### 标题
 
 页面标题通过标题模板呈现，其中`%s`被页面标题替换。默认情况下，模板是`%s · `后跟您的应用程序名称，因此标题为`About`的页面会呈现`About · Laravel`。没有标题的页面单独呈现应用程序的名称，默认设置中设置的`Title`会按书面形式呈现，而无需模板。
 
-要为每个页面或[路由组](#metadata-for-routes)（例如管理区域）自定义模板，请设置`TitleTemplate`。要按书写方式呈现单个页面的标题，请将`"%s"`的模板与标题合并：
+要为每个页面或[路由组](#metadata-for-routes)（如管理区域）自定义模板，请设置`TitleTemplate`。要按书写方式呈现单个页面的标题，请将`"%s"`的模板与标题合并：
 
 ```go
 Defaults: head.Head{
@@ -203,7 +203,7 @@ import (
 )
 
 func Show(r *web.Request) *web.Response {
-	post, err := model.FromRoute[models.Post](r, "post")
+	post, err := model.FromRoute[models.Post](r)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -245,10 +245,10 @@ Laravel 合并来自六层的元数据，从最低优先级到最高优先级：
 2. `head.Config`默认，`bootstrap/app.go`设置。
 3. 附加到路由组的元数据，然后是直接附加到路由的元数据。
 4. 在请求期间按呼叫顺序进行的每个`head.Merge`呼叫。
-5. 视图的标题传递给`head`，如`{{head "Users"}}`。
+5. 视图传递给`head`的标题（例如`{{head "Users"}}`）。
 6. 在错误页面上，状态的原因短语作为标题，后面是来自`Errors`函数的元数据。
 
-对于每个字段，例如`Title`或`Description`，设置该字段的最高层优先，而较低层保留其其他字段。因此，当处理函数仅设置标题时，路由的描述将保持不变。 `Meta`、`Links`、`ThemeColors`、`Icons`、`Preconnect`、`Preloads`和`Feeds`跨层组合，更高层替换匹配条目，例如相同的`Meta`名称、相同的`ThemeColor`媒体查询或具有相同`Rel`和`Hreflang`的链接。页面的`Images`会替换较低层的页面，因此帖子的照片不会与您网站的默认社交图像一起呈现。
+对于每个字段（`Title`、`Description`等），设置该字段的最高层优先，而较低层保留其其他字段。因此，当处理函数仅设置标题时，路由的描述将保持不变。`Meta`、`Links`、`ThemeColors`、`Icons`、`Preconnect`、`Preloads`和`Feeds`跨层组合，更高层会替换匹配条目，例如相同的`Meta`名称、相同的`ThemeColor`媒​​体查询或具有相同`Rel`和`Hreflang`的链接。页面的`Images`会替换较低层的页面，因此帖子的照片不会与你网站的默认社交图像一起呈现。
 
 <a name="open-graph-and-twitter"></a>
 ## Open Graph 与 Twitter
@@ -282,7 +282,7 @@ head.Merge(r, head.Head{
 <meta name="twitter:image:alt" content="Introducing head metadata">
 ```
 
-一旦页面具有任何Open Graph字段，例如`Type`、`og:title`和`og:description`，就会回退到页面的标题和描述。同样，一旦页面有`TwitterCard`，Twitter 标签就会回退到Open Graph值。要为社交网站赋予不同的文本，请在`Meta`中设置标签。 `Meta`条目始终优先于这些后备条目，并且 Twitter 标签遵循您设置的`og:title`或`og:description`：
+一旦页面具有任何开放图谱字段，例如`Type`、`og:title`和`og:description`，就会回退到页面的标题和描述。同样，一旦页面有`TwitterCard`，Twitter 标签就会回退到开放图谱值。要为社交网站赋予不同的文本，请在`Meta`中设置标签。`Meta`条目始终优先于这些后备条目，并且 Twitter 标签遵循你设置的`og:title`、`og:description`或`og:image`：
 
 ```go
 head.Merge(r, head.Head{Meta: map[string]string{"og:title": "Read this first"}})
@@ -320,7 +320,7 @@ Head: head.Config{
 
 对于`Preloads`和`As: "font"`，Laravel 会自动添加`crossorigin`属性，除非你明确设置`CrossOrigin`，因为浏览器总是在 CORS 模式下获取预加载的字体。对于 RSS 源，请使用`head.RSS`代替`head.Atom`。
 
-对于任何没有专用字段的`<meta>`标签，例如文章作者，请按名称将标签添加到`Meta`。打开Graph名称，如`og:locale`、`article:author`，用`property`属性渲染，其他名称用`name`属性渲染：
+对于任何没有专用字段的`<meta>`标签（例如文章作者），请按名称将标签添加到`Meta`。Open Graph 名称（如`og:locale`和`article:author`）使用`property`属性渲染，其他名称使用`name`属性渲染：
 
 ```go
 head.Merge(r, head.Head{Meta: map[string]string{
@@ -338,7 +338,7 @@ head.Merge(r, head.Head{Links: []head.Link{
 }})
 ```
 
-在分页页面上，将分页器传递给`head.Paginated`。它将分页器的页面参数（例如`page`或`cursor`）保留在规范URL中，并在存在相邻页面时添加`<link rel="prev">`和`<link rel="next">`标签：
+在分页页面上，将分页器传递给`head.Paginated`。它将分页器的页面参数（`page`或`cursor`）保留在规范 URL 中，并在存在相邻页面时添加`<link rel="prev">`和`<link rel="next">`标签：
 
 ```go
 package posts
@@ -381,7 +381,7 @@ import (
 )
 
 func Show(r *web.Request) *web.Response {
-	product, err := model.FromRoute[models.Product](r, "product")
+	product, err := model.FromRoute[models.Product](r)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -410,7 +410,7 @@ func Show(r *web.Request) *web.Response {
 
 与其他字段不同，图层的模式会添加到较低层的模式中，因此您可以在[默认值](#setting-defaults)中使用`jsonld.WebSite`来描述您的站点，而每个页面都会添加自己的页面。
 
-对于任何其他 schema.org 类型，请使用`jsonld.Thing`和`@type`下的类型，例如`jsonld.Thing{"@type": "Recipe", "name": "Pancakes"}`。如果您在应用程序中重用自定义模式类型，请为您自己的结构提供`SchemaType`方法：
+对于任何其他 schema.org 类型，请使用`jsonld.Thing`和`@type`下的类型，例如`jsonld.Thing{"@type": "Recipe", "name": "Pancakes"}`。如果你在应用中重用自定义模式类型，请为你自己的结构提供`SchemaType`方法：
 
 ```go
 type JobPosting struct {

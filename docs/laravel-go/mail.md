@@ -29,7 +29,7 @@
 <a name="introduction"></a>
 ## 简介
 
-大多数应用程序都会向用户发送电子邮件，例如订单发货时的确认信息或重置忘记密码的链接。使用`mail`包，您将每种类型的电子邮件表示为可邮寄的类型，其`Build`方法返回要发送的消息，并以电子邮件[视图](views.md)作为其正文。然后，您可以通过重新发送、Amazon SES 或[你自己写的运输](#writing-a-transport)来交付它。
+大多数应用都会向用户发送邮件：订单发货确认、密码重置链接和类似的通知。使用`mail`包，你将每种类型的邮件表示为可邮寄的类型，其`Build`方法返回要发送的消息，并以邮件[查看](views.md)作为其正文。然后，你可以通过 Resend、Amazon SES 或[你自己写的运输](#writing-a-transport)交付。
 
 <a name="configuration"></a>
 ## 配置
@@ -41,12 +41,13 @@
 | `MAIL_MAILER` | 默认邮件程序 | `log` |
 | `MAIL_FROM_ADDRESS`, `MAIL_FROM_NAME` | 每封未命名的电子邮件的发件人 | `hello@example.com`，以`APP_NAME`命名 |
 | `MAIL_QUEUE_CONNECTION`, `MAIL_QUEUE` | [排队的电子邮件](#queueing-mail)去哪里 | 队列的默认连接以及该连接的默认队列 |
+| `MAIL_TRIES`, `MAIL_BACKOFF` | 工作进程尝试每个[排队的邮件](#queueing-mail)的次数，以及尝试之间的秒数，以逗号分隔 | `3`和`10,60` |
 | `MAIL_LOGO_URL` | 图片在[电子邮件标头](#mail-views) | 无，所以标题显示`APP_NAME` |
 
 <a name="mailers"></a>
 ### 邮件发送器
 
-邮件程序是一种发送电子邮件的指定方式，例如通过 Resend 或 Amazon SES。 `MAIL_MAILER`选择每封电子邮件都会经过的邮件程序，除非发送它的代码指定了另一个邮件程序。 Laravel 包含这些邮件程序：
+邮件程序是一种发送邮件的命名方式，例如 Resend 或 Amazon SES。`MAIL_MAILER`选择每封邮件都会经过的邮件程序，除非发送它的代码指定了另一个邮件程序。Laravel 包括这些邮件：
 
 | 梅勒 | 描述 |
 | --- | --- |
@@ -115,7 +116,7 @@ AWS_DEFAULT_REGION=us-east-1
 SES_CONFIGURATION_SET=transactional
 ```
 
-`ses`邮件内容为`AWS_ACCESS_KEY_ID`、`AWS_SECRET_ACCESS_KEY`和`AWS_SESSION_TOKEN`。如果没有它们，它会像[S3盘](filesystem.md#aws-credentials)一样查找凭证，例如`AWS_PROFILE`命名的配置文件，或者 EC2 实例、ECS 任务或 EKS Pod 上服务器的 IAM 角色。 SES 仅从您已验证的地址和域发送。
+`ses`邮件内容为`AWS_ACCESS_KEY_ID`、`AWS_SECRET_ACCESS_KEY`和`AWS_SESSION_TOKEN`。如果没有它们，它会像[S3 盘](filesystem.md#aws-credentials)一样查找凭证，包括`AWS_PROFILE`命名的配置文件，或者 EC2 实例、ECS 任务或 EKS pod 上服务器的 IAM 角色。SES 仅从你已验证的地址和域发送。
 
 <a name="failing-over"></a>
 ### 故障转移
@@ -146,7 +147,7 @@ func Options() laravel.Options {
 	return laravel.Options{
 		Register: func(app *laravel.Registrar) error {
 			app.Mailer("marketing", &resend.Transport{
-				Key: app.Env().String("RESEND_MARKETING_KEY", ""),
+				Key: app.Env().String("RESEND_MARKETING_KEY"),
 			})
 
 			return nil
@@ -156,7 +157,7 @@ func Options() laravel.Options {
 }
 ```
 
-然后您可以按姓名通过邮件发送，如`mail.Use("marketing").To(user).Queue(r, mails.Changelog{})`。要为 Laravel 不包含的提供商添加邮件程序，[写一个传输](#writing-a-transport)您自己的。
+然后你可以通过邮件发送，姓名为：`mail.Use("marketing").To(user).Queue(r, mails.Changelog{})`。为 Laravel 不包含的服务商添加邮件程序，[写一个传输](#writing-a-transport)你自己的服务商。
 
 <a name="writing-mailables"></a>
 ## 编写邮件
@@ -168,6 +169,7 @@ func Options() laravel.Options {
 package mails
 
 import (
+	"context"
 	"fmt"
 
 	"go.laravel.com/mail"
@@ -179,7 +181,7 @@ type OrderShipped struct {
 	Order models.Order
 }
 
-func (m OrderShipped) Build() mail.Message {
+func (m OrderShipped) Build(ctx context.Context) mail.Message {
 	return mail.Message{
 		Subject: fmt.Sprintf("Order #%d has shipped", m.Order.ID),
 		View:    "mails.order-shipped",
@@ -188,13 +190,13 @@ func (m OrderShipped) Build() mail.Message {
 }
 ```
 
-`View`命名电子邮件的视图，因此`mails.order-shipped`呈现`resources/views/mails/order-shipped.html`。 `Data`是视图显示的内容。传递可邮寄本身让视图可以通过名称读取每个字段，如`{{.Order.ID}}`中所示。
+`View`命名邮件的视图，因此`mails.order-shipped`呈现`resources/views/mails/order-shipped.html`。`Data`是视图显示的内容。传递可邮寄本身可以让视图按名称读取每个字段，如`{{.Order.ID}}`。
 
 Laravel 将该视图呈现为电子邮件的 HTML 正文，并自动从中生成匹配的[纯文本版本](#plain-text-versions)，因此邮件客户端和垃圾邮件过滤器可以接收这两种格式，而无需维护两个模板。
 
-发送电子邮件的代码会填充可邮寄的字段，当该代码调用`Send`或`Queue`时，Laravel 会调用`Build`。 `Build`不采用`ctx`，因此在视图中构建 URL，其中`route`和`url`的工作方式与其他视图中相同。
+发送邮件的代码填充可邮寄的字段，当该代码调用`Send`或`Queue`时，Laravel 调用`Build`。使用`Build`收到的`ctx`来读取你的配置或构建 URL。网址以你的`APP_URL`开头，就像在邮件视图中一样。
 
-可邮寄邮件还可以在其消息中命名其自己的收件人和附件，例如始终发送给其相关用户的发票电子邮件。 `To`、`CC`、`BCC`、`ReplyTo`取[地址](#recipients)，`Attachments`取[附件](#attachments)：
+可邮寄邮件还可以在其消息中命名其自己的收件人和附件，例如始终发送给其相关用户的发票邮件。`To`、`CC`、`BCC`、`ReplyTo`取[地址](#recipients)，`Attachments`取[附件](#attachments)：
 
 ```go
 type InvoicePaid struct {
@@ -203,7 +205,7 @@ type InvoicePaid struct {
 	PDF    []byte
 }
 
-func (m InvoicePaid) Build() mail.Message {
+func (m InvoicePaid) Build(ctx context.Context) mail.Message {
 	return mail.Message{
 		To:      []mail.Address{m.User.MailAddress()},
 		Subject: fmt.Sprintf("Invoice #%d", m.Number),
@@ -230,7 +232,7 @@ func (m InvoicePaid) Build() mail.Message {
 | `View` | 呈现 HTML 正文的视图的名称以及从同一视图生成的文本正文。 |
 | `Data` | `View`和`TextView`显示什么。 |
 | `TextView` | 渲染文本主体的[`.txt`查看](#plain-text-versions)的名称，而不是生成的名称。 |
-| `HTML` | 您自己为没有`View`的电子邮件构建的 HTML 正文（例如使用 Markdown 渲染器）。 |
+| `HTML` | 你自己为没有`View`的邮件构建的 HTML 正文（例如，使用 Markdown 渲染器）。|
 | `Text` | 纯文本正文，而不是生成的正文。如果有`Text`而没有`View`，则邮件只有文本正文。 |
 | `Attachments` | [要附加的文件](#attachments). |
 | `Inline` | [内嵌图像](#inline-images)，按内容ID。 |
@@ -238,7 +240,7 @@ func (m InvoicePaid) Build() mail.Message {
 | `Tags` | 提供商随电子邮件一起存储的名称和值，用于过滤和 Webhook。 |
 | `Options` | 一个提供商的选项，例如[重新发送模板](#transport-options)。 |
 
-由于`mail.Message`也是可邮寄的，因此您可以在不定义类型的情况下快速发送一次性电子邮件，例如在每晚导入完成时向您的运营团队发送的注释：
+由于`mail.Message`也是可邮寄的，因此你可以在不定义类型的情况下快速发送一次性邮件，例如在每晚导入完成时向你的运营团队发送一条注释：
 
 ```go
 err := mail.To(mail.Addr("ops@example.com")).Send(ctx, mail.Message{
@@ -322,7 +324,7 @@ Laravel 的内置邮件组件为您的电子邮件提供了干净、现代的设
 | `footer` | 页脚 | `© {{config.App.Name}}. All rights reserved.` |
 | `head` | `<head>`中的额外标签 | 空 |
 
-布局用`config`读取您的应用程序的名称、URL 和徽标，如`{{config.App.Name}}`中所示，您自己的邮件视图也可能执行相同的操作。
+布局会用`config`（例如`{{config.App.Name}}`）读取你的应用的名称、URL 和徽标，你自己的邮件视图也可能会执行相同的操作。
 
 <a name="plain-text-versions"></a>
 ### 纯文本版本
@@ -347,9 +349,9 @@ Track your order: https://acme.test/orders/42
 © Acme. All rights reserved.
 ```
 
-在第二次渲染期间，`isText`为 true，因此您自己的视图可能会遗漏文本中没有位置的标记，如`{{if not isText}}<img src="https://acme.test/images/hero.png" alt="">{{end}}`中所示。
+在第二次渲染期间，`isText`为 true，因此你自己的视图可能会遗漏文本中没有位置的标记，例如`{{if not isText}}<img src="https://acme.test/images/hero.png" alt="">{{end}}`。
 
-如果您想自己编写文本正文，请添加同名的`.txt`视图，例如`resources/views/mails/order-shipped.txt`，并将消息的`TextView`设置为`mails.order-shipped`。 `text/template`渲染文件并且不转义任何内容，因此`&`和`<`按原样显示：
+如果你想自己编写文本正文，请添加同名的`.txt`视图（例如`resources/views/mails/order-shipped.txt`），并将消息的`TextView`设置为`mails.order-shipped`。`text/template`渲染文件并且不转义任何内容，因此`&`和`<`按原样显示：
 
 ```text
 Your order #{{.Order.ID}} shipped, and arrives {{.Order.ETA}}.
@@ -411,7 +413,7 @@ laravel vendor:publish mail button
 | `mail::button` | `resources/views/vendor/mail/button.html` |
 | `mail::layout` | `resources/views/vendor/mail/layout.html` |
 
-每个组件的视图都有一个`{{if isText}}`分支，用于写入组件用于文本渲染的标记，例如按钮的标签和 URL。当您更改组件的 HTML 时，请保留该分支。
+每个组件的视图都有一个`{{if isText}}`分支，用于写入组件的文本渲染标记（例如按钮的标签和 URL）。当你更改组件的 HTML 时，请保留该分支。
 
 <a name="outlook"></a>
 > [!NOTE]
@@ -436,7 +438,7 @@ import (
 )
 
 func OrderShipped(r *web.Request) *web.Response {
-	order, err := model.FromRoute[models.Order](r, "order")
+	order, err := model.FromRoute[models.Order](r)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -468,7 +470,7 @@ import (
 )
 
 func Ship(r *web.Request) *web.Response {
-	order, err := model.FromRoute[models.Order](r, "order")
+	order, err := model.FromRoute[models.Order](r)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -484,7 +486,7 @@ func Ship(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	return web.RedirectRoute("orders.show", "order", order.ID)
+	return web.RedirectRoute("orders.show", &order)
 }
 ```
 
@@ -508,7 +510,7 @@ err := mail.Queue(r, mails.InvoicePaid{User: user, Number: 42, PDF: pdf})
 <a name="recipients"></a>
 ### 收件人
 
-`To`、`CC`和`BCC`取任意数量的具有`MailAddress`方法的值，例如`mail.Address`。在`models/user.go`中给你的`User`模型提供这个方法，这样你就可以直接传递用户：
+`To`、`CC`和`BCC`取任意数量的具有`MailAddress`方法的值，包括`mail.Address`。在`models/user.go`中给你的`User`模型提供这个方法，这样你就可以直接传递用户：
 
 ```go
 // models/user.go
@@ -517,7 +519,7 @@ func (u User) MailAddress() mail.Address {
 }
 ```
 
-为任何其他接收电子邮件的模型提供自己的`MailAddress`方法，例如在帐单地址接收发票的团队。对于文字电子邮件地址，请使用`mail.Addr(email, name...)`，它会构建`mail.Address`。每个调用都会添加收件人并返回一个新的邮件程序，因此您可以链接调用，并保留一个邮件程序以向同一个人发送多封电子邮件：
+为任何其他接收邮件的模型提供自己的`MailAddress`方法，例如在帐单地址接收发票的团队。对于文字邮箱地址，请使用`mail.Addr(email, name...)`，它会构建`mail.Address`。每次调用都会添加收件人并返回一个新的邮件程序，因此你可以链接调用，并保留一个邮件程序以向同一个人发送多封邮件：
 
 ```go
 mail.To(user)
@@ -556,7 +558,21 @@ err := mail.To(customer).
 	Queue(r, mails.OrderShipped{Order: order})
 ```
 
-当您对电子邮件进行排队时，Laravel 会呈现电子邮件，并使用您的应用程序密钥对其进行加密，因此密码重置链接和其他机密在队列中是安全的。工作进程尝试了三次，每次间隔十秒，然后间隔一分钟。当提供商永久拒绝电子邮件（例如地址不存在）时，任务将失败而无需再次尝试，并且`laravel queue:failed`将其列出。与每个任务一样，与事务`ctx`一起排队的电子邮件等待[事务](queues.md#jobs-and-database-transactions)提交，回滚会丢弃它。
+工作进程尝试将每封排队的邮件发送三次。第二次尝试前等待 10 秒，第三次尝试前等待一分钟。如果你的邮件服务商停机时间超过该时间，邮件将变为[失败的工作](queues.md#failed-jobs)，并且客户不会收到它。若要继续尝试更长时间，请在`.env`中设置`MAIL_TRIES`和`MAIL_BACKOFF`。这些变量涵盖了所有排队的邮件，包括 Laravel 发送的密码重置和验证邮件：
+
+```ini
+MAIL_TRIES=8
+MAIL_BACKOFF=10,60,600
+```
+
+使用这些值，工作线程在每次剩余尝试之前等待 10 秒，然后一分钟，然后 10 分钟。要为一封邮件选择不同的值，请在排队之前拨打`Tries`和`Backoff`：
+
+```go
+err := mail.To(customer).
+	Tries(5).
+	Backoff(30*time.Second, 5*time.Minute).
+	Queue(r, mails.OrderShipped{Order: order})
+```
 
 当您将其排队时，电子邮件的内容是固定的，因此延迟的电子邮件会显示当时的顺序。当电子邮件必须显示发送时的数据时，请派出您自己的[任务](queues.md)来加载数据并调用`Send`：
 
@@ -603,7 +619,7 @@ r.Background(func(ctx context.Context) error {
 	return mail.To(customer).Send(ctx, mails.OrderShipped{Order: order})
 })
 
-return web.RedirectRoute("orders.show", "order", order.ID)
+return web.RedirectRoute("orders.show", &order)
 ```
 
 在[事务](database.md#transactions)内，一旦事务提交，后台发送就会开始，并且回滚会丢弃它。 Laravel 报告发送失败，服务器关闭时等待后台发送完成。但是，后台工作不会存储在任何地方，因此不会重试失败的发送，并且崩溃会丢失电子邮件。对于必须到达的电子邮件，请使用[`Queue`](#queueing-mail)。
@@ -622,7 +638,7 @@ type InvoicePaid struct {
 	PDF    []byte
 }
 
-func (m InvoicePaid) Build() mail.Message {
+func (m InvoicePaid) Build(ctx context.Context) mail.Message {
 	return mail.Message{
 		Subject: fmt.Sprintf("Invoice #%d", m.Number),
 		View:    "mails.invoice-paid",
@@ -642,8 +658,8 @@ func (m InvoicePaid) Build() mail.Message {
 | `AttachData(data, name)` | 内存中已有的字节，例如应用程序生成的 PDF。 |
 | `AttachUpload(upload, name)` | 访问者[已上传](requests.md#files)当前请求的文件。 |
 | `AttachFile(path)` | 随您的应用程序一起提供的文件。相对路径是相对于应用程序的基本路径的。 |
-| `AttachDisk(disk, name)` | 您的应用程序之一的[存储磁盘](filesystem.md)上的文件，例如 S3，按磁盘名称。 |
-| `AttachFS(fsys, name)` | 任意`fs.FS`中的文件，例如您嵌入的文件。 |
+| `AttachDisk(disk, name)` | 你的应用之一的[存储磁盘](filesystem.md)（如 S3）上的文件（按磁盘名称）。|
+| `AttachFS(fsys, name)` | 任意`fs.FS`中的文件，包括嵌入文件。|
 | `AttachURL(url)` | HTTPS URL 处的文件。重新发送会自行获取它，其他传输会下载它。 |
 
 电子邮件的附件总计最多可达 25 MiB。您可以在任何附件上链接`As`和`WithMime`来设置收件人看到的文件名和内容类型。默认情况下，名称是路径或 URL 的最后一部分，内容类型遵循名称的扩展名，例如`application/pdf`代表`Contract.pdf`：
@@ -683,7 +699,7 @@ func StoreContract(r *web.Request) *web.Response {
 }
 ```
 
-访问者的浏览器对文件进行命名，因此请为附件指定一个您自己的名称，例如`Contract.pdf`，或者传递`contract.Name`以保留访问者的名称。该任务会保留整个文件，直到工作人员发送电子邮件为止，因此对于大文件，将[存储上传](requests.md#keeping-uploaded-files)放在您的工作人员可以访问的磁盘上，并用`AttachDisk`附加它。确保文件保留在磁盘上，直到发送电子邮件和任何重试为止，并使用存储生命周期规则或[计划任务](scheduling.md)清理旧附件。
+访问者的浏览器对文件进行命名，因此请为附件指定一个你自己的名称（例如`Contract.pdf`）或传递`contract.Name`以保留访问者的名称。该任务会保留整个文件，直到工作进程发送邮件为止，因此对于大文件，将[存储上传](requests.md#keeping-uploaded-files)放在你的工作进程可以访问的磁盘上，并用`AttachDisk`附加它。确保文件保留在磁盘上，直到发送邮件和任何重试为止，并使用存储生命周期规则或[计划任务](scheduling.md)清理旧附件。
 
 <a name="inline-images"></a>
 ### 内嵌图像
@@ -761,7 +777,7 @@ func Options() laravel.Options {
 	return laravel.Options{
 		Register: func(app *laravel.Registrar) error {
 			app.Mailer("postmark", mails.Postmark{
-				Token: app.Env().String("POSTMARK_TOKEN", ""),
+				Token: app.Env().String("POSTMARK_TOKEN"),
 			})
 
 			return nil

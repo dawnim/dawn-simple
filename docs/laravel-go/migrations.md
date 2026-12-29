@@ -72,7 +72,7 @@ func createPostsTable(ctx context.Context) error {
 }
 ```
 
-要查看您可能添加到表中的每个列类型、索引和约束，请查看[模式构建器指南](schema.md)。迁移还可以像应用程序的其余部分一样查询数据库，使用[`db.Exec`](database.md#running-queries)、[查询构造器](queries.md)或[模型](models.md)，例如为现有行填充新列。
+要查看你可能添加到表中的每个列类型、索引和约束，请查看[模式构建器指南](schema.md)。迁移还可以像应用的其余部分一样使用[`db.Exec`](database.md#running-queries)、[query builder](queries.md)或[模型](models.md)查询数据库（例如，为现有行填充新列）。
 
 Laravel 在单个事务中运行每个迁移及其在`migrations`表中的条目，该事务由迁移的`ctx`携带。您使用`ctx`运行的每个模式构建器调用、查询和模型写入都会加入该事务。在 PostgreSQL 和 SQLite 上，失败的迁移会干净地回滚，而不会留下部分架构更改，因此您可以修复迁移并再次运行`migrate`。
 
@@ -101,13 +101,14 @@ var All = []db.Migration{
 
 | 帮手 | 创造 |
 | --- | --- |
+| `auth.CreateTokensTable` | [个人访问令牌](api-authentication.md#the-tokens-table)表 |
 | `cache.CreateTables` | [缓存存储的](cache.md#the-database-store)`cache`和`cache_locks`表 |
 | `feature.CreateTable` | [特色旗舰店](feature-flags.md#the-features-table)`features`表 |
 | `queue.CreateTables` | [队列的](queues.md#the-jobs-table)、`jobs`、`failed_jobs`、`job_batches`、`job_batch_jobs`表 |
 | `session.CreateTable` | [会话驱动程序](session.md#the-database-session-table)`sessions`表 |
 | `workflow.CreateTables` | [工作流程存储后端的](workflows.md#the-workflow-tables)五个`workflow_*`表 |
 
-如果您想稍后自定义其中一个表，例如添加索引或列，请在运行后编写新的正向迁移。
+如果你想稍后自定义其中一个表（例如添加索引或列），请在运行后编写新的前向迁移。
 
 <a name="changing-a-migration-that-has-run"></a>
 ### 更改已运行的迁移
@@ -157,7 +158,7 @@ func indexPostsSlug(ctx context.Context) error {
 }
 ```
 
-每个语句立即提交，一旦函数返回`nil`，Laravel 就会记录迁移。如果没有事务的迁移中途失败，则已运行的语句将保持应用状态，下一个`migrate`将再次从顶部运行整个迁移。编写这些迁移，以便它们可以安全地运行两次，例如上面的`if exists`。
+每个语句立即提交，一旦函数返回`nil`，Laravel 记录迁移。如果没有事务的迁移中途失败，则已运行的语句将保持应用状态，下一个`migrate`将再次从顶部运行整个迁移。编写这些迁移，以便它们可以安全地运行两次（例如，使用上面的`if exists`）。
 
 <a name="supporting-several-databases"></a>
 ### 支持多种数据库
@@ -216,14 +217,14 @@ Migration                                Batch  Status
 2026_10_28_101500_create_comments_table         pending
 ```
 
-`pending, out of order`标记比已运行的迁移更早的待定迁移，例如从另一个分支合并的迁移，并且`migrate`仍将运行它。 `ran, not registered`标记数据库已运行的迁移，但`All`不再列出，通常是因为您重命名或删除了它。
+`pending, out of order`标记一个比已经运行的迁移更早的待定迁移（就像从另一个分支合并的迁移），并且`migrate`仍将运行它。`ran, not registered`标记数据库已运行的迁移，但`All`不再列出，通常是因为你重命名或删除了它。
 
-当`database/migrations`有`All`未列出的迁移文件时，例如您手动添加的文件，`migrate:status`会警告您，因为`migrate`只有在您将其添加到`All`后才会运行它。
+当`database/migrations`有一个`All`未列出的迁移文件（例如，你手动添加的）时，`migrate:status`会警告你，因为`migrate`不会运行它，除非你将其添加到`All`。
 
 <a name="rebuilding-the-database"></a>
 ### 重建数据库
 
-在本地开发期间，您可能希望从头开始重建数据库。 `migrate:fresh`命令删除数据库中的每个表和视图，然后从头开始运行所有迁移。在 PostgreSQL 上，它还会删除搜索路径上模式中的函数、过程、自定义类型（包括枚举）、域和序列，同时保持已安装的扩展（例如`citext`）及其对象完好无损：
+在本地开发期间，你可能希望从头开始重建数据库。`migrate:fresh`命令删除数据库中的每个表和视图，然后从头开始运行所有迁移。在 PostgreSQL 上，它还会删除搜索路径上模式中的物化视图、外部表、函数、过程、聚合、自定义类型（包括枚举）、域和序列，同时保持已安装的扩展（如`citext`或 PostGIS）及其对象完好无损：
 
 ```shell
 laravel migrate:fresh
@@ -231,7 +232,7 @@ laravel migrate:fresh
 
 `migrate:fresh`删除数据库中的每个表，包括没有迁移创建的表，因此不要针对其他应用程序共享的数据库运行它。
 
-要在重建数据库后立即用行填充数据库，请传递`--seed`来运行[数据填充器](seeding.md)，或传递`--seeder=posts`来按名称运行一个数据填充器：
+要在重建数据库后立即播种数据库，请传递`--seed`以运行[播种机](seeding.md)，或传递`--seeder=posts`以按名称运行一个播种器：
 
 ```shell
 laravel migrate:fresh --seed
@@ -251,7 +252,7 @@ laravel migrate --database reporting
 <a name="running-migrations-in-production"></a>
 ### 在生产环境中运行迁移
 
-由于迁移可能会更改或删除生产数据，因此每当`APP_ENV`为`production`或未设置时，`migrate`和`migrate:fresh`都会要求确认。传递`--force`即可在没有提示的情况下运行，例如在部署脚本中。如果没有`--force`，没有终端来回答提示的部署脚本将失败而不是迁移。在服务器上，直接运行编译好的二进制文件，而不是`laravel`：
+由于迁移可能会更改或删除生产数据，因此每当`APP_ENV`为`production`或未设置时，`migrate`和`migrate:fresh`都会要求确认。传递`--force`即可在没有提示的情况下运行（例如在部署脚本中）。如果没有`--force`，没有终端来回答提示的部署脚本将失败而不是迁移。在服务器上，直接运行编译好的二进制文件，而不是`laravel`：
 
 ```shell
 ./app migrate --force
@@ -322,7 +323,7 @@ laravel schema:dump --prune
 
 传递`--prune`将删除`database/migrations`中的迁移文件（保留`migrations.go`和任何`_test.go`文件）并清空`All`，以便包继续编译。
 
-当您在`migrations`表为空的数据库（例如新数据库或`migrate:fresh`之后）运行`migrate`时，Laravel 首先加载连接的模式文件，然后运行自转储以来添加的任何迁移。 `migrate:status`从表中省略压缩迁移并将它们总结为一行：
+当你在`migrations`表为空的数据库（新数据库，或紧随`migrate:fresh`之后）运行`migrate`时，Laravel 首先加载连接的模式文件，然后运行自转储以来添加的任何迁移。`migrate:status`从表中省略了压缩的迁移并将它们总结为一行：
 
 ```text
 Migration                              Batch  Status

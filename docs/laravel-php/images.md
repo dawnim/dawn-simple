@@ -381,23 +381,24 @@ class VipsDriver implements Driver
 }
 ```
 
-> [!NOTE]
-> 为了更好地理解如何实现自定义图像驱动，您可以回顾一下框架内置的`Illuminate\Image\Drivers\InterventionDriver`类。
+一旦你实现了自定义驱动，你就可以使用`Image`门面的`extend`方法来注册它。通常，这应该通过服务提供者的`boot`方法来完成。如果你的应用使用队列工作程序，请使用`Image::resolved()`注册自定义驱动，以便在任务之间刷新作用域实例后重新应用它们：
 
-一旦您实现了自定义驱动程序，您就可以使用`Image`门面的`extend`方法来注册它。通常，这应该在服务提供商的`boot`方法中完成：
 
 ```php
 use App\Images\VipsDriver;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Support\Facades\Image;
+use Illuminate\Image\ImageManager;
 
 /**
  * Bootstrap any application services.
  */
 public function boot(): void
 {
-    Image::extend('vips', function (Application $app) {
-        return new VipsDriver;
+    Image::resolved(function (ImageManager $images) {
+        $images->extend('vips', function (Application $app) {
+            return new VipsDriver;
+        });
     });
 }
 ```
@@ -438,15 +439,18 @@ class Pixelate implements Transformation
 }
 ```
 
-接下来，使用`Image`门面的`transformUsing`方法注册转换和驱动程序的处理函数。通常，这应该在服务提供商的`boot`方法中完成：
+接下来，使用`Image`门面的`transformUsing`方法注册转换和驱动的处理函数。通常，这应该通过服务提供者的`boot`方法来完成。如果你的应用使用队列工作程序，请使用`Image::resolved()`注册转换处理函数，以便在任务之间刷新作用域实例后重新应用它们：
 
 ```php
 use App\Images\Transformations\Pixelate;
+use Illuminate\Image\ImageManager;
 use Illuminate\Support\Facades\Image;
 use Intervention\Image\Interfaces\ImageInterface;
 
-Image::transformUsing('gd', Pixelate::class, function (ImageInterface $image, Pixelate $transformation) {
-    return $image->pixelate($transformation->size);
+Image::resolved(function (ImageManager $images) {
+    $images->transformUsing('gd', Pixelate::class, function (ImageInterface $image, Pixelate $transformation) {
+        return $image->pixelate($transformation->size);
+    });
 });
 ```
 

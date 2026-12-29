@@ -70,6 +70,7 @@ request.origin();    // "https://example.com"
 request.host();      // "example.com"
 request.is_secure(); // Whether it was made over HTTPS
 request.ip();        // The client's IP address, as an `IpAddr`, such as 203.0.113.5
+request.ip_network(); // The IPv4 address or IPv6 network, such as "2001:db8::/64"
 
 if request.method() == Method::POST {
     // ...
@@ -86,7 +87,7 @@ if request.resembles("admin/*") {
 
 如果您的应用程序在负载均衡器后面运行，则`ip`、`host`和`is_secure`描述负载均衡器对您的应用程序的请求，而不是客户端的原始请求。一旦您[信任负载均衡器作为代理](middleware.md#trusting-proxies)，他们就会描述客户的要求。
 
-有时您需要使用不同的查询字符串链接到当前页面，例如对列表进行排序或在页面之间移动。使用`full_url_with_query`添加或替换查询参数，使用`full_url_without_query`删除查询参数。例如`https://example.com/users?page=2`：
+有时你需要使用不同的查询字符串链接到当前页面（例如，用于对列表进行排序或在页面之间移动）。使用`full_url_with_query`添加或替换查询参数，使用`full_url_without_query`删除查询参数。例如`https://example.com/users?page=2`：
 
 ```rust
 // "https://example.com/users?page=2&sort=name"
@@ -94,19 +95,19 @@ request.full_url_with_query([("sort", "name")]);
 request.full_url_without_query(["page"]);        // "https://example.com/users"
 ```
 
-要了解有关读取路由参数或检查哪个路由与请求匹配的更多信息（例如在中间件中），请查看路由指南的[访问当前路由](routing.md#accessing-the-current-route)部分。
+要了解有关读取路由参数或检查哪个路由与请求匹配的更多信息（例如，在中间件中），请查看路由指南的[访问当前路由](routing.md#accessing-the-current-route)部分。
 
 <a name="request-headers"></a>
 ## 请求标头
 
-要读取客户端发送的标头，例如发出请求的浏览器的`User-Agent`，请使用`header`。当客户端没有发送 header 时，返回`None`。如果您的 API 使用令牌对客户端进行身份验证，`bearer_token`将从`Authorization: Bearer`标头中读取令牌：
+要读取客户端发送的消息头（例如发出请求的浏览器的`User-Agent`），请使用`header`。当客户端没有发送 header 时，返回`None`。如果你的 API 使用令牌对客户端进行身份认证，`bearer_token`将从`Authorization: Bearer`消息头中读取令牌：
 
 ```rust
 let agent = request.header("user-agent"); // Option<&str>
 let token = request.bearer_token();       // Option<&str>
 ```
 
-有时，您需要客户端发送的每个标头，例如在设置集成时记录 Webhook 提供商向您发送的内容。为此，请使用`headers`，它返回请求的`HeaderMap`。您可以循环遍历映射来读取每个标头的名称和值。标头的值可能包含非文本的字节，因此请使用`to_str`进行转换，这对于这些值会失败：
+有时，你需要客户端发送的每个消息头，例如在你设置集成时记录 Webhook 服务商向你发送的内容。为此，请使用`headers`，它返回请求的`HeaderMap`。你可以循环遍历 map 来读取每个消息头的名称和值。消息头的值可能包含非文本的字节，因此请使用`to_str`进行转换，这对于这些值会失败：
 
 ```rust
 for (name, value) in request.headers() {
@@ -118,7 +119,7 @@ for (name, value) in request.headers() {
 }
 ```
 
-该映射还可以为一个标头名称保存多个值，例如当客户端多次发送`Accept`标头时。要阅读所有内容，请使用`get_all`：
+该映射还可以为一个消息头名称保存多个值（例如，当客户端多次发送`Accept`消息头时）。要阅读所有内容，请使用`get_all`：
 
 ```rust
 for value in request.headers().get_all("accept") {
@@ -157,7 +158,7 @@ pub async fn show(request: Request) -> Response {
 }
 ```
 
-如果只需要知道客户端是否需要JSON，则使用`wants_json`。当客户端最喜欢的类型是 JSON 时，例如发送`Accept: application/json`的 API 客户端，它会返回`true`。例如，此处理函数将帖子作为 JSON 返回给 API 客户端，并作为页面返回给其他所有人：
+如果只需要知道客户端是否需要 JSON，则使用`wants_json`。当客户端最喜欢的类型是 JSON 时，它返回`true`（就像 API 客户端发送`Accept: application/json`）。例如，这里理函数将帖子作为 JSON 返回给 API 客户端，并作为页面返回给其他所有人：
 
 ```rust
 use laravel::prelude::*;
@@ -222,7 +223,7 @@ pub async fn store(request: Request) -> laravel::Result<Redirect> {
 }
 ```
 
-当读取 HTML 表单提交时，`parse`会自动将文本字段转换为结构体上的类型，例如将`age=42`转换为`u32`或将选中复选框的`"on"`值转换为`true`。由于浏览器会在提交表单时忽略未选中的复选框，因此将复选框`bool`字段标记为`#[serde(default)]`，因此它们默认为`false`。对于可以省略或`null`的可选字段，将字段类型包裹在`Option`中。
+当读取 HTML 表单提交时，`parse`会自动将文本字段转换为结构体上的类型，将`age=42`转换为`u32`或将选中复选框的`"on"`值转换为`true`。由于浏览器会在提交表单时忽略未选中的复选框，因此将复选框`bool`字段标记为`#[serde(default)]`，因此它们默认为`false`。对于可以省略或`null`的可选字段，将字段类型扩展包在`Option`中。
 
 嵌套表单字段反序列化为嵌套结构和列表，就像 JSON 对象和数组一样。因此，`address[city]`填充`address`结构体的`city`字段，`items[0][sku]`填充`items`列表中第一项的`sku`。
 
@@ -238,6 +239,7 @@ Laravel 默认的中间件会去除除密码之外的每个输入值中的空格
 ```rust
 use laravel::prelude::*;
 use laravel::time::civil::Date;
+use serde::{Deserialize, Serialize};
 
 #[derive(Serialize, Deserialize, Enum)]
 #[serde(rename_all = "snake_case")]
@@ -276,7 +278,7 @@ pub async fn index(Query(filters): Query<ProductFilters>) -> String {
 <a name="the-raw-body-and-json"></a>
 ### 原始主体和 JSON
 
-`Valid<T>`和`request.parse()`仅读取命名字段，因此它们无法读取顶级为数组或单个值的JSON正文，例如`[{"sku": "A"}]`。要将 JSON 正文直接反序列化为列表或单个值，请改用`request.json()`：
+`Valid<T>`和`request.parse()`仅读取命名字段，因此它们无法读取顶层为数组或单个值的 JSON 正文（`[{"sku": "A"}]`）。要将 JSON 正文直接反序列化为列表或单个值，请改用`request.json()`：
 
 ```rust
 use laravel::prelude::*;
@@ -296,9 +298,9 @@ pub async fn import(request: Request) -> laravel::Result<String> {
 }
 ```
 
-如果正文不是 JSON，则`json`失败并出现`400`错误。如果 JSON 不适合您的类型，则会失败并显示命名字段的`422`错误，例如“需要 1.sku 字段”。对于没有`sku`的第二项。
+如果正文不是 JSON，则`json`失败并出现`400`错误。如果 JSON 不适合你的类型，则会失败并显示命名字段的`422`错误（例如，对于没有`sku`的第二个项目，“1.sku 字段是必需的。”）。
 
-有时您需要客户端发送的确切字节，例如验证 Stripe 的 Webhook 上的签名。为此，请使用`content`。在 Laravel 解析它或修剪任何空格之前，它会返回与客户端发送的正文完全相同的正文。对于 JSON 正文，即 JSON 文本，例如`{"name":"  Taylor  "}`。对于 URL 编码表单，它是编码文本，例如`name=++Taylor++`。没有正文的请求会给您一个空值。对于`multipart/form-data`主体，`content`返回`None`，因为Laravel将上传的文件保存到磁盘而不是将主体保存在内存中：
+有时你需要客户端发送的确切字节，例如验证来自 Stripe 的 Webhook 上的签名。为此，请使用`content`。在 Laravel 解析它或修剪任何空格之前，它返回与客户端发送的正文完全相同的正文。对于 JSON 正文，即 JSON 文本 (`{"name":"  Taylor  "}`)。对于 URL 编码表单，它是编码文本 (`name=++Taylor++`)。没有正文的请求会给你一个空值。对于`multipart/form-data`正文，`content`返回`None`，因为 Laravel 将上传的文件保存到磁盘而不是将正文保留在内存中：
 
 ```rust
 let payload = request.content().or_abort(400)?;
@@ -319,7 +321,7 @@ let name: Option<String> = request.old("name");
 let tags = request.old::<Vec<String>>("tags").unwrap_or_default();
 ```
 
-要自己刷新输入，例如在您自己的检查失败后，请使用请求的输入重定向回来：
+要自己刷新输入（例如，在你自己的检查失败后），请使用请求的输入重定向回来：
 
 ```rust
 return Ok(Redirect::back().with_input(&request));
@@ -360,12 +362,12 @@ pub async fn update(Valid(form): Valid<UpdateProfile>) -> laravel::Result<Redire
 
 对于用户可以省略的文件使用`Option<UploadedFile>`。如果用户在提交表单之前没有选择文件，则该字段为`None`。对于名为`photos[]`的`multiple`文件输入，请使用`Vec<UploadedFile>`，它按照用户选择的顺序保存文件。
 
-默认情况下，上传的表单最大可以为 16 MB，并且最多可以上传 20 个文件。如果一个路由接受较大的文件，则给它一个自己的[`LimitUploads`](middleware.md#body-size)中间件，例如`.middleware(LimitUploads::megabytes(100))`。要允许更多文件，请设置`SERVER_MAX_FILE_UPLOADS`环境变量。超过任一限制的表单在处理函数运行之前都会收到`413`响应。
+默认情况下，上传的表单最大可以为 16 MB，并且最多可以上传 20 个文件。如果路由接受较大的文件，请为其指定一个自己的[`LimitUploads`](middleware.md#body-size)中间件（`.middleware(LimitUploads::megabytes(100))`）。要允许更多文件，请设置`SERVER_MAX_FILE_UPLOADS`环境变量。超过任一限制的表单在处理函数运行之前都会收到`413`响应。
 
 <a name="file-names-types-and-extensions"></a>
 ### 文件名、类型和扩展名
 
-`UploadedFile`告诉您用户上传的文件，例如其大小和类型：
+`UploadedFile`告诉你用户上传的文件，包括其大小和类型：
 
 ```rust
 let name = avatar.client_name();          // "Taylor's photo.PNG"
@@ -374,12 +376,12 @@ let content_type = avatar.content_type(); // Some("image/png")
 let extension = avatar.extension();       // Some("png")
 ```
 
-Laravel 通过读取文件的前几个字节来确定`content_type`和`extension`，而不是通过信任用户给它的名称。大多数格式（例如 PNG 图像和 PDF）都以可识别的签名开头。文本格式（例如 CSV 和纯文本文件）没有这种格式，因此两种方法都返回`None`。要接受 CSV 上传，请使用`extensions`规则检查其名称，如验证指南的[文件](validation.md#files)部分所示。
+Laravel 通过读取文件的前几个字节来确定`content_type`和`extension`，而不是通过信任用户给它的名称。大多数格式（例如 PNG 图像和 PDF）都以可识别的签名开头。像 CSV 和纯文本文件这样的文本格式没有这样的格式，因此这两种方法都返回`None`。要接受 CSV 上传，请使用`extensions`规则检查其名称，如验证指南的[文件](validation.md#files)部分所示。
 
 > [!WARNING]
 > `client_name`、`client_extension`和`client_content_type`返回用户浏览器声明的内容。永远不要相信他们来决定文件是什么，也永远不要使用客户端名称作为路径。
 
-有时您需要自己读取上传文件的内容，例如导入 CSV 文件中的联系人。对于小文件，`bytes`将整个文件读入内存。例如，此处理函数读取上传的 CSV 的每一行：
+有时你需要自己读取上传文件的内容，例如导入 CSV 文件中的联系人。对于小文件，`bytes`将整个文件读入内存。例如，这里理函数读取上传的 CSV 的每一行：
 
 ```rust
 use laravel::http::UploadedFile;
@@ -404,7 +406,7 @@ pub async fn import(Valid(form): Valid<ImportContacts>) -> laravel::Result<Redir
 }
 ```
 
-对于大文件，您可能不希望一次将其全部加载到内存中。 Laravel 将每次上传保存到临时文件，并且`path`返回该文件所在的位置，因此您可以将其传递给读取文件本身的库，例如 CSV 解析器：
+对于大文件，你可能不希望一次将其全部加载到内存中。Laravel 将每次上传保存到临时文件，`path`返回该文件所在的位置，因此你可以将其传递给读取文件本身的库（如 CSV 解析器）：
 
 ```rust
 let path = form.contacts.path(); // &Path
@@ -427,7 +429,7 @@ let path = avatar.store("avatars").disk("public").await?;
 let path = avatar.store_as("avatars", "profile.png").disk("public").await?;
 ```
 
-要了解有关存储上传的更多信息，例如首先验证上传，请查看文件存储指南的[文件上传](filesystem.md#file-uploads)部分。
+要了解有关存储上传的更多信息，包括首先验证上传，请查看文件存储指南的[文件上传](filesystem.md#file-uploads)部分。
 
 <a name="typed-validated-input"></a>
 ## 带类型且已验证的输入

@@ -75,7 +75,7 @@ impl OnboardUser {
 <a name="setup"></a>
 ## 设置
 
-工作流程需要由支持延迟任务的连接支持的[队列工作进程](queues.md#running-the-worker)，例如`database`、`redis`或`sqs`。
+工作流需要由支持延迟任务（`database`、`redis`或`sqs`）的连接支持的[队列工作进程](queues.md#running-the-worker)。
 
 <a name="the-workflow-tables"></a>
 ### 工作流数据表
@@ -87,13 +87,13 @@ impl OnboardUser {
 laravel::workflow::tables!();
 ```
 
-如果您想更改表，例如添加索引，请将宏替换为它代表的迁移并进行编辑：
+如果你想更改表（例如，添加索引），请将宏替换为它代表的迁移并进行编辑：
 
 ```rust
 // database/migrations/2026_01_01_000000_create_workflow_tables.rs
-use laravel::db::AnyTransaction;
+use laravel::db::Transaction;
 
-pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     tx.schema()
         .create("workflow_runs", |table| {
             table.string("id").length(36).primary();
@@ -333,7 +333,7 @@ let run_id = VerifyBankAccount { account_id }
 <a name="steps"></a>
 ## 步骤
 
-`run.step(name, work)`执行`work`一次，并将其结果保留在`name`下。该工作可以是任何未来返回的`laravel::Result<T>`，其中`T`是可序列化的，例如工作流结构上的异步方法或内联异步块：
+`run.step(name, work)`执行`work`一次，并将其结果保留在`name`下。该工作可以是任何未来返回的`laravel::Result<T>`，其中`T`是可序列化的，包括工作流结构上的异步方法或内联异步块：
 
 ```rust
 let receipt = run.step("charge card", self.charge_card()).await?;
@@ -418,12 +418,12 @@ async fn charge_card(&self) -> laravel::Result<()> {
 }
 ```
 
-您还可以检查`step.attempt()`以查看从 1 开始的尝试次数，例如在调整最终重试时的行为时。
+你还可以检查`step.attempt()`以查看从 1 开始的尝试次数，这对于调整最终重试时的行为很有用。
 
 <a name="permanent-step-failures"></a>
 ### 步骤永久失败
 
-要立即使某个步骤失败而不重试，例如银行拒绝银行卡时，请用`workflow::fatal`包裹错误：
+要立即失败步骤而不重试（例如，当银行拒绝银行卡时），请用`workflow::fatal`扩展包错误：
 
 ```rust
 use laravel::workflow;
@@ -789,7 +789,7 @@ let approval_url = workflow::resume_url("expenses.42.decision", Decision::Approv
     .respond(expenses::decided, 42)?;
 ```
 
-提取`Resume<T>`会验证签名，在处理函数运行之前恢复工作流程，并提供解码后的有效负载。无效或过期签名返回`403`而不调用处理函数。如果没有未完成的运行拥有令牌，例如当用户在运行完成后再次单击链接时，`resume.outcome`是`Resumed::NotFound`。不提取`Resume<T>`的路由无法通过`respond`进行编译。路由中间件会预先运行，因此附加`Authenticate`可确保只有登录用户才能恢复运行。
+提取`Resume<T>`会验证签名，在处理函数运行之前恢复工作流，并提供解码后的载荷。无效或过期的签名返回`403`而不调用处理函数。如果没有未完成的运行拥有该令牌（例如，当用户在运行完成后再次单击该链接时），`resume.outcome`就是`Resumed::NotFound`。不提取`Resume<T>`的路由无法通过`respond`进行编译。路由中间件会预先运行，因此附加`Authenticate`可确保只有登录用户才能恢复运行。
 
 因为签名仅证明 Laravel 生成了 URL，而不证明是谁打开了它，所以任何知道该链接的人都可以触发它，包括自动电子邮件链接扫描仪。对于敏感批准，请使用`Authenticate`保护路由或链接到在表单提交时调用`workflow::resume`的确认页面。
 
@@ -878,10 +878,35 @@ pub async fn show(Params(run_id): Params<RunId>) -> laravel::Result<Json<RunInfo
 
 `RunInfo`为`status()`、`steps()`提供尝试次数和时间，`output::<T>()`、`error()`、`attributes()`和`waiting_for()`。在等待记录上，`timed_out()`区分超时等待和恢复等待。
 
+你可以使用`workflow::runs()`来读取最近的所有运行，最新的在前。默认情况下，Laravel 最多返回 50 个匹配项。使用`limit`请求更多或更少的运行。例如，你可能只想显示租户最近十次失败的收费：
+
+```rust
+use laravel::workflow::{self, RunSummary, Status};
+
+pub async fn failed_charges() -> laravel::Result<Vec<RunSummary>> {
+    workflow::runs()
+        .workflow("orders.charge")
+        .status(Status::Failed)
+        .attribute("tenant", "acme")
+        .limit(10)
+        .await
+}
+```
+
+每个`RunSummary`包括运行的 ID、工作流名称、状态、属性和时间戳。当需要步骤、输出或错误时，将`summary.id`传递至`workflow::find`。
+
 调用`workflow::cancel(run_id)`停止事件运行并调度`RunCancelled`，与`workflow:cancel`命令匹配。任何当前正在执行的步骤都会完成，并且不会启动更多步骤。您可以选择附加出现在`workflow:show`、`RunInfo::error()`和`RunCancelled`事件中的原因：
 
 ```rust
 workflow::cancel(run_id).reason("the customer closed their account").await?;
+```
+
+如果服务中断期间运行失败，你可以在服务恢复后重试。`workflow::retry`再次对运行进行排队并重用已完成步骤的结果。如果运行不存在、未失败或 Laravel 已清除其数据，则返回`false`：
+
+```rust
+if !laravel::workflow::retry(run_id).await? {
+    return Err(laravel::abort_with(409, "This run can't be retried."));
+}
 ```
 
 `RunId`是一个 UUID，直接绑定和解码为`uuid`数据库列，因此您可以将其存储在模型上以便稍后跟踪或检查运行。在迁移中添加`table.uuid("onboarding_run_id").nullable()`列，然后在模型中添加`RunId`字段：
@@ -916,7 +941,7 @@ if let Some(run_id) = user.onboarding_run_id {
 | `workflow:show {id}` | 显示运行的输入、状态、属性、输出或错误，以及每个步骤的尝试、计时和错误 |
 | `workflow:retry {id}` | 从失败的步骤恢复失败的运行，同时保持先前记录的步骤完整并重置步骤的重试 |
 | `workflow:cancel {id}` | 取消活动运行。通过`--reason="..."`记录原因 |
-| `workflow:recover` | 重新排队其睡眠、超时、重试或恢复到期且没有挂起的唤醒任务的运行 |
+| `workflow:recover` | 将开始、睡眠、超时或重试至少在 15 分钟前到期的运行重新排队，并恢复尚未继续的运行 |
 | `workflow:prune` | 删除超过 24 小时前完成的运行及其步骤和恢复值。使用`--hours=72`自定义保留 |
 
 将`--json`传递给`workflow:list`或`workflow:show {id}`以获得适合脚本和仪表板的单行 JSON 输出。
@@ -942,7 +967,7 @@ fn schedule(schedule: &mut Schedule) {
 <a name="events"></a>
 ## 事件
 
-Laravel 从`laravel::workflow::events`分派[事件](events.md)：当工作流程完成时分派`RunCompleted`，在永久失败及其`failed`钩子后分派`RunFailed`，当取消运行时分派`RunCancelled`及其`reason`。失败的运行也会报告给您的错误处理函数。运行开始时捕获的任何[上下文值](context.md)（例如活动租户）都会在[听众](events.md#defining-listeners)执行之前恢复，因此日志条目会自动包含它们：
+Laravel 从`laravel::workflow::events`分派[事件](events.md)：当工作流完成时分派`RunCompleted`，在永久失败及其`failed`挂钩后分派`RunFailed`，以及当运行取消时`RunCancelled`与其`reason`分派。失败的运行也会报告给你的错误处理函数。运行开始时捕获的任何[上下文值](context.md)（如活动租户）都会在[监听器](events.md#defining-listeners)执行之前恢复，因此日志条目会自动包含它们：
 
 ```rust
 use laravel::event::{Event, listener};
@@ -954,7 +979,7 @@ pub async fn log_failed_workflow(event: Event<RunFailed>) {
 }
 ```
 
-每次运行进行时，Laravel 都会创建一个以工作流程命名的[追踪](tracing.md)跨度，例如`workflow users.onboard`。每个步骤尝试都会创建一个子范围，例如`step charge card`，记录运行 ID、步骤名称和尝试编号。两个跨度都被标记为因错误而失败，并且启动或恢复运行会继续调用者的跟踪，以便触发 HTTP 请求和工作流的执行出现在同一跟踪中。
+每次运行进行时，Laravel 都会创建一个以工作流命名的[追踪](tracing.md)范围（`workflow users.onboard`）。每个步骤尝试都会创建一个子范围 (`step charge card`)，记录运行 ID、步骤名称和尝试编号。两个跨度都被标记为因错误而失败，并且启动或恢复运行会继续调用者的跟踪，以便触发 HTTP 请求和工作流的执行出现在同一跟踪中。
 
 <a name="writing-a-store"></a>
 ## 实现存储后端

@@ -12,6 +12,7 @@
     - [关联现有帐户](#linking-existing-accounts)
     - [当用户取消时](#when-the-user-cancels)
     - [访问范围和可选参数](#access-scopes-and-optional-parameters)
+    - [动态客户端凭据](#dynamic-client-credentials)
 - [检索用户详细信息](#retrieving-user-details)
     - [限制登录您的组织](#restricting-logins-to-your-organization)
 - [添加提供商](#adding-providers)
@@ -21,7 +22,7 @@
 <a name="introduction"></a>
 ## 简介
 
-第一次尝试您的应用程序的人可能不想再设置一个密码。例如，**继续使用 Google**  按钮可让他们使用已有的帐户进行注册，然后一键重新登录。 `auth/social`包允许您的用户使用他们的 Google、GitHub 或 Microsoft 帐户登录，您也可以[添加其他提供商](#adding-providers)，例如 GitLab、Okta 或 Keycloak。它将用户发送给提供商，检查返回的响应，并为您提供用户的 ID、姓名和电子邮件地址。您决定要存储的内容，然后使用[`auth.Login`](authentication.md#logging-in-a-user-you-already-have)登录用户，就像在任何其他登录后一样。
+第一次尝试你的应用的人可能不想再设置一个密码。例如，**继续 Google**按钮可以让他们使用已有的账户进行注册，然后一键重新登录。`auth/social`包允许你的用户使用他们的 Google、GitHub 或 Microsoft 账户登录，你可能[添加其他服务商](#adding-providers)喜欢 GitLab、Okta 或 Keycloak。它将用户发送给服务商，检查返回的响应，并为你提供用户的 ID、姓名和邮箱地址。你决定要存储的内容，然后使用[`auth.Login`](authentication.md#logging-in-a-user-you-already-have)登录用户，就像在任何其他登录后一样。
 
 由于社交登录将每个登录的状态保留在[会话](session.md)中，因此将其路由添加到`routes/web.go`中，其路由运行在`web`中间件组中。
 
@@ -41,7 +42,7 @@ MICROSOFT_CLIENT_ID=
 MICROSOFT_CLIENT_SECRET=
 ```
 
-创建应用程序时，控制台还会要求提供回调 URL。这是提供商批准您的申请后将用户发送到的地方。 Laravel 期望应用程序主机上有`/auth/{provider}/callback`，例如`https://example.com/auth/google/callback`。为了本地发展，也请注册`http://localhost:8000/auth/google/callback`。
+创建应用时，控制台还会要求提供回调 URL。这是服务商批准你的申请后将用户发送到的地方。Laravel 在你的应用主机上需要`/auth/{provider}/callback`（例如`https://example.com/auth/google/callback`）。为了本地发展，也请注册`http://localhost:8000/auth/google/callback`。
 
 要使用其他回调 URL，请将`GOOGLE_REDIRECT_URI`、`GITHUB_REDIRECT_URI`或`MICROSOFT_REDIRECT_URI`设置为您在提供商处注册的 URL，并将[回拨路由](#routing)设置为相同的路径。路径本身是相对于请求的主机的：
 
@@ -113,7 +114,7 @@ func addSocialLoginToUsersTable(ctx context.Context) error {
 {Name: "2026_11_12_000000_add_social_login_to_users_table", Run: addSocialLoginToUsersTable},
 ```
 
-然后将字段添加到您的`User`模型中，并将其密码设置为指针，对于没有指针的用户，则将其设置为`nil`。 `social.Provider`字段存储提供者的名称，例如`google`或`github`。保留您添加到模型中的任何方法，例如`MailAddress`，[密码重置](passwords.md)电子邮件需要：
+然后将字段添加到你的`User`模型中，并将其密码设置为指针，对于没有指针的用户，则将其设置为`nil`。`social.Provider`字段存储提供者的名称（`google`或`github`）。保留你添加到模型中的任何方法，例如`MailAddress`，[密码重置](passwords.md)邮件需要：
 
 ```go
 // models/user.go
@@ -136,6 +137,18 @@ type User struct {
 	ProviderID      *string          `json:"-"`
 	CreatedAt       time.Time        `json:"created_at"`
 	UpdatedAt       time.Time        `json:"updated_at"`
+}
+```
+
+`Password`现在是`*string`，因此对于没有 1 的用户，`AuthPassword`返回`""`：
+
+```go
+func (u User) AuthPassword() string {
+	if u.Password == nil {
+		return ""
+	}
+
+	return *u.Password
 }
 ```
 
@@ -246,8 +259,8 @@ func Callback(r *web.Request) *web.Response {
 
 func findOrCreateUser(ctx context.Context, profile *social.Profile) (*models.User, error) {
 	linked, err := model.Query[models.User]().
-		Where("provider", "=", profile.Provider).
-		Where("provider_id", "=", profile.ID).
+		WhereEq("provider", profile.Provider).
+		WhereEq("provider_id", profile.ID).
 		First(ctx)
 	if err == nil {
 		return &linked, nil
@@ -261,7 +274,7 @@ func findOrCreateUser(ctx context.Context, profile *social.Profile) (*models.Use
 		return nil, nil
 	}
 
-	user, err := model.Query[models.User]().Where("email", "=", email).First(ctx)
+	user, err := model.Query[models.User]().WhereEq("email", email).First(ctx)
 	if errors.Is(err, sql.ErrNoRows) {
 		now := date.Now(ctx)
 		user = models.User{
@@ -308,7 +321,7 @@ func findOrCreateUser(ctx context.Context, profile *social.Profile) (*models.Use
 
 仅通过返回`VerifiedEmail`的电子邮件地址链接帐户。仅当提供商确认用户控制该地址时，它才会返回该地址。未经验证的地址可能是任何人的。例如，任何 Microsoft 组织的管理员都可以向其帐户之一提供您的用户的电子邮件地址。通过该地址链接将使他们能够以您的用户身份登录。
 
-当您需要其他地址（例如联系地址）时，请阅读`profile.Email`。即使提供商没有验证它，它也会保留该地址，并且`profile.EmailVerified`说明提供商是否验证了该地址。
+当你需要其他地址（例如联系地址）时，请阅读`profile.Email`。即使服务商没有验证它，它也会保留该地址，并且`profile.EmailVerified`说明服务商是否验证了该地址。
 
 <a name="when-the-user-cancels"></a>
 ### 当用户取消时
@@ -325,7 +338,7 @@ if err != nil {
 }
 ```
 
-将其他错误传递至`web.Fail`。 `social.ErrInvalidState`是`403`，用于不属于此会话登录的回调，例如再次打开的旧回调 URL。对于失败的提供程序，`*social.ProviderError` 是`502`，Laravel 会报告它，因此您可以在日志中找到原因。
+将其他错误传递至`web.Fail`。`social.ErrInvalidState`是`403`，用于不属于此会话登录的回调（例如，再次打开旧的回调 URL）。`*social.ProviderError`是失败的服务商的`502`，Laravel 报告它，因此你可以在日志中找到原因。
 
 <a name="access-scopes-and-optional-parameters"></a>
 ### 访问范围和可选参数
@@ -348,6 +361,30 @@ return social.RedirectWith(r, social.Google, social.Options{
 
 不要将`state`、`scope`或`redirect_uri`放入`Params`中。社交登录会自行设置它们，并且`RedirectWith`会对它们产生panic。使用`Scopes`询问范围。
 
+<a name="dynamic-client-credentials"></a>
+### 动态客户端凭据
+
+默认情况下，Laravel 从你的`.env`文件中读取每个服务商的 OAuth 凭据。如果应用中的每个团队在数据库中存储自己的 OAuth 客户端，你可以在运行时加载凭据。将团队的`config.OAuthClient`传递给`social.RedirectWith`和`social.UserWith`：
+
+```go
+options := social.Options{Client: &config.OAuthClient{
+	ClientID:     team.GoogleClientID,
+	ClientSecret: team.GoogleClientSecret,
+	RedirectURI:  fmt.Sprintf("/auth/google/callback?team=%d", team.ID),
+}}
+
+// Redirect...
+return social.RedirectWith(r, social.Google, options)
+
+// Callback...
+profile, err := social.UserWith(r, social.Google, options)
+if err != nil {
+	return web.Fail(err)
+}
+```
+
+当你提供`Client`时，你可以在`.env`中保留服务商的客户端 ID、机密和重定向 URI 未设置。向你的 OAuth 服务商注册每个回调 URL，包括查询字符串。
+
 <a name="retrieving-user-details"></a>
 ## 检索用户详细信息
 
@@ -358,14 +395,14 @@ return social.RedirectWith(r, social.Google, social.Options{
 | `Provider` | `social.Provider` | 用户登录时使用的提供商 |
 | `ID` | `string` | 用户在提供商处的 ID。它永远不会改变 |
 | `Name` | `string` | 用户的全名 |
-| `Nickname` | `string` | 用户的用户名，例如 GitHub 用户名。谷歌和微软都没有 |
+| `Nickname` | `string` | 用户的用户名（例如，他们的 GitHub 用户名）。Google 而微软没有 |
 | `Email` | `string` | 电子邮件地址，无论提供商是否验证 |
 | `EmailVerified` | `bool` | 提供商是否验证用户拥有`Email` |
 | `Avatar` | `string` | 用户图片的 URL。微软没有发送一个 |
 | `Token` | `social.Token` | 访问令牌，用于代表用户调用提供商的 API |
 | `Raw` | `map[string]any` | 提供商所说的有关用户的所有内容 |
 
-服务提供方未提供的字段为空。`Token`字段中的`social.Token`将访问令牌本身存放在`Access`中。提供方返回相应值时，才会设置`Refresh`和`ExpiresAt`；`Scopes`列出用户授予的权限范围。打印`social.Token`时会隐藏访问令牌，将它编码为 JSON 时则会暴露令牌。如果稍后还要调用提供方的 API，请用[加密列](encryption.md#encrypted-lists-and-structs)存储`social.Token`，并在迁移中使用`text`类型的列，例如`table.Text("github_token").Nullable()`：
+服务商未返回的字段为空。`Token`字段中的`social.Token`将访问令牌本身保存在`Access`中。服务商提供刷新令牌和过期时间时，框架会设置`Refresh`和`ExpiresAt`字段。`Scopes`列出用户授予的权限范围。打印`social.Token`时会隐藏访问令牌，编码为 JSON 时却不会。如果稍后需要调用服务商的 API，请将`social.Token`保存到[加密列](encryption.md#encrypted-lists-and-structs)中，并在迁移中使用`text`列（`table.Text("github_token").Nullable()`）：
 
 ```go
 // models/user.go
@@ -420,7 +457,7 @@ if profile.Provider == social.Google && profile.Raw["hd"] != "example.com" {
 <a name="adding-providers"></a>
 ## 添加提供商
 
-除了 Google、GitHub 和 Microsoft 之外，您还可以使用您选择的名称注册任何 OAuth 2.0 提供商，例如 GitLab、Okta 或 Keycloak。注册后，`social.Redirect`、`social.User`和`FakeSocial`接受与内置提供者具有相同状态和 PKCE 验证的提供者名称，因此您的路由、回调处理函数和测试无需更改即可工作。在提供商的开发者设置中注册`/auth/{provider}/callback`作为回调URL，例如`/auth/gitlab/callback`。
+除了 Google、GitHub 和 Microsoft 之外，你还可以使用你选择的名称注册任何 OAuth 2.0 服务商，例如 GitLab、Okta 或 Keycloak。注册后，`social.Redirect`、`social.User`和`FakeSocial`接受与内置提供者具有相同状态和 PKCE 验证的提供者名称，因此你的路由、回调处理函数和测试无需更改即可工作。在服务商的开发者设置中注册`/auth/{provider}/callback`作为回调 URL（如`/auth/gitlab/callback`）。
 
 要添加提供商，请在`bootstrap/app.go`内的选项的`Register`函数中注册一个`social.OAuth2`条目，其中包含提供商的授权 URL、令牌 URL 和用户信息 URL。在测试中，从`app.Env()`开始的读取设置尊重`.env.testing`和`laraveltest.Env`。例如，这会注册 GitLab 并让您使用`GITLAB_URL`将其指向自托管的 GitLab 实例：
 
@@ -435,8 +472,8 @@ func Options() laravel.Options {
 				AuthorizeURL: gitlab + "/oauth/authorize",
 				TokenURL:     gitlab + "/oauth/token",
 				Scopes:       []string{"openid", "profile", "email"},
-				ClientID:     app.Env().String("GITLAB_CLIENT_ID", ""),
-				ClientSecret: app.Env().String("GITLAB_CLIENT_SECRET", ""),
+				ClientID:     app.Env().String("GITLAB_CLIENT_ID"),
+				ClientSecret: app.Env().String("GITLAB_CLIENT_SECRET"),
 				User:         social.UserInfo(gitlab + "/oauth/userinfo"),
 			})
 
@@ -453,9 +490,9 @@ GITLAB_CLIENT_ID=
 GITLAB_CLIENT_SECRET=
 ```
 
-`social.UserInfo`读取标准 OpenID Connect 用户信息端点，GitLab、Okta、Keycloak 和 Auth0 等提供商都支持这些端点。它将`sub`到`ID`、`preferred_username`到`Nickname`、`picture`到`Avatar`、`name`、`email`和`email_verified`映射到`social.Profile`上的匹配字段。端点返回的每个字段在`Raw`中也可用，例如GitLab的`groups`。在`Scopes`中包含`"openid"`，以便提供商返回标准 OpenID Connect 声明。
+`social.UserInfo`读取标准 OpenID Connect 用户信息端点，GitLab、Okta、Keycloak 和 Auth0 等服务商都支持这些端点。它将`sub`到`ID`、`preferred_username`到`Nickname`、`picture`到`Avatar`、`name`、`email`和`email_verified`映射到`social.Profile`上的匹配字段。端点返回的每个字段也在`Raw`中可用（例如 GitLab 的`groups`）。在`Scopes`中包含`"openid"`，以便服务商返回标准 OpenID Connect 声明。
 
-如果提供者的`ClientID`为空，则其路由返回`404`响应。要请求单次登录的其他范围，请将它们传递给[`social.RedirectWith`](#access-scopes-and-optional-parameters)。
+如果服务商的`ClientID`为空，则其路由将返回`404`响应，除非你提供[动态客户端凭证](#dynamic-client-credentials)。要请求单次登录的附加范围，请将它们传递给[`social.RedirectWith`](#access-scopes-and-optional-parameters)。
 
 如果您在[包](packages.md)中分发提供程序，请使用`app.SocialProvider("gitlab", provider)`在包的`Register`方法中注册它。在应用程序的`Register`函数中注册的提供程序优先于包提供程序和 Laravel 内置的`google`、`github`和`microsoft`提供程序。
 
@@ -474,8 +511,8 @@ Register: func(app *laravel.Registrar) error {
 		AuthorizeURL: "https://discord.com/oauth2/authorize",
 		TokenURL:     "https://discord.com/api/oauth2/token",
 		Scopes:       []string{"identify", "email"},
-		ClientID:     app.Env().String("DISCORD_CLIENT_ID", ""),
-		ClientSecret: app.Env().String("DISCORD_CLIENT_SECRET", ""),
+		ClientID:     app.Env().String("DISCORD_CLIENT_ID"),
+		ClientSecret: app.Env().String("DISCORD_CLIENT_SECRET"),
 		User:         sociallogin.DiscordUser,
 	})
 
@@ -567,7 +604,7 @@ func TestPeopleCanSignUpWithGoogle(t *testing.T) {
 
 假客户端与`client`共享其cookie，因此其登录的用户在`client`的请求中保持登录状态。
 
-虚假个人资料的`Raw`是`nil`，因此读取它的代码（例如[`hd`检查](#restricting-logins-to-your-organization)）不会发现任何声明并拒绝用户。向虚假个人资料提供提供商将在`Raw`中发送的声明：
+虚假个人资料的`Raw`是`nil`，因此读取它的代码（如[`hd`检查](#restricting-logins-to-your-organization)）不会发现任何声明并拒绝用户。向虚假个人资料提供服务商将在`Raw`中发送的声明：
 
 ```go
 google := client.FakeSocial(social.Google, &social.Profile{

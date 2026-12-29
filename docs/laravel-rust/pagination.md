@@ -97,6 +97,7 @@ pub async fn index() -> laravel::Result<Json<Paginator<Post>>> {
     let posts = Post::query()
         .filter(Post::published.eq(true))
         .order_by(Post::created_at.desc())
+        .order_by(Post::id.desc())
         .paginate(15)
         .await?;
 
@@ -104,21 +105,31 @@ pub async fn index() -> laravel::Result<Json<Paginator<Post>>> {
 }
 ```
 
-分页模型查询会立即加载传递给[`with`](model-relationships.md)的任何关系，例如`get`。如果您想在返回分页器之前转换每个模型，例如转换为较小的响应结构，请调用`map`：
+分页模型查询会立即加载传递给[`with`](model-relationships.md)的任何关系，例如`get`。如果你只想公开选定的字段，请调用`map`并将结果分页器作为 JSON 返回。使用相同的`Post`模型和导入，处理函数变为：
 
 ```rust
+use serde::Serialize;
+
 #[derive(Serialize)]
 pub struct PostSummary {
     id: i64,
     title: String,
 }
 
-let posts = Post::query()
-    .order_by(Post::id.desc())
-    .paginate(15)
-    .await?
-    .map(|post| PostSummary { id: post.id, title: post.title });
+pub async fn index() -> laravel::Result<Json<Paginator<PostSummary>>> {
+    let posts = Post::query()
+        .filter(Post::published.eq(true))
+        .order_by(Post::created_at.desc())
+        .order_by(Post::id.desc())
+        .paginate(15)
+        .await?
+        .map(|post| PostSummary { id: post.id, title: post.title });
+
+    Ok(Json(posts))
+}
 ```
+
+`data`中的每一项现在只包含`id`和`title`。诸如`current_page`和`total`之类的分页字段与`data`一起位于顶层，并且分页链接被保留。
 
 <a name="cursor-pagination"></a>
 ### 游标分页
@@ -145,7 +156,7 @@ SELECT * FROM posts ORDER BY created_at DESC, id DESC LIMIT 15 OFFSET 7485
 
 ```sql
 SELECT * FROM posts
-WHERE created_at < ? OR (created_at = ? AND id < ?)
+WHERE (created_at, id) < (?, ?)
 ORDER BY created_at DESC, id DESC
 LIMIT 16
 ```
@@ -211,13 +222,13 @@ use serde::Serialize;
 pub struct Filters {
     #[validate(max_length(100))]
     search: Option<String>,
-    #[validate(one_of("name", "newest"))]
+    #[validate(one_of(["name", "newest"]))]
     sort: Option<String>,
 }
 
 pub async fn index(Query(filters): Query<Filters>) -> laravel::Result<Page> {
     let users = User::query()
-        .filter(filters.search.as_ref().map(|term| User::name.contains(term)))
+        .filter(User::name.contains_if_some(&filters.search))
         .order_by(User::name)
         .paginate(15)
         .await?
@@ -365,7 +376,7 @@ let users = User::query()
 ]
 ```
 
-`SimplePaginator`从其 JSON 输出中省略`last_page`、`last_page_url`、`links`和`total`。 `CursorPaginator`连载`data`、`path`、`per_page`、`next_cursor`、`next_page_url`、`prev_cursor`、`prev_page_url`。
+`SimplePaginator`从其 JSON 输出中省略`last_page`、`last_page_url`、`links`和`total`并包含`current_page_url`。`CursorPaginator`连载`data`、`path`、`per_page`、`next_cursor`、`next_page_url`、`prev_cursor`、`prev_page_url`。
 
 <a name="rendering-links-in-views"></a>
 ### 在视图中渲染链接
@@ -510,4 +521,4 @@ export default function Index({ posts }) {
 }
 ```
 
-对于反向滚动、滚动缓冲区和表布局等其他选项，请查看[Inertia 的无限滚动文档](https://inertiajs.com/docs/v3/data-props/infinite-scroll)。
+对于反向滚动、滚动缓冲区和表格布局等其他选项，请查看[Inertia 的无限滚动文档](https://laravel.com/inertia/docs/infinite-scroll)。

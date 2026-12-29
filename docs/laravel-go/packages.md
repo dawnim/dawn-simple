@@ -4,6 +4,8 @@
 - [创建包](#creating-a-package)
 - [Register 方法](#the-register-method)
     - [包可以添加什么](#what-a-package-can-add)
+    - [注册其他扩展包](#registering-additional-packages)
+    - [自定义注册器构建器](#custom-registrar-builders)
 - [安装包](#installing-a-package)
     - [添加模块](#adding-the-module)
     - [列出包](#listing-the-package)
@@ -90,6 +92,7 @@ Laravel 在应用程序启动时、在服务请求或运行命令之前调用每
 | 方法 | 添加 | 对应`laravel.Options` |
 | --- | --- | --- |
 | `Env()`, `Config()` | 没有什么。它们返回读取[你的设置](#configuration)的环境以及应用程序的最终配置。 | `Env`, `Config` |
+| `Packages` | [其他扩展包](#registering-additional-packages) 与你的扩展包捆绑在一起 | `Packages` |
 | `Services` | 包的[服务](#services)，它的任务和应用程序的处理函数通过上下文找到它 | `Services` |
 | `Web`, `API`, `Bare` | [路由](#routes)在web或API组中，或没有前缀或组中间件的裸路由 | `Routes.Web`, `Routes.API`, `Routes.Bare` |
 | `Channels` | 谁可以订阅该套餐的[广播频道](#routes) | `Routes.Channels` |
@@ -104,11 +107,130 @@ Laravel 在应用程序启动时、在服务请求或运行命令之前调用每
 | `Features` | [功能标志](#feature-flags) | `Features` |
 | `Errors` | 自定义[错误](#errors)报告和渲染 | `Errors` |
 | `LogHandler` | 查看每条记录的[日志处理函数](#logging) | `LogHandler` |
-| `CacheStore`, `SessionStore`, `FeatureStore`, `WorkflowStore` | 应用程序按名称选择的自定义存储，例如[缓存存储](cache.md#cache-stores-of-your-own)或[会话存储](session.md#session-stores-of-your-own) | `CacheStores`, `SessionStores`, `FeatureStore`, `WorkflowStore` |
+| `CacheStore`, `SessionStore`, `FeatureStore`, `WorkflowStore` | 应用按名称选择的自定义存储（如[缓存存储](cache.md#cache-stores-of-your-own)或[会话存储](session.md#session-stores-of-your-own)） | `CacheStores`, `SessionStores`, `FeatureStore`, `WorkflowStore` |
 | `Mailer`, `QueueConnection`, `NotificationChannels`, `SlackActions` | [邮寄者](mail.md#writing-a-transport)、[队列连接](queues.md#writing-a-driver)、[通知渠道](notifications.md#package-channels)、[Slack动作](slack.md#writing-actions) | `Mailers`, `QueueConnections`, `NotificationChannels`, `SlackActions` |
 | `SearchEngine` | `SEARCH_ENGINE`选择的[搜索引擎](search.md#custom-engines) | `SearchEngines` |
 
-当你的包添加一个存储后端时，给它一个自己的名称，例如`vault`。然后应用程序使用与选择 Laravel 存储后端之一相同的设置来选择它，例如`CACHE_STORE=vault`。
+当你的包添加一个商店时，给它一个自己的名称，比如`vault`。然后，应用使用与 Laravel 的内置存储相同的设置来选择它（例如，`CACHE_STORE=vault`）。
+
+<a name="registering-additional-packages"></a>
+### 注册其他扩展包
+
+大型包通常按功能分成较小的包，或者捆绑应用不必一一连接的支持包。例如，监控包可能会将其运行状况检查和正常运行时间跟踪拆分为单独的包，同时公开要安装的应用的单个入口点。你可以通过你的扩展包的`Register`方法用`app.Packages`注册这些子扩展包：
+
+```go
+package monitoring
+
+import (
+	laravel "go.laravel.com"
+
+	"github.com/example/monitoring/health"
+	"github.com/example/monitoring/uptime"
+)
+
+type Monitoring struct{}
+
+func New() *Monitoring {
+	return &Monitoring{}
+}
+
+func (m *Monitoring) Register(app *laravel.Registrar) error {
+	app.Packages(health.New(), uptime.New())
+
+	return nil
+}
+```
+
+消费应用只需在`bootstrap/app.go`中列出`monitoring.New()`即可。Laravel 按照列出的顺序，在其父包之后运行每个添加的包的`Register`方法，并将任何启动错误归因于失败的子包。子包也可以注册其他包。每个添加的包类型最多运行一次，因此如果两个包捆绑相同的共享包，或者应用已在`Options.Packages`中列出该包，则 Laravel 会跳过重复项。
+
+<a name="custom-registrar-builders"></a>
+### 自定义注册器构建器
+
+有时，你正在构建一个包，其他包或使用应用需要在启动期间扩展该包。例如，健康检查包可能会让应用和其他包注册自己的检查，因为 Laravel 允许包通过`app.Web`添加路由或通过`app.Commands`添加命令。
+
+在`Register`或`Options.Register`内，调用`laravel.Builder[T](app)`返回一个可变的`*T`，在第一次调用时分配`new(T)`。将`laravel.Builder`与包的`From`辅助函数一起包装在辅助函数中，以便调用者拥有一个干净的 API：
+
+```go
+package health
+
+import (
+	"context"
+
+	laravel "go.laravel.com"
+)
+
+type Check struct {
+	Name string
+	Run  func() bool
+}
+
+type Checks struct {
+	checks []Check
+}
+
+func (c *Checks) Add(name string, run func() bool) *Checks {
+	c.checks = append(c.checks, Check{Name: name, Run: run})
+
+	return c
+}
+
+func (c *Checks) Failing() []string {
+	var failed []string
+	for _, check := range c.checks {
+		if !check.Run() {
+			failed = append(failed, check.Name)
+		}
+	}
+
+	return failed
+}
+
+// For returns the application's Checks builder during startup registration...
+func For(app *laravel.Registrar) *Checks {
+	return laravel.Builder[Checks](app)
+}
+
+// From returns the registered Checks from ctx...
+func From(ctx context.Context) *Checks {
+	return laravel.ServicesOf[*Checks](ctx)
+}
+```
+
+其他包和消费应用可以在其`Register`方法或`Options.Register`回调中调用`health.For(app)`：
+
+```go
+func (q *QueuePackage) Register(app *laravel.Registrar) error {
+	health.For(app).Add("queue", func() bool { return true })
+
+	return nil
+}
+```
+
+```go
+// bootstrap/app.go (in the consuming application)
+laravel.Options{
+	Register: func(app *laravel.Registrar) error {
+		health.For(app).Add("disk", func() bool { return true })
+
+		return nil
+	},
+}
+```
+
+一旦每个包和`Options.Register`回调完成运行，Laravel 将每个构建器注册为`*T`类型的服务（除非`Options.Register`明确用`app.Services`替换`*T`）。然后，处理函数、任务和命令可以通过你的`From`助手检索它：
+
+```go
+func Show(r *web.Request) *web.Response {
+	if len(health.From(r).Failing()) > 0 {
+		return web.Abort(http.StatusServiceUnavailable)
+	}
+
+	return web.Text("OK")
+}
+```
+
+> [!NOTE]
+> Laravel 仅在注册过程中调用`laravel.Builder[T](app)`时，才会将构建器注册为服务。在你的包自己的`Register`方法中调用`health.For(app)`，这样当应用没有注册任何检查时，`health.From(r)`仍然有效。
 
 <a name="installing-a-package"></a>
 ## 安装包
@@ -153,7 +275,7 @@ func Options() laravel.Options {
 }
 ```
 
-Laravel 按照列出的顺序注册包，因此后面列出的包会将其中间件附加到较早的包的后面。您的应用程序自己的选项，例如`Middleware`、`Commands`和`Errors`，始终在每个包之后应用，因此您的应用程序可能会更改或删除包添加的任何内容。您的测试从相同的`bootstrap.Options`构建他们的应用程序，因此他们也安装该软件包。
+Laravel 按照列出的顺序注册包，因此稍后列出的包会将其中间件附加在较早的包之后。你的应用自己的选项（`Middleware`、`Commands`、`Errors`等）始终适用于每个包之后，因此你的应用可能会更改或删除包添加的任何内容。你的测试从相同的`bootstrap.Options`构建他们的应用，因此他们也安装该软件包。
 
 <a name="configuration"></a>
 ## 配置
@@ -175,7 +297,7 @@ func (q *Quotes) Register(app *laravel.Registrar) error {
 	env := app.Env()
 	cfg := Config{
 		Header: env.Bool("INSPIRE_HEADER", true),
-		Quotes: strings.FieldsFunc(env.String("INSPIRE_QUOTES", ""), func(c rune) bool {
+		Quotes: strings.FieldsFunc(env.String("INSPIRE_QUOTES"), func(c rune) bool {
 			return c == '|'
 		}),
 	}
@@ -189,7 +311,7 @@ func (q *Quotes) Register(app *laravel.Registrar) error {
 
 这里，`builtIn`是包自己的引用列表。如果变量保存的值无法解析，例如`INSPIRE_HEADER=maybe`，应用程序将拒绝启动，并且其错误会在 Laravel 自己的任何无效设置旁边列出您的包设置。
 
-有时，应用程序需要在代码中而不是在其环境中设置值，例如添加自己的引号。为了支持这一点，让`New`采用在包从环境中读取设置后更改设置的函数：
+有时，应用需要在代码中而不是在其环境中设置值，例如添加自己的引号。为了支持这一点，让`New`采用在包从环境中读取设置后更改设置的函数：
 
 ```go
 // Quotes are inspiring quotes. Install them with laravel.Options.Packages.
@@ -273,13 +395,13 @@ func (q *Quotes) Show(r *web.Request) *web.Response {
 }
 ```
 
-路由名称以包的名称开头，例如`inspire.page`，这样它们就不会与应用程序自己的名称冲突。应用程序按名称链接到包裹路由，例如`urls.Route(r, "inspire.page")`。
+你的路由名称以你的包名称开头，例如`inspire.page`，这样它们就不会与应用自己的名称冲突。应用按名称链接到扩展包路由，例如`urls.Route(r, "inspire.page")`。
 
-如果您的包[广播](broadcasting.md)位于私人或在线渠道上，例如将每张发票的状态推送给其所有者的计费包，请使用`app.Channels`授权这些渠道。它具有与应用程序的`Routes.Channels`相同的功能。 Laravel 在应用程序之前匹配您的模式，因此每个模式都以您的包名称开头：
+如果你的包[广播](broadcasting.md)位于私人或在线渠道（例如，将每张发票的状态推送给其所有者的计费包），请使用`app.Channels`授权这些渠道。它具有与应用的`Routes.Channels`相同的功能。Laravel 在应用之前匹配你的模式，因此每个模式都以你的包名称开始：
 
 ```go
 app.Channels(func(channel *routing.Channels) {
-	channel.Private("billing.invoices.{invoice}", b.AuthorizeInvoice)
+	channel.PrivateRequest("billing.invoices.{invoice}", b.AuthorizeInvoice)
 })
 ```
 
@@ -318,7 +440,7 @@ func (q *Quotes) Register(app *laravel.Registrar) error {
 }
 ```
 
-包视图是`html/template`个文件，它们可能会调用[Laravel 的帮手](templates.md#laravels-helpers)中的每一个，例如`csrfField`、`route`、`vendorAsset`：
+包视图是`html/template`文件，它们可能调用[Laravel 的帮手](templates.md#laravels-helpers)中的每一个，包括`csrfField`、`route`、`vendorAsset`：
 
 ```html
 <!-- views/quote.html -->
@@ -370,7 +492,7 @@ func (q *Quotes) Register(app *laravel.Registrar) error {
 <a name="building-assets-with-vite"></a>
 ### 使用Vite构建资源
 
-如果您的包使用 Vite 编译 JavaScript 或 CSS，例如管理仪表板的脚本，请在发布之前构建资源，提交构建的目录，并使用`//go:embed`嵌入它，以便安装您的包的应用程序不需要 Node 或 Vite。
+如果你的包使用 Vite 编译 JavaScript 或 CSS（例如，管理控制台的脚本），请在发布之前构建资产，提交构建的目录，并使用`//go:embed`嵌入它，以便安装你的包的应用不需要 Node 或 Vite。
 
 对于单个入口点，此 Vite 8 配置输出的文件名从一个构建到下一个构建保持不变（`dist/app.js`和`dist/style.css`）：
 
@@ -435,7 +557,7 @@ git tag v0.2.0
 app.Migrations(migrations.All...)
 ```
 
-在应用程序中运行`migrate`会按名称顺序一起执行包和应用程序迁移，`laraveltest.RefreshDatabase`也会将它们构建到测试数据库中。每个迁移的名称以创建它的时间开始，如`make:migration`，如`2026_11_11_090000_create_invoices_table`，因此它运行在它所依赖的表之后。
+在应用中运行`migrate`会按名称顺序一起执行包和应用迁移，`laraveltest.RefreshDatabase`也会将它们构建到测试数据库中。每个迁移的名称都以创建它的时间开始，如`make:migration`（例如`2026_11_11_090000_create_invoices_table`），因此它在其依赖的表之后运行。
 
 <a name="seeders"></a>
 ### 数据填充器
@@ -479,7 +601,7 @@ app.Commands(&ListQuotes{quotes: q})
 
 命令名称以包名称开头，如`inspire:list`所示，因此`laravel list`将它们显示在一起。如果应用程序定义了同名的命令，则应用程序的命令将替换包的命令。
 
-如果您的程序包需要运行重复性工作，例如每天早上通过电子邮件向订阅者发送当天的报价，请将工作写入[队列任务](queues.md#creating-jobs)并用`app.Schedule`进行安排，这与应用程序的[时间表](scheduling.md#scheduling-from-packages)具有相同类型的功能。也用`app.Jobs`注册任务类型的值，以便应用程序的工作人员知道如何运行它。如果您忽略该类型，则分派任务会返回错误：
+如果你的程序包需要运行重复性工作（例如，每天早上通过邮件向订阅者发送当天的报价），请将工作写入[排队任务](queues.md#creating-jobs)并用`app.Schedule`进行安排，这与应用的[调度](scheduling.md#scheduling-from-packages)具有相同类型的功能。也用`app.Jobs`注册任务类型的值，以便应用的工作进程知道如何运行它。如果你忽略该类型，则分派任务会返回错误：
 
 ```go
 // SendDailyQuote emails the quote of the day to subscribers.
@@ -589,7 +711,7 @@ func (t *Tracker) Register(app *laravel.Registrar) error {
 }
 ```
 
-这里，`t.Handler`代表包自己的`slog.Handler`，它将给定级别或高于给定级别的记录发送到跟踪器。您的处理函数接收每条记录及其记录的上下文，因此`web.RequestID(ctx)`返回记录该记录的请求的 ID。要了解哪些记录了 Laravel 日志，例如每个请求一行，请查看[日志记录指南](logging.md)。
+这里，`t.Handler`代表包自己的`slog.Handler`，它将给定级别或高于给定级别的记录发送到跟踪器。你的处理函数接收每条记录及其记录的上下文，因此`web.RequestID(ctx)`返回记录该记录的请求的 ID。要了解哪些记录了 Laravel 条日志（包括每个请求一行），请查看[日志记录指南](logging.md)。
 
 <a name="checks-at-startup"></a>
 ## 启动时检查
@@ -616,12 +738,12 @@ return nil
 
 启动错误会命名您的包的类型，以便开发人员可以立即识别失败的包。
 
-Laravel 可能会对同一值多次调用`Register`，例如当测试在构建应用程序之前查找应用程序的迁移时。通过在`Register`中分配其设置和列表，使每个呼叫以相同的方式设置您的包，就像`q.all = slices.Concat(...)`一样，而不是附加到先前呼叫留下的内容。
+Laravel 可能会对同一值多次调用`Register`，例如，当测试在构建应用之前查找应用的迁移时。通过在`Register`中分配其设置和列表，使每次调用以相同的方式设置你的包，如`q.all = slices.Concat(...)`那样，而不是附加到先前调用留下的内容。
 
 <a name="testing-packages"></a>
 ## 测试包
 
-将包的测试放在其代码旁边的`_test.go`个文件中，例如将`inspire_test.go`放在`inspire_test`包中。因为 Go 单独编译`_test`包，所以您的测试通过其导出的 API 来运行您的包，就像应用程序一样。
+将包的测试放在`inspire_test`包中其代码（例如`inspire_test.go`）旁边的`_test.go`文件中。因为 Go 单独编译了`_test`包，所以你的测试通过其导出的 API 来运行你的包，就像应用一样。
 
 与应用程序不同，包没有`bootstrap/app.go`或`tests/tests.go`。提取一个辅助函数，例如`newApp`，该函数将安装到`laraveltest.New`的包传递`laravel.Options`并接受可变参数`laraveltest.Option`值，以便各个测试可以覆盖设置：
 
@@ -709,7 +831,7 @@ func TestTurningOffTheHeaderSkipsTheMiddleware(t *testing.T) {
 }
 ```
 
-如果单个测试需要直接调整`laravel.Options`，例如检查消费应用程序是否可以删除您的包的中间件，请将`laraveltest.OptionFunc`传递给`newApp`：
+如果单个测试需要直接调整`laravel.Options`，例如检查消费应用是否可以删除你的包的中间件，请将`laraveltest.OptionFunc`传递给`newApp`：
 
 ```go
 func TestAnApplicationCanRemoveTheMiddleware(t *testing.T) {

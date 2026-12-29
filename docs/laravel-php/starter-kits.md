@@ -7,6 +7,7 @@
     - [Svelte](#svelte)
     - [Vue](#vue)
     - [Livewire](#livewire)
+    - [Agent Kit](#agent-kit)
 - [入门套件定制](#starter-kit-customization)
     - [React](#react-customization)
     - [Svelte](#svelte-customization)
@@ -16,6 +17,7 @@
     - [启用和禁用功能](#enabling-and-disabling-features)
     - [自定义用户创建和密码重置](#customizing-actions)
     - [双因素身份验证](#two-factor-authentication)
+    - [通行密钥](#passkeys)
     - [限流](#rate-limiting)
 - [团队](#teams)
 - [WorkOS AuthKit 身份验证](#workos)
@@ -98,6 +100,15 @@ Vue 入门套件利用 Vue Composition API、TypeScript、Tailwind 和[shadcn-vu
 Livewire是一种仅使用PHP构建动态、反应式前端 UI 的强大方法。它非常适合主要使用Blade模板并正在寻找 JavaScript 驱动的 SPA 框架（如 React、Svelte 和 Vue）的更简单替代方案的团队。
 
 Livewire入门套件利用Livewire、Tailwind 和[通量用户界面](https://fluxui.dev)组件库。
+
+<a name="agent-kit"></a>
+### Agent Kit
+
+[Agent Kit](/docs/{{version}}/agent-kit)是一个入门套件，用于构建在 Slack、Telegram 和 GitHub 中工作的 AI 智能体。与其他入门套件不同，它不包含 Web 前端或用户身份认证。你可以使用 Composer 创建一个 Agent Kit 应用：
+
+```shell
+composer create-project laravel/agent-kit my-agent
+```
 
 <a name="starter-kit-customization"></a>
 ## 入门套件定制
@@ -400,6 +411,9 @@ use Laravel\Fortify\Features;
         'confirm' => true,
         'confirmPassword' => true,
     ]),
+    Features::passkeys([
+        'confirmPassword' => true,
+    ]),
 ],
 ```
 
@@ -449,6 +463,13 @@ public function create(array $input): User
 入门套件包括内置的双因素身份验证 (2FA)，允许用户使用任何兼容 TOTP 的身份验证器应用程序来保护其帐户。默认情况下，通过应用程序的`config/fortify.php`配置文件中的`Features::twoFactorAuthentication()`启用 2FA。
 
 `confirm`选项要求用户在完全启用 2FA 之前验证代码，而`confirmPassword`选项要求用户在启用或禁用 2FA 之前确认密码。详细内容请参见[Fortify 的双因素身份验证文档](/docs/{{version}}/fortify#two-factor-authentication)。
+
+<a name="passkeys"></a>
+### 通行密钥
+
+入门套件内置了通行密钥支持，用户可以通过 Face ID、Touch ID、Windows Hello 或硬件安全密钥登录，无需输入密码。应用的 `config/fortify.php` 配置文件通过 `Features::passkeys()` 默认启用通行密钥。
+
+启用 `confirmPassword` 选项后，用户注册或删除通行密钥前必须确认密码。详情参见 [Fortify 通行密钥文档](/docs/{{version}}/fortify#passkeys)。
 
 <a name="rate-limiting"></a>
 ### 限流

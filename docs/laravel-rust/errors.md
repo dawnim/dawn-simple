@@ -19,6 +19,7 @@
     - [按类型忽略错误](#ignoring-errors-by-type)
     - [渲染错误](#rendering-errors)
     - [调整每个错误响应](#adjusting-every-error-response)
+    - [格式化 JSON 错误响应](#formatting-json-error-responses)
     - [保留旧输入中的输入](#keeping-input-out-of-old-input)
     - [包中的错误](#errors-from-packages)
     - [检查错误](#inspecting-errors)
@@ -27,7 +28,7 @@
 <a name="introduction"></a>
 ## 简介
 
-当您创建新的 Laravel 项目时，已经为您配置了错误处理。每当处理函数返回错误时，例如当请求的帖子不存在或数据库查询失败时，Laravel 会将其转换为 HTTP 响应：API 客户端的 JSON 和浏览器的错误页面。当服务器[失败](#failures-and-expected-outcomes)出现错误时，Laravel 也会记录它，以便您可以调查出了什么问题。
+当你创建新的 Laravel 项目时，已经为你配置了错误处理。每当处理函数返回错误（例如缺少帖子或数据库查询失败）时，Laravel 会将其转换为 HTTP 响应：API 客户端的 JSON 和浏览器的错误页面。当服务器[失败](#failures-and-expected-outcomes)出现错误时，Laravel 也会记录该错误，以便你可以调查出了什么问题。
 
 每当您需要自定义应用程序报告或呈现错误的方式时，请在`src/app.rs`中使用`with_errors`配置错误处理函数。
 
@@ -36,7 +37,7 @@
 
 `APP_DEBUG`环境变量控制当服务器发生故障时 Laravel 公开多少详细信息。当`APP_DEBUG=true`时，浏览器会收到一个详细的调试页面，显示错误、发生的位置、原因链和传入的请求，而 JSON 响应包括错误的类型、文件和行。
 
-当`APP_DEBUG=false`时，Laravel 会将失败消息替换为`"Server Error"`，因此为日志写入的内部消息永远不会泄露给用户。唯一的例外是故意为具有`abort_with`的客户端引发故障，例如`laravel::abort_with(503, "We're upgrading. Back in a minute.")`，其中在 JSON 响应中包含该消息。
+当`APP_DEBUG=false`、Laravel 时将失败消息替换为`"Server Error"`，因此为日志写入的内部消息永远不会泄露给用户。唯一的例外是故意为具有`abort_with`（例如，`laravel::abort_with(503, "We're upgrading. Back in a minute.")`）的客户端引发故障，其中在 JSON 响应中包含该消息。
 
 新应用程序在`.env`中启用调试模式以进行本地开发：
 
@@ -112,7 +113,7 @@ pub fn save_receipt(path: &str, contents: &str) -> Result<(), PaymentError> {
 <a name="errors-with-their-own-status"></a>
 ### 自身状态错误
 
-要将 HTTP 状态代码与错误类型相关联，例如重复预订的`409 Conflict`，请派生`Status`并添加`#[status(..)]`。使用`?`从处理函数返回该错误，然后以该状态进行响应：
+要将 HTTP 状态代码与错误类型关联起来（例如重复预订的`409 Conflict`），请派生`Status`并添加`#[status(..)]`。使用`?`从处理函数返回该错误，然后以该状态进行响应：
 
 ```rust
 use laravel::errors::Status;
@@ -143,7 +144,7 @@ pub enum PaymentError {
 }
 ```
 
-状态可以是数字代码，例如`402`或`StatusCode`常量，例如`StatusCode::PAYMENT_REQUIRED`。
+状态可以是数字代码（`402`）或`StatusCode`常量（`StatusCode::PAYMENT_REQUIRED`）。
 
 您无法根据另一个crate中定义的错误类型派生`Status`。相反，将其状态映射到`src/app.rs`中的`with_errors`内。在那里映射类型也会覆盖派生状态，例如来自包的状态：
 
@@ -152,7 +153,7 @@ use laravel::prelude::*;
 
 Application::configure()
     .with_errors(|errors, _| {
-        errors.status::<laravel::db::sqlx::Error>(503);
+        errors.status::<laravel::db::DatabaseError>(503);
     })
 ```
 
@@ -186,7 +187,7 @@ let post = Post::find_or_fail(id)
 <a name="http-errors"></a>
 ## HTTP 错误
 
-有时处理函数需要停止并直接返回HTTP状态，例如`404 Not Found`或`403 Forbidden`。 `abort!`宏使用您提供的状态代码和可选消息立即从处理函数返回。例如，如果您的`User`模型有`banned`字段，则此处理函数会隐藏被禁止用户的个人资料：
+有时处理函数需要停止并直接返回 HTTP 状态（例如`404 Not Found`或`403 Forbidden`）。`abort!`宏使用你提供的状态代码和可选消息立即从处理函数返回。例如，如果你的`User`模型有`banned`字段，则这里理函数会隐藏被禁止用户的个人资料：
 
 ```rust
 use laravel::prelude::*;
@@ -281,7 +282,7 @@ Laravel 将`InvalidInput`视为失败的[验证](validation.md#adding-errors-aft
 
 Laravel 根据 HTTP 状态代码不同地处理错误：
 
-- **失败**有`5xx`个服务器状态，例如`500`或`503`。 Laravel 通过记录错误并将其传递给您的[记者](#reporting-errors)来报告它们，并对用户隐藏其内部消息，除非您用`abort_with`提出错误。
+- **失败**具有`5xx`服务器状态（例如`500`或`503`）。Laravel 通过记录错误并将其传递给你的[记者](#reporting-errors)来报告它们，并对用户隐藏其内部消息，除非你用`abort_with`提出错误。
 - **预期结果**具有任何非`5xx`状态，通常是`4xx`客户状态，例如`404`、`403`或`422`。 Laravel 不会报告它们。 JSON 响应包含错误消息，而 HTML 错误页面显示其状态。
 
 <a name="reporting-and-carrying-on"></a>
@@ -327,7 +328,7 @@ pub async fn show(Params(id): Params<i64>) -> laravel::Result<View> {
 <a name="error-pages"></a>
 ## 错误页面
 
-请求[想要 JSON](requests.md#content-negotiation)以及对`api`组中的路由的每个请求都会收到 JSON 格式的错误，例如`{ "message": "Not Found" }`。所有其他请求都会收到 HTML 错误页面。
+请求[想要 JSON](requests.md#content-negotiation)以及对`api`组中的路由的每个请求都会收到 JSON 格式的错误 (`{ "message": "Not Found" }`)。所有其他请求都会收到 HTML 错误页面。
 
 在 JSON 响应中，`"message"`来自设置状态码的错误，无论是传递给`abort!`还是`abort_with`，还是在[得出`Status`](#errors-with-their-own-status)的错误类型上用`#[error("...")]`定义：
 
@@ -337,7 +338,7 @@ laravel::abort!(404, "That post doesn't exist.");
 
 例如，返回`BookingConflict`（`409`）会产生`"This time slot is already booked"`，即使您附加了内部上下文。丢失的模型会产生`ModelNotFound`的消息，命名模型和密钥，而服务器故障会返回`"Server Error"`，除非启用了调试模式或您使用了`abort_with`。
 
-HTML 错误页面显示状态代码和原因短语，例如`"404 Not Found"`或`"419 Page Expired"`，无论调试模式打开还是关闭。 `403`页面显示错误消息，因此[策略的否定](authorization.md#denying-with-a-message)页面可以解释访问被拒绝的原因。当调试模式打开时，服务器故障会改为呈现调试页面。
+HTML 错误页面显示状态代码和原因短语（`"404 Not Found"`或`"503 Service Unavailable"`），无论调试模式打开还是关闭。`403`页面显示错误消息，因此[策略的否定](authorization.md#denying-with-a-message)页面可以解释访问被拒绝的原因。当调试模式打开时，服务器故障会改为呈现调试页面。
 
 要自定义错误页面，请创建以状态代码命名的[视图](views.md)，例如`resources/views/errors/404.html`。您还可以在`errors/4xx.html`和`errors/5xx.html`处为没有专用视图的任何状态创建后备视图。每个视图接收`status`和`message`：
 
@@ -397,7 +398,21 @@ errors.report_all(|error| {
 });
 ```
 
-如果您的错误跟踪器与`tracing`集成，例如 Sentry，则不需要自定义报告器。 Laravel 在`error`级别记录每个故障，因此[添加跟踪器的跟踪层](logging.md#sentry)会自动捕获它们。
+默认情况下，Laravel 仅在`APP_DEBUG=true`时捕获堆栈跟踪。如果你的错误报告器在生产中需要堆栈跟踪，请在`with_errors`内启用`capture_backtraces`并使用`error.frames()`读取帧：
+
+```rust
+errors
+    .capture_backtraces(true)
+    .report_all(|error| {
+        let frames = error.frames();
+
+        // ...
+    });
+```
+
+Laravel 仅捕获`5xx`故障的回溯并捕获 panic，跳过`4xx`客户端错误，并在`APP_DEBUG=false`时将堆栈跟踪保留在 HTTP 响应之外。要在发布版本中包含源文件名和行号，请​​在`Cargo.toml`中的`[profile.release]`下添加`debug = "line-tables-only"`。
+
+在 Laravel Cloud 上，打开环境的错误监控会设置`LARAVEL_CLOUD_ERROR_MONITORING`变量，这会打开`capture_backtraces`而不会对你的应用进行任何更改。它还将每个报告的故障发送到环境的问题页面，其中包含堆栈跟踪和正在运行的内容：请求的方法、URL、路由和消息头，或命令的名称和命令行。
 
 <a name="ignoring-errors-by-type"></a>
 ### 按类型忽略错误
@@ -445,6 +460,8 @@ errors.render(|error: &PaymentError, request, status| {
 });
 ```
 
+如果你的应用使用 Inertia，你还可以使用`render`和`TokenMismatch`，在 CSRF 令牌过期时将用户重定向回其表单并显示一条消息。要了解更多信息，请查看[过期页面](inertia.md#expired-pages)中的 Inertia 指南部分。
+
 <a name="adjusting-every-error-response"></a>
 ### 调整每个错误响应
 
@@ -456,7 +473,41 @@ errors.respond(|response, _error, _request| {
 });
 ```
 
-如果您的应用程序使用Inertia，您还可以使用`respond`在发生`419`页面过期错误时将用户重定向回其表单并显示一条消息。要了解更多信息，请查看[页面过期](inertia.md#expired-pages)中的Inertia指南部分。
+<a name="formatting-json-error-responses"></a>
+### 格式化 JSON 错误响应
+
+如果你的 API 要求每个错误都遵循共享模式（例如 RFC 7807 问题详细信息），请将`respond`与`errors::public_message`和`response.with_body`一起使用。调用`public_message`会为你提供客户端安全的消息，无需开发人员上下文或调试模式之外的内部故障详细信息，并且`with_body`会替换正文，同时保留状态代码和消息头，例如`Retry-After`：
+
+```rust
+use laravel::errors;
+use laravel::validation::InvalidInput;
+use serde_json::json;
+
+errors.respond(|response, error, request| {
+    if !request.expects_json() {
+        return response;
+    }
+
+    let status = response.status();
+
+    let mut body = json!({
+        "type": "about:blank",
+        "title": status.canonical_reason().unwrap_or("Error"),
+        "status": status.as_u16(),
+        "detail": errors::public_message(error),
+    });
+
+    if let Some(invalid) = error.downcast_ref::<InvalidInput>() {
+        body["errors"] = json!(invalid);
+    }
+
+    response
+        .with_body(Json(body))
+        .with_header("content-type", "application/problem+json")
+});
+```
+
+要仅检查或重新格式化特定路由上的渲染错误，请在路由中间件内调用`response.error()`。当错误处理函数呈现响应时，它返回`Some(&laravel::Error)`，对于正常响应，它返回`None`。不匹配的`404`和`405`请求跳过路由中间件，因此当你希望在整个 API 中使用一种格式时，请优先选择`errors.respond`。
 
 <a name="keeping-input-out-of-old-input"></a>
 ### 保留旧输入中的输入
@@ -479,11 +530,12 @@ errors.dont_flash(["ssn", "card.number", "card.cvc"]);
 
 | 方法 | 退货 |
 | --- | --- |
-| `status()` | 其状态码，如`StatusCode::PAYMENT_REQUIRED`。 |
+| `status()` | 其状态码（例如`StatusCode::PAYMENT_REQUIRED`）。|
 | `is::<PaymentError>()` | 是否是`PaymentError`。 |
 | `downcast_ref::<PaymentError>()` | 如果底层错误属于`PaymentError`类型，这里就是该错误。 |
 | `chain()` | 它的上下文消息，后面是错误及其原因。 |
-| `location()` | 创建的位置，如`src/http/handlers/orders.rs:42:31`。 |
+| `location()` | 创建位置（例如`src/http/handlers/orders.rs:42:31`）。|
+| `frames()` | 结构化堆栈`Frame`值（`function`、`file`、`line`、`column`、`in_app`）、最近调用的第一个，或来自`location()`的单个帧。|
 
 <a name="testing-errors"></a>
 ## 测试错误

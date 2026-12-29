@@ -39,9 +39,9 @@ docker run --rm -p 4318:4318 -p 16686:16686 jaegertracing/jaeger
 | --- | --- |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | 将跟踪发送到的基础 URL。 Laravel 追加`/v1/traces`。 |
 | `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` | 要将跟踪发送到的完整 URL，而不是将`/v1/traces`附加到基础 URL。 |
-| `OTEL_EXPORTER_OTLP_HEADERS`, `OTEL_EXPORTER_OTLP_TRACES_HEADERS` | 要包含的请求标头，例如 API 密钥：`x-api-key=secret`。 |
+| `OTEL_EXPORTER_OTLP_HEADERS`, `OTEL_EXPORTER_OTLP_TRACES_HEADERS` | 请求包含的消息头（例如 API 密钥：`x-api-key=secret`）。|
 | `OTEL_SERVICE_NAME` | 您的跟踪工具将跟踪分组到的服务名称。默认为`APP_NAME`。 |
-| `OTEL_RESOURCE_ATTRIBUTES` | 附加服务属性，如`deployment.environment.name=production`。 |
+| `OTEL_RESOURCE_ATTRIBUTES` | 附加服务属性（例如`deployment.environment.name=production`）。|
 | `OTEL_SDK_DISABLED` | 设置为`true`可禁用导出而不删除端点配置。 |
 
 Laravel 在后台批处理和导出跨度，因此传入请求永远不会等待您的跟踪工具。如果该工具无法访问，您的应用程序将继续运行并记录警告。在控制台命令退出或服务器关闭之前，Laravel 会导出所有仍在等待的 Span。在配置端点之前，Laravel 根本不会记录跨度，因此跟踪不会给您的应用程序带来任何成本。
@@ -77,19 +77,19 @@ Laravel 按照 OpenTelemetry 的语义约定命名每个范围并附加属性：
 
 | 跨度 | 名称 |
 | --- | --- |
-| 每个HTTP请求，除了[健康路由](routing.md#the-health-route) | 方法和路由，例如`GET /users/{user}`或`HTTP`以及标准方法之外的方法的路由 |
-| 每个[控制台命令](console.md)，除了[长时间运行的命令](console.md#long-running-commands) | 命令名称，如`reports:generate` |
+| 每个 HTTP 请求，除了[健康路由](routing.md#the-health-route) | 方法和路由（`GET /users/{user}`），或`HTTP`和标准方法之外的方法的路由 |
+| 每个[控制台命令](console.md)，除了[长时间运行的命令](console.md#long-running-commands) | 命令名称（`reports:generate`） |
 | 每次尝试[队列任务](queues.md) | 任务名称 |
 | 每个[计划任务](scheduling.md) | 任务名称 |
 | 每个[勾选](tasks.md#ticks) | 周期性任务的名字 |
 | 每个[后台任务](tasks.md#background-work)以`r.Background`或`laravel.Background`开头 | `background` |
-| 每前进一个[工作流程运行](workflows.md#how-a-run-advances) | `workflow`和工作流程名称，如`workflow orders.checkout` |
-| 每次尝试[工作流程步骤](workflows.md#steps) | `step`和步骤名称，如`step charge card` |
-| 每次尝试[传出 HTTP 请求](http-client.md) | HTTP 方法，例如`GET`或`HTTP` |
-| 每[数据库](database.md)条查询 | SQL操作和表，如`SELECT orders`，或者无表适用时单独操作 |
+| 每前进一个[工作流运行](workflows.md#how-a-run-advances) | `workflow`和工作流名称（`workflow orders.checkout`） |
+| 每次尝试[工作流步骤](workflows.md#steps) | `step`和步骤名称（`step charge card`） |
+| 每次尝试[传出 HTTP 请求](http-client.md) | HTTP 方法（`GET`）或`HTTP` |
+| 每[数据库](database.md)条查询 | SQL 操作和表（`SELECT orders`），或无表适用时单独操作 |
 | 每个[数据库事务](database.md#transactions)开始、提交或回滚 | `BEGIN`、`COMMIT`或`ROLLBACK` |
-| 每[缓存](cache.md)次操作 | 操作名称，如`cache.get` |
-| 每个[Redis](redis.md)命令、管道或事务 | 命令名称，如`GET`、`PIPELINE`、`MULTI` |
+| 每[缓存](cache.md)次操作 | 操作名称（`cache.get`） |
+| 每个[Redis](redis.md)命令、管道或事务 | 命令名称（`GET`）或`PIPELINE`或`MULTI` |
 | 每[电子邮件](mail.md#tracing-and-logging)个渲染并发送 | `mail.render`或`mail.send` |
 | 每[短信](sms.md)个已发送 | `sms.send` |
 
@@ -103,16 +103,16 @@ Laravel 按照 OpenTelemetry 的语义约定命名每个范围并附加属性：
 痕迹通常会离开您的基础设施以供托管工具使用，因此 Laravel 不会让您的用户数据接触到这些痕迹。 Span 永远不会包含绑定的查询参数、Redis 命令参数、缓存值、电子邮件地址、主题和正文、电话号码和 SMS 消息文本或传出请求响应的正文：
 
 - 查询的`db.query.text`是其 SQL，每个文字都替换为`?`，因此`where email = 'taylor@laravel.com'`导出为`where email = ?`。诸如`$1`之类的占位符将保留您所写的内容。
-- 传出请求的`url.full`省略任何用户名和密码，并将每个查询字符串值替换为`REDACTED`，因此`?token=abc`导出为`?token=REDACTED`。
-- 当 Laravel 自己的操作之一失败时，跨度会将失败类型记录为`error.type`和一个不包含任何数据的简短描述，例如`database error 22P02`表示 PostgreSQL 无法转换的值，`redis error WRONGTYPE`，`HTTP 404`，`timeout`，`cache decode failed`或`Resend rejected the email with HTTP 422`。相同的描述会替换请求、命令或任务跨度上的错误消息，这些请求、命令或任务跨度的错误包含这些故障之一，例如您返回为`fmt.Errorf("charge: %w", err)`的错误。
+- 传出请求的`url.full`省略任何用户名和密码，并将每个查询字符串值替换为`REDACTED`，因此`?token=abc`导出为`?token=REDACTED`。使用[`httpclient.RedactURL`](http-client.md#authentication)发送的请求（包括 Slackwebhooks 和交互回复）仅保留方案和主机。
+- 当 Laravel 自己的操作之一失败时，跨度会将失败类型记录为`error.type`以及不包含任何数据的简短描述，例如值 PostgreSQL 无法转换的`database error 22P02`、`redis error WRONGTYPE`、`HTTP 404`、`timeout`、`cache decode failed`或`Resend rejected the email with HTTP 422`。相同的描述会替换请求、命令或任务跨度上的错误消息，这些请求、命令或任务跨度的错误包含这些失败之一（例如，你返回为`fmt.Errorf("charge: %w", err)`的错误）。
 - JSON错误，可以引用它无法处理的值，记录为`JSON error`，将`error.type`设置为`json`。其中包括有效负载不再解码的队列任务、无法编码的 JSON 响应以及您自己的代码包装的任何`encoding/json`错误。
-- 您自己的代码中的任何其他错误都会保留其消息，例如`the payment gateway timed out`，并将`error.type`设置为`_OTHER`，因为您编写了该消息。
+- 你自己的代码中的任何其他错误都会保留其消息（如`the payment gateway timed out`），并将`error.type`设置为`_OTHER`，因为你编写了该消息。
 
 完整的错误仍然会到达您的日志和[错误报告](errors.md#reporting-errors)，因此您可以准确地看到那里出了什么问题。
 
 Laravel 自己的日志行仅导出 ID、计数、持续时间、状态、名称和错误作为跨事件的简短描述，并且日志邮件和 SMS 传输的每条消息的预览单独保留在您的日志中。第三方包通过`slog`记录的行也会保留在您的日志中，因为 Laravel 无法分辨它们引用的内容。您自己记录的行会在编写时导出，URL 路径、路由参数和缓存键也是如此，因此请保密。
 
-当查询返回行（例如使用`QueryContext`）时，其跨度保持打开状态，直到行关闭，因此跨度涵盖了读取它们所花费的时间。 Redis Spans 还记录服务器的地址、端口和数据库编号，以便您可以判断哪台服务器运行的命令速度较慢。
+当查询返回行（例如，带有`QueryContext`）时，其跨度保持打开状态，直到行关闭，因此跨度涵盖了读取它们所花费的时间。Redis Spans 还记录服务器的地址、端口和数据库编号，以便你可以判断哪台服务器运行的命令速度较慢。
 
 当启用 OpenTelemetry 跟踪时，JSON 日志行还包括活动范围的`trace_id`和`span_id`，因此日志工具可以直接链接到跟踪。
 
@@ -150,7 +150,7 @@ func PopularPosts(ctx context.Context, user models.User) ([]models.Post, error) 
 }
 ```
 
-一个span只记录你传递给`tracing.Start`的属性。您可以传递键值对，如`slog`（`"user.id", user.ID`）、`slog.Attr`值或OpenTelemetry`attribute.KeyValue`值。此跨度记录用户的 ID，而用户的电子邮件地址等敏感字段不会被您跟踪。返回的`tracing.Span`是OpenTelemetry的`trace.Span`的别名，因此您可以使用`span.SetAttributes`在工作进行时添加属性，或者使用`span.SetStatus(codes.Error, err.Error())`将跨度标记为失败。
+一个 span 只记录你传递给`tracing.Start`的属性。你可以传递键值对，例如`slog`（`"user.id", user.ID`）、`slog.Attr`值或 OpenTelemetry`attribute.KeyValue`值。此跨度记录用户的 ID，而用户的邮箱地址等敏感字段不会被你跟踪。返回的`tracing.Span`是 OpenTelemetry 的`trace.Span`的别名，因此你可以使用`span.SetAttributes`在工作进行时添加属性，或者使用`span.SetStatus(codes.Error, err.Error())`将跨度标记为失败。
 
 您在某个范围的上下文中[日志](logging.md)处于或高于您配置的日志级别的任何消息都会作为事件附加到该范围。您以[`task`套餐](tasks.md)运行的工作，以及以`r.Background`或`laravel.Background`开始的[背景工作](context.md#background-work)，将保留在开始它的范围内。
 
@@ -171,6 +171,16 @@ func refresh(ctx context.Context) error {
 ## 跨服务的跟踪
 
 当一项服务调用另一项服务时，Laravel 使用 W3C 跟踪上下文标头自动传播跟踪。携带`traceparent`标头的传入请求会继续上游跟踪，每个[传出 HTTP 请求](http-client.md)发送一个`traceparent`标头，以便下游服务可以加入您的跟踪。
+
+如果你的应用直接服务公共流量，客户端可以选择跟踪 ID 并影响请求 Laravel 样本。要忽略传入的`traceparent`和`tracestate`消息头，请在`bootstrap/app.go`中的`Configure`回调中设置`IgnoreIncomingTraces`：
+
+```go
+Configure: func(cfg *config.Config, _ *config.Env) {
+	cfg.Tracing.IgnoreIncomingTraces = true
+},
+```
+
+Laravel 仍然使用请求上下文中已有的任何范围。否则，它将开始一个新的跟踪。传出请求会继续该跟踪。
 
 [队列任务](queues.md)还会继续跟踪调度它的请求或命令，即使另一台服务器上的工作人员正在处理该任务。 [链条](queues.md#job-chains)中的每个任务都会延续之前任务的踪迹。同样，当[调度程序](scheduling.md)运行计划的控制台命令时，Laravel 会将该命令的跨度链接到计划任务下方，以便整个`schedule:run`出现在单个跟踪中。因为`schedule:work`是一个长时间运行的命令，没有自己的跨度，所以它执行的每个任务都会启动自己的跟踪，并在其下方链接该任务的命令。 Laravel 通过`TRACEPARENT`和`TRACESTATE`环境变量传递跟踪上下文，因此读取这些变量的外部程序或 shell 命令会自动加入相同的跟踪。
 

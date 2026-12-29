@@ -7,6 +7,7 @@
     - [Svelte](#svelte)
     - [Vue](#vue)
     - [Livewire](#livewire)
+    - [Agent Kit](#agent-kit)
 - [Starter Kit Customization](#starter-kit-customization)
     - [React](#react-customization)
     - [Svelte](#svelte-customization)
@@ -16,6 +17,7 @@
     - [Enabling and Disabling Features](#enabling-and-disabling-features)
     - [Customizing User Creation and Password Reset](#customizing-actions)
     - [Two-Factor Authentication](#two-factor-authentication)
+    - [Passkeys](#passkeys)
     - [Rate Limiting](#rate-limiting)
 - [Teams](#teams)
 - [WorkOS AuthKit Authentication](#workos)
@@ -98,6 +100,15 @@ Our Livewire starter kit provides the perfect starting point for building Larave
 Livewire is a powerful way of building dynamic, reactive, frontend UIs using just PHP. It's a great fit for teams that primarily use Blade templates and are looking for a simpler alternative to JavaScript-driven SPA frameworks like React, Svelte, and Vue.
 
 The Livewire starter kit utilizes Livewire, Tailwind, and the [Flux UI](https://fluxui.dev) component library.
+
+<a name="agent-kit"></a>
+### Agent Kit
+
+[Agent Kit](/docs/{{version}}/agent-kit) is a starter kit for building AI agents that work in Slack, Telegram, and GitHub. Unlike the other starter kits, it doesn't include a web frontend or user authentication. You may create an Agent Kit application using Composer:
+
+```shell
+composer create-project laravel/agent-kit my-agent
+```
 
 <a name="starter-kit-customization"></a>
 ## Starter Kit Customization
@@ -400,6 +411,9 @@ use Laravel\Fortify\Features;
         'confirm' => true,
         'confirmPassword' => true,
     ]),
+    Features::passkeys([
+        'confirmPassword' => true,
+    ]),
 ],
 ```
 
@@ -449,6 +463,13 @@ public function create(array $input): User
 Starter kits include built-in two-factor authentication (2FA), allowing users to secure their accounts using any TOTP-compatible authenticator app. 2FA is enabled by default via `Features::twoFactorAuthentication()` in your application's `config/fortify.php` configuration file.
 
 The `confirm` option requires users to verify a code before 2FA is fully enabled, while `confirmPassword` requires password confirmation before enabling or disabling 2FA. For more details, see [Fortify's two-factor authentication documentation](/docs/{{version}}/fortify#two-factor-authentication).
+
+<a name="passkeys"></a>
+### Passkeys
+
+Starter kits include built-in passkey support, allowing users to sign in with Face ID, Touch ID, Windows Hello, or a hardware security key instead of a password. Passkeys are enabled by default via `Features::passkeys()` in your application's `config/fortify.php` configuration file.
+
+The `confirmPassword` option requires password confirmation before a user registers or deletes a passkey. For more details, see [Fortify's passkeys documentation](/docs/{{version}}/fortify#passkeys).
 
 <a name="rate-limiting"></a>
 ### Rate Limiting

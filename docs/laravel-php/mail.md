@@ -1028,6 +1028,9 @@ Mail::to($request->user())
     ->later(now()->plus(minutes: 10), new OrderShipped($order));
 ```
 
+> [!WARNING]
+> Amazon SQS 排队服务最长延迟时间为 15 分钟。
+
 <a name="pushing-to-specific-queues"></a>
 #### 推送到特定队列
 

@@ -1,14 +1,16 @@
 # Laravel Rust
 
-English documentation for Laravel Rust v0.1.5. The Chinese edition is a Dawn translation.
+English documentation for Laravel Rust v0.7.0. The Chinese edition is a Dawn translation.
 
-[Laravel Rust](https://laravel.com/rust) · [Versioned source](https://github.com/laravel/rust-framework/tree/v0.1.5/docs) · [MIT License](/licenses/laravel-rust.txt) · © Laravel Holdings Inc.
+[Laravel Rust](https://laravel.com/rust) · [Versioned source](https://github.com/laravel/rust-framework/tree/v0.7.0/docs) · [MIT License](/licenses/laravel-rust.txt) · © Laravel Holdings Inc.
 
 ## Getting Started
 
 | Guide |
 |---|
 | [Installation](installation.md) |
+| [Upgrading](upgrading.md) |
+| [Upgrade Guide](upgrade.md) |
 | [Development](development.md) |
 | [Configuration](configuration.md) |
 | [Directory Structure](structure.md) |
@@ -62,6 +64,7 @@ English documentation for Laravel Rust v0.1.5. The Chinese edition is a Dawn tra
 | [Feature Flags](feature-flags.md) |
 | [File Storage](filesystem.md) |
 | [HTTP Client](http-client.md) |
+| [Localization](localization.md) |
 | [Package Development](packages.md) |
 | [Processes](processes.md) |
 | [Queues](queues.md) |
@@ -96,12 +99,20 @@ English documentation for Laravel Rust v0.1.5. The Chinese edition is a Dawn tra
 | Guide |
 |---|
 | [Authentication](authentication.md) |
+| [Two-Factor Authentication](two-factor-authentication.md) |
+| [API Authentication](api-authentication.md) |
 | [Authorization](authorization.md) |
 | [Email Verification](verification.md) |
 | [Encryption](encryption.md) |
 | [Hashing](hashing.md) |
 | [Resetting Passwords](passwords.md) |
 | [Social Login](social-login.md) |
+
+## AI
+
+| Guide |
+|---|
+| [AI SDK](ai.md) |
 
 ## Communication
 

@@ -12,6 +12,7 @@
     - [下载文件](#downloading-files)
     - [文件网址](#file-urls)
     - [临时网址](#temporary-urls)
+    - [文件路径](#file-paths)
     - [文件元数据](#file-metadata)
 - [存储文件](#storing-files)
     - [流式传输大文件](#streaming-large-files)
@@ -92,7 +93,7 @@ filesystems.add_disk(
 
 存储桶的可见性适用于其所有文件。公共存储桶中的文件由存储桶的公共域提供[公共网址](#file-urls)，而私有存储桶中的文件只能通过签名的[临时网址](#temporary-urls)访问（有效期最长为 7 天）。如果您的应用程序同时存储公共文件和私有文件，请附加一个私有存储桶作为默认磁盘，并附加一个名为`public`的公共存储桶。
 
-要从 Laravel Cloud 外部连接到 Laravel Cloud 存储桶，例如在本地开发期间，请使用仪表板中的存储桶名称、端点和访问密钥在`src/config/filesystems.rs`中注册`LaravelCloudDisk`（对于私有存储桶，请省略`.public_url(..)`）：
+要从 Laravel Cloud 外部连接到 Laravel Cloud 存储桶（例如，在本地开发期间），请使用控制台中的存储桶名称、端点和访问密钥在`src/config/filesystems.rs`中注册`LaravelCloudDisk`（对于私有存储桶，请省略`.public_url(..)`）：
 
 ```rust
 // src/config/filesystems.rs
@@ -139,9 +140,11 @@ AWS_USE_PATH_STYLE_ENDPOINT=true
 AWS_URL=https://cdn.example.com
 ```
 
-`AWS_URL`设置[公共文件 URL](#file-urls)的基础URL，例如CDN域名。您的存储桶的策略控制文件是否可公开读取； Laravel 从不更改对象 ACL，因此为私有存储桶生成公共 URL 不会公开该文件。
+`AWS_URL`设置[公共文件 URL](#file-urls)的基础 URL，例如 CDN 域名。你的存储桶的策略控制文件是否可公开读取；Laravel 永远不会更改对象 ACL，因此为私有存储桶生成公共 URL 不会公开该文件。
 
-如需配置额外的S3存储桶，请在`src/config/filesystems.rs`中添加`S3Disk`。您可以连动`credentials`、`endpoint`、`path_style`、`public_url`来自定义磁盘：
+设置`AWS_PREFIX`以前缀存储文件。对于`AWS_PREFIX=team`，写入`reports/may.pdf`创建对象`team/reports/may.pdf`。公共和临时 URL 包括`team/`，而列表则返回`reports/may.pdf`。
+
+如需配置其他磁盘，请在`src/config/filesystems.rs`中添加`S3Disk`：
 
 ```rust
 use laravel::config::filesystems::S3Disk;
@@ -149,6 +152,7 @@ use laravel::config::filesystems::S3Disk;
 filesystems.add_disk(
     "documents",
     S3Disk::new("acme-documents", "eu-west-1")
+        .prefix("team")
         .credentials(
             env.get::<String>("DOCS_AWS_ACCESS_KEY_ID").unwrap_or_default(),
             env.get::<String>("DOCS_AWS_SECRET_ACCESS_KEY").unwrap_or_default(),
@@ -159,10 +163,86 @@ filesystems.add_disk(
 );
 ```
 
+<a name="s3-timeouts"></a>
+#### 超时
+
+默认情况下，S3 磁盘最多等待 3.1 秒才能打开连接，并且一旦连接，就没有请求超时。要限制 S3 操作可以等待的时间，请将`connect_timeout`和`timeout`链接到你的`S3Disk`配置上：
+
+```rust
+use laravel::config::filesystems::S3Disk;
+use laravel::time::ToSpan;
+
+filesystems.add_disk(
+    "documents",
+    S3Disk::new("acme-documents", "eu-west-1")
+        .connect_timeout(5.seconds())
+        .timeout(30.seconds()),
+);
+```
+
+`timeout` 限制适用于每个单独的请求尝试（AWS 开发工具包会自动重试超时尝试），并包括上传文件内容所花费的时间，因此请选择一个足够大的值来满足最大上传次数。
+
+<a name="s3-encryption-and-storage-class"></a>
+#### 加密与存储类别
+
+如果你的存储桶的策略拒绝不请求服务器端加密的上传，则默认 S3 磁盘的每次写入都会失败并显示`AccessDenied`。要请求对磁盘存储的每个文件进行加密，请将`server_side_encryption`链接到你的`S3Disk`配置。你还可以选择用于加密文件的 KMS 密钥，并为你很少阅读的文件选择更便宜的存储类别：
+
+```rust
+use laravel::config::filesystems::S3Disk;
+
+filesystems.add_disk(
+    "uploads",
+    S3Disk::new("acme-uploads", "eu-west-1")
+        .server_side_encryption("aws:kms")
+        .kms_key_id("alias/uploads")
+        .bucket_key_enabled()
+        .storage_class("STANDARD_IA"),
+);
+```
+
+如果你希望使用 S3 管理的密钥，请将`AES256`传递给`server_side_encryption`并省略`kms_key_id`和`bucket_key_enabled`。`bucket_key_enabled`方法打开 S3 Bucket Key，通过减少对 KMS 的请求来降低 KMS 成本。
+
+磁盘将这些选项应用于其写入和复制的文件以及[临时上传网址](#temporary-urls)。对于这些 URL，选项是`upload.headers`的一部分，因此 S3 会拒绝将它们排除在外的上传。
+
+<a name="s3-client"></a>
+#### 使用 S3 客户端
+
+S3 的功能超出了磁盘的功能，例如更改已上传文件的`Cache-Control`消息头。对于这些请求，请调用`s3_bucket`以获取磁盘自己的 AWS SDK 客户端及其存储桶名称。`key`方法将磁盘上的路径转换为对象键，包括磁盘的前缀。从`laravel::storage::aws_sdk_s3`导入 SDK 类型，以便你的代码始终与 Laravel 使用的 SDK 版本匹配：
+
+```rust
+use laravel::storage;
+use laravel::storage::aws_sdk_s3::types::{
+    MetadataDirective, ServerSideEncryption, StorageClass,
+};
+
+let uploads = storage::disk("uploads")?.s3_bucket().await?;
+
+let key = uploads.key("photos/hero.jpg")?;
+
+uploads
+    .client
+    .copy_object()
+    .bucket(&uploads.bucket)
+    .key(&key)
+    .copy_source(format!("{}/{key}", uploads.bucket))
+    .metadata_directive(MetadataDirective::Replace)
+    .cache_control("max-age=31536000")
+    .content_type("image/jpeg")
+    .server_side_encryption(ServerSideEncryption::AwsKms)
+    .ssekms_key_id("alias/uploads")
+    .storage_class(StorageClass::StandardIa)
+    .send()
+    .await?;
+```
+
+客户端完全发送你构建的请求，无需磁盘的加密和存储类别。此示例再次设置它们以及内容类型，因为 S3 在替换文件的元数据时不会保留它们。S3 还期望`copy_source`进行 URL 编码，因此如果你的路径包含空格或其他特殊字符，请对密钥进行编码。
+
+对于不在 S3 上的磁盘，`s3_bucket`方法返回错误，包括测试中的[模拟的](#testing)磁盘。
+
 <a name="read-through-disks"></a>
 ### 通读磁盘
 
-将文件从一个磁盘迁移到另一个磁盘时（例如从本地存储移动到 S3），直读磁盘可让您的应用程序在转换期间保持在线状态。读取首先检查主磁盘，如果未命中，则回退到辅助磁盘，而写入始终以主磁盘为目标：
+将文件从一个磁盘迁移到另一个磁盘时（例如，从本地存储移动到 S3），直读磁盘可让你的应用在转换期间保持在线状态。读取首先检查主磁盘，如果未命中，则回退到辅助磁盘，而写入始终以主磁盘为目标：
 
 ```rust
 use laravel::config::filesystems::ReadThroughDisk;
@@ -203,7 +283,7 @@ storage::disk("s3")?
 <a name="on-demand-disks"></a>
 ### 按需磁盘
 
-当您需要配置中未定义的磁盘时（例如传递给控制台命令的目录），请使用`storage::build`动态构建一个：
+当你需要一个配置中未定义的磁盘时（例如，传递给控制台命令的目录），请使用`storage::build`动态构建一个：
 
 ```rust
 use laravel::config::filesystems::LocalDisk;
@@ -324,6 +404,18 @@ let url = storage::temporary_url("invoices/1.pdf", 5.minutes()).await?;
 
 在本地磁盘上，Laravel 用`APP_KEY`对 URL 进行签名，并从磁盘的[安装](#the-public-disk)提供服务。在 S3 和 Laravel Cloud 上，预签名 URL 将浏览器直接定向到您的存储桶。
 
+要生成一个临时 URL，告诉浏览器下载文件而不是显示文件，请在`storage::download`响应上调用`temporary_url`。你还可以使用`name`建议文件名并使用`content_type`设置文件的 MIME 类型：
+
+```rust
+let url = storage::download("invoices/1.pdf")?
+    .name("Invoice.pdf")
+    .content_type("application/pdf")
+    .temporary_url(5.minutes())
+    .await?;
+```
+
+对于内联预览，请改用`storage::response("invoices/1.pdf")?`。
+
 您还可以使用`temporary_upload_url`让浏览器直接上传到磁盘（避免通过 S3 或 Laravel Cloud 上的应用程序服务器路由视频等大文件），它返回签名的 URL、HTTP 方法和所需的标头：
 
 ```rust
@@ -331,6 +423,33 @@ let upload = storage::temporary_upload_url("incoming/video.mp4", 5.minutes()).aw
 
 // Send upload.url, upload.method, and upload.headers to the browser...
 ```
+
+要要求浏览器发送特定的`Content-Type`消息头，请使用`temporary_upload_url_with_type`：
+
+```rust
+let upload = storage::temporary_upload_url_with_type(
+    "incoming/video.mp4", 5.minutes(), "video/mp4",
+).await?;
+```
+
+此 URL 需要`Content-Type: video/mp4`消息头，但客户端即使在上传文本文件时也可以发送该消息头。如果你的应用仅接受 MP4 视频，请在处理之前验证上传的文件。
+
+<a name="file-paths"></a>
+### 文件路径
+
+一些工具（例如图像处理库或命令行程序）只能处理磁盘上的真实文件。对于本地磁盘，`path`方法返回文件在文件系统中的路径，传入空路径时则返回磁盘根目录。对于 S3 或 Laravel Cloud 存储桶等非本地磁盘，该方法返回`None`，此时应直接读取文件的字节内容：
+
+```rust
+use laravel::storage;
+
+if let Some(path) = storage::disk("local")?.path("imports/orders.csv")? {
+    // Hand `path` to a program that reads files...
+}
+```
+
+`storage::path`功能对默认磁盘的作用相同。
+
+[通读磁盘](#read-through-disks)返回其主磁盘的路径，即使对于迄今为止仅在其后备中存在的文件也是如此，而[模拟的](#testing)磁盘返回其临时目录内的路径。该文件及其父目录都必须存在，因此在将路径传递给写入该目录的程序之前，请确保该目录存在（例如使用`make_directory`）。Laravel 自己的读取和写入拒绝通向磁盘根目录之外的符号链接，但你提供路径的程序会跟随它。
 
 <a name="file-metadata"></a>
 ### 文件元数据
@@ -414,7 +533,7 @@ local.move_to_disk_as(&s3, "reports/annual.pdf", "archive/annual.pdf").await?;
 <a name="file-uploads"></a>
 ### 文件上传
 
-用户上传的头像和文档等到达[验证表单](validation.md#files)上的`UploadedFile`字段。调用`.store(directory)`将文件保存为随机生成的文件名，扩展名源自其内容。 `store`返回存储的路径，以便您可以将其保存在数据库中：
+用户上传（头像、文档等）作为[验证表格](validation.md#files)上的`UploadedFile`字段到达。调用`.store(directory)`将文件保存为随机生成的文件名，扩展名源自其内容。`store`返回存储的路径，以便你可以将其保存在数据库中：
 
 ```rust
 use laravel::http::UploadedFile;
@@ -471,6 +590,31 @@ pub async fn update(
 use laravel::storage;
 
 storage::delete("avatars/1.png").await?;
+```
+
+要一次删除多个文件，请将其路径传递给`delete_many`。在 S3 和 Laravel Cloud 磁盘上，每个请求最多删除 1,000 个文件：
+
+```rust
+storage::delete_many([
+    "reports/january.csv",
+    "reports/february.csv"
+]).await?;
+```
+
+如果某些文件无法删除，Laravel 仍然会删除其他文件并返回`storage::DeleteFailed`错误，其中列出了每个剩余路径及其原因：
+
+```rust
+use laravel::storage::{self, DeleteFailed};
+
+if let Err(error) = storage::delete_many(&paths).await {
+    let Some(failed) = error.downcast_ref::<DeleteFailed>() else {
+        return Err(error);
+    };
+
+    for (path, reason) in failed.failures() {
+        tracing::warn!("{path} is still on the disk: {reason:#}");
+    }
+}
 ```
 
 <a name="directories"></a>

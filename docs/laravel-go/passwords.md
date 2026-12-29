@@ -172,7 +172,7 @@ func ResetPassword(r *web.Request) *web.Response {
 <a name="logging-the-user-in-after-a-reset"></a>
 ### 重置后让用户登录
 
-`ResetPassword`不让用户登录。要让他们登录而不是将他们发送到登录页面，请将`ResetPassword`返回的用户传递给`auth.Login`：
+`ResetPassword`不让用户登录。要登录而不是将他们发送到登录页面，请将`ResetPassword`返回的用户传递给`auth.LoginWithTwoFactor`，因此启用[双因素认证](two-factor-authentication.md)的用户仍然需要输入代码：
 
 ```go
 func ResetPassword(r *web.Request) *web.Response {
@@ -186,7 +186,7 @@ func ResetPassword(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	if err := auth.Login(r, user, false); err != nil {
+	if err := auth.LoginWithTwoFactor(r, user, false); err != nil {
 		return web.Fail(err)
 	}
 

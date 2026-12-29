@@ -47,6 +47,9 @@ The Laravel query builder uses PDO parameter binding to protect your application
 > [!WARNING]
 > PDO does not support binding column names. Therefore, you should never allow user input to dictate the column names referenced by your queries, including "order by" columns.
 
+> [!WARNING]
+> Only the value of a where clause is bound as a query parameter. When passing user input to a method that accepts both an operator and a value, such as `whereNot`, `whereRelation`, or `wherePivot`, you should always specify the operator explicitly. For example, use `whereNot('email', '=', $email)` instead of `whereNot('email', $email)`. When the operator is omitted, these methods may interpret a value such as `<>` as the operator.
+
 <a name="running-database-queries"></a>
 ## Running Database Queries
 
@@ -615,6 +618,14 @@ $products = DB::table('products')
         $query->where('clearance', true)
             ->orWhere('price', '<', 10);
         })
+    ->get();
+```
+
+The `whereNot` and `orWhereNot` methods also accept a column, operator, and value:
+
+```php
+$users = DB::table('users')
+    ->whereNot('email', '=', $email)
     ->get();
 ```
 
@@ -1587,6 +1598,15 @@ Alternatively, you may use the `lockForUpdate` method. A "for update" lock preve
 DB::table('users')
     ->where('votes', '>', 100)
     ->lockForUpdate()
+    ->get();
+```
+
+When using PostgreSQL, you may use the `lockForNoKeyUpdate` method to acquire a weaker "for no key update" lock. This lock still prevents the selected records from being modified, but it does not block inserts into other tables whose foreign keys reference those records. On other databases, this method behaves the same as `lockForUpdate`:
+
+```php
+DB::table('users')
+    ->where('votes', '>', 100)
+    ->lockForNoKeyUpdate()
     ->get();
 ```
 

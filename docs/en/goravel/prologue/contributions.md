@@ -1,15 +1,6 @@
 # Contribution Guide
 
-Goravel welcomes rich and diverse contributions from different talents, such as coding, translations, articles, tutorials, etc. After completing two features(5 `Good First Issue` == 1 `Feature`), you will be recognized as a core contributor. By completing one feature every three months, you can maintain this status.
-
-Let's make Goravel more efficient together!
-
-## Reward
-
-- Core developers will be eligible for benefits when Goravel benefits in the future.
-- After completing a `Feature`, you will receive an official Goravel T-Shirt, with a maximum of 1 per major version release cycle. (PS: Because of the difference of country, you may need to help us to find a suitable supplier.)
-
-<p align="left"><img src="/goravel-assets/t-shirt.jpg" width="500"></p>
+Goravel welcomes rich and diverse contributions from different talents, such as coding, translations, articles, tutorials, etc. To send a change, open a pull request in the matching repository of the [goravel](https://github.com/goravel) organization on GitHub, such as `goravel/framework` for the framework or `goravel/docs` for these docs.
 
 ## Core Developers
 
@@ -62,6 +53,14 @@ Let's make Goravel more efficient together!
 <a href="https://github.com/president-tuychiyev" target="_blank"><img src="https://avatars.githubusercontent.com/u/68532523?v=4" width="48" height="48"></a>
 <a href="https://github.com/eddyjj92" target="_blank"><img src="https://avatars.githubusercontent.com/u/96251056?v=4" width="48" height="48"></a>
 <a href="https://github.com/codedsultan" target="_blank"><img src="https://avatars.githubusercontent.com/u/86793301?v=4" width="48" height="48"></a>
+<a href="https://github.com/u-wlkjyy" target="_blank"><img src="https://avatars.githubusercontent.com/u/169548967?v=4" width="48" height="48"></a>
+<a href="https://github.com/protibimbok" target="_blank"><img src="https://avatars.githubusercontent.com/u/33311165?v=4" width="48" height="48"></a>
+<a href="https://github.com/darakanoit" target="_blank"><img src="https://avatars.githubusercontent.com/u/44018664?v=4" width="48" height="48"></a>
+<a href="https://github.com/tinpont" target="_blank"><img src="https://avatars.githubusercontent.com/u/3940642?v=4" width="48" height="48"></a>
+<a href="https://github.com/JGamboa" target="_blank"><img src="https://avatars.githubusercontent.com/u/4482664?v=4" width="48" height="48"></a>
+<a href="https://github.com/cceglia" target="_blank"><img src="https://avatars.githubusercontent.com/u/485592?v=4" width="48" height="48"></a>
+<a href="https://github.com/MoussaabBadla" target="_blank"><img src="https://avatars.githubusercontent.com/u/106885435?v=4" width="48" height="48"></a>
+<a href="https://github.com/viftode4" target="_blank"><img src="https://avatars.githubusercontent.com/u/37593074?v=4" width="48" height="48"></a>
 
 </div>
 
@@ -131,6 +130,9 @@ You can find or create an issue in [Issue List](https://github.com/goravel/gorav
 | [goravel/mysql](https://github.com/goravel/mysql)                     | The MySQL driver of Database module                                 |
 | [goravel/sqlserver](https://github.com/goravel/sqlserver)             | The SQLServer driver of Database module                             |
 | [goravel/sqlite](https://github.com/goravel/sqlite)                   | The SQLite driver of Database module                                |
+| [goravel/kafka](https://github.com/goravel/kafka)                     | The Kafka driver of Queue module                                    |
+| [goravel/slack](https://github.com/goravel/slack)                     | The Slack channel of Notification module                            |
+| [goravel/inertia](https://github.com/goravel/inertia)                 | The Inertia.js adapter for Goravel                                  |
 | [goravel/.github](https://github.com/goravel/.github)                 | [Community health file](https://docs.github.com/en/communities/setting-up-your-project-for-healthy-contributions/creating-a-default-community-health-file) |
 
 ## Agent Skills

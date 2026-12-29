@@ -10,6 +10,7 @@
     - [过滤关系](#filtered-relationships)
 - [查询相关模型](#querying-related-models)
 - [按相关模型过滤](#filtering-by-related-models)
+    - [按父模型筛选](#filtering-by-a-parent-model)
     - [按相关模型数量过滤](#filtering-by-the-number-of-related-models)
 - [预加载](#eager-loading)
     - [嵌套预加载](#nested-eager-loading)
@@ -44,9 +45,15 @@
 // models/post.go
 package models
 
-import "time"
+import (
+	"time"
+
+	"go.laravel.com/model"
+)
 
 type Post struct {
+	model.Model
+
 	ID          int64      `json:"id"`
 	UserID      int64      `json:"user_id"`
 	Title       string     `json:"title"`
@@ -64,7 +71,11 @@ type Post struct {
 // models/comment.go
 package models
 
+import "go.laravel.com/model"
+
 type Comment struct {
+	model.Model
+
 	ID       int64  `json:"id"`
 	PostID   int64  `json:"post_id"`
 	UserID   int64  `json:"user_id"`
@@ -90,7 +101,7 @@ import (
 func Show(r *web.Request) *web.Response {
 	post, err := model.Query[models.Post]().
 		With("user", "comments").
-		FromRoute(r, "post")
+		FromRoute(r)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -116,8 +127,8 @@ func Show(r *web.Request) *web.Response {
 | `model:"has_many"` | `[]Comment` | 外键引用该模型的模型 |
 | `model:"belongs_to"` | `*User` | 这个外键所指的模型 |
 | `model:"belongs_to_many"` | `[]Tag` | 连接表链接到该表的模型 |
-| `model:"has_one_through,through=car.owner"` | `*Owner` | 该模型通过另一种关系达到，例如机械师汽车的车主 |
-| `model:"has_many_through,through=environments.deployments"` | `[]Deployment` | 通过另一种关系达到的模型，例如项目环境的部署 |
+| `model:"has_one_through,through=car.owner"` | `*Owner` | 通过其他关联到达的模型（例如，机械师汽车的车主） |
+| `model:"has_many_through,through=environments.deployments"` | `[]Deployment` | 通过另一种关联达到的模型（例如，项目环境的部署） |
 | `model:"morph_to"` | `Commentable`、一个接口 | 该模型的类型和键列引用的模型，可能是多种类型之一 |
 | `model:"morph_one,name=imageable"` | `*Image` | 其类型和键列引用此模型的模型 |
 | `model:"morph_many,name=commentable"` | `[]Comment` | type 和 key 列引用此模型的模型 |
@@ -137,11 +148,13 @@ model: Post has no relationship "coments": its relationships are user, comments
 <a name="has-one-and-has-many"></a>
 ### 一对一与一对多
 
-`has_many`关系将模型连接到任意数量的相关行。例如，某个用户有很多帖子，每个帖子的`user_id`列保存的是该用户的ID。默认情况下，Laravel 期望相关表上的外键是该模型的类型名称（蛇形命名法）后跟`_id`，例如`User`对应`user_id`，`BlogPost`对应`blog_post_id`。要为应用程序中的`User`模型提供帖子，请添加一个字段：
+`has_many`关联将模型连接到任意数量的相关行。例如，某个用户有很多帖子，每个帖子的`user_id`列保存的是该用户的 ID。默认情况下，Laravel 期望相关表上的外键是该模型的类型名称（蛇形命名法）后跟`_id`（`User`为`user_id`，`BlogPost`为`blog_post_id`）。要为应用中的`User`模型提供帖子，请添加一个字段：
 
 ```go
 // models/user.go
 type User struct {
+	model.Model
+
 	ID    int64  `json:"id"`
 	Name  string `json:"name"`
 	Email string `json:"email"`
@@ -166,11 +179,13 @@ AuthoredPosts []Post `json:"authored_posts,omitzero" model:"has_many,foreign_key
 <a name="belongs-to"></a>
 ### 反向一对多关联
 
-`belongs_to`关系是`has_one`或`has_many`关系的另一方。它读取该模型上保存相关模型 ID 的外键列。默认情况下，外键是关系名称后跟`_id`，因此`User`读取为`user_id`。如果该列可以为空，例如帖子的`editor_id`，则将键字段设置为指针。没有编辑的帖子会加载 nil `Editor`：
+`belongs_to`关联是`has_one`或`has_many`关联的另一方。它读取该模型上保存关联模型 ID 的外键列。默认情况下，外键是关联名称后跟`_id`，因此`User`读取为`user_id`。如果该列可以为空（例如帖子的`editor_id`），则将键字段设置为指针。没有编辑的帖子会加载 nil `Editor`：
 
 ```go
 // models/post.go
 type Post struct {
+	model.Model
+
 	ID       int64  `json:"id"`
 	UserID   int64  `json:"user_id"`
 	EditorID *int64 `json:"editor_id"`
@@ -186,6 +201,8 @@ type Post struct {
 Author *User `json:"author,omitzero" model:"belongs_to,foreign_key=author_email,owner_key=email"`
 ```
 
+要查找用户撰写或编辑的帖子，请查看[按父模型过滤](#filtering-by-a-parent-model)部分。
+
 <a name="belongs-to-many"></a>
 ### 多对多关联
 
@@ -194,6 +211,8 @@ Author *User `json:"author,omitzero" model:"belongs_to,foreign_key=author_email,
 ```go
 // models/post.go
 type Post struct {
+	model.Model
+
 	ID int64 `json:"id"`
 	// ...
 
@@ -204,6 +223,8 @@ type Post struct {
 ```go
 // models/tag.go
 type Tag struct {
+	model.Model
+
 	ID   int64  `json:"id"`
 	Name string `json:"name"`
 
@@ -255,6 +276,8 @@ Roles []Role `json:"roles,omitzero" model:"belongs_to_many,table=role_user,paren
 ```go
 // models/user.go
 type User struct {
+	model.Model
+
 	ID int64 `json:"id"`
 	// ...
 
@@ -265,7 +288,7 @@ type User struct {
 
 `LatestOrder`保留ID最大的订单，`of_many=oldest`选择ID最小的订单。对于尚未下订单的用户，该字段保持为零。
 
-要按另一列进行选择，例如下订单的时间或费用是多少，请以`max:`或`min:`后命名该列。这些关系选择最近下的订单和最昂贵的订单：
+要按另一列（例如，何时下订单或花费多少）进行选择，请以`max:`或`min:`后命名该列。这些关联选择最近下的订单和最昂贵的订单：
 
 ```go
 LatestOrder  *Order `json:"latest_order,omitzero" model:"has_one,of_many=max:placed_at"`
@@ -274,18 +297,18 @@ LargestOrder *Order `json:"largest_order,omitzero" model:"has_one,of_many=max:pr
 
 如果两个订单价格相同，Laravel 会选择 ID 较大的订单，`min:`选择 ID 较小的订单。列为 NULL 的订单永远不会被挑选。 `morph_one`和[`has_one_through`](#has-many-through)关系也接受`of_many`。
 
-`has_one`与`of_many`的关系与任何其他`has_one`与`With`、`WithCount`和`WhereHas`的关系一样。条件适用于关系选择的顺序。例如，此查询查找最新订单仍处于待处理状态的用户，而不是有任何待处理订单的用户：
+`has_one`与`of_many`的关联与任何其他`has_one`与`With`、`WithCount`和`HasWhere`的关联一样。条件适用于关联选择的顺序。例如，此查询查找最新订单仍处于待处理状态的用户，而不是有任何待处理订单的用户：
 
 ```go
 waiting, err := model.Query[models.User]().
-	WhereHas("latest_order", func(q *model.Builder[models.Order]) *model.Builder[models.Order] {
+	HasWhere("latest_order", func(q *model.Builder[models.Order]) *model.Builder[models.Order] {
 		return q.WhereEq("status", "pending")
 	}).
 	With("latest_order").
 	Get(r)
 ```
 
-[受约束的预加载](#constraining-eager-loads)在 Laravel 挑选订单后也适用，因此`WithQuery("latest_order", ...)`仅当每个用户的最新订单满足条款时才加载该订单。如果你想要符合条件的订单中最新的订单，比如最新支付的订单，则给关系打[`scope`](#filtered-relationships)。 Laravel 在选择顺序之前应用范围。
+[受约束的急切负载](#constraining-eager-loads)在 Laravel 选择订单后也适用，因此`WithWhere("latest_order", ...)`只有在每个用户的最新订单满足条件时才加载该订单。如果你想要符合条件的订单中最新的订单，比如最新支付的订单，则给关联打[`scope`](#filtered-relationships)。Laravel 在挑选订单之前应用范围。
 
 <a name="has-many-through"></a>
 ### 远程一对一与远程一对多
@@ -295,6 +318,8 @@ waiting, err := model.Query[models.User]().
 ```go
 // models/project.go
 type Project struct {
+	model.Model
+
 	ID   int64  `json:"id"`
 	Name string `json:"name"`
 
@@ -306,6 +331,8 @@ type Project struct {
 ```go
 // models/environment.go
 type Environment struct {
+	model.Model
+
 	ID        int64  `json:"id"`
 	ProjectID int64  `json:"project_id"`
 	Name      string `json:"name"`
@@ -324,13 +351,13 @@ Car      *Car   `json:"car,omitzero" model:"has_one"`
 CarOwner *Owner `json:"car_owner,omitzero" model:"has_one_through,through=car.owner"`
 ```
 
-要通过中间模型选择多行之一，例如项目在任何环境中的最新部署，请将[`of_many`](#has-one-of-many)放在贯穿关系本身而不是中间模型的关系上：
+要通过中间模型选择多行之一（例如项目在任何环境中的最新部署），请将[`of_many`](#has-one-of-many)放在直通关联本身上，而不是中间模型的关联上：
 
 ```go
 LatestDeployment *Deployment `json:"latest_deployment,omitzero" model:"has_one_through,through=environments.deployments,of_many=latest"`
 ```
 
-您可以使用`With`、`WithCount`、`Has`、`WhereHas`和`model.Related`的直通关系，就像使用`has_many`或`has_one`关系一样。它的查询连接中间表，因此您还可以按该表的列进行过滤。例如，此查询仅读取项目的生产部署：
+你可以使用`With`、`WithCount`、`Has`、`HasWhere`和`model.Related`的直通关联，就像使用`has_many`或`has_one`关联一样。它的查询连接中间表，因此你还可以按该表的列进行过滤。例如，此查询仅读取项目的生产部署：
 
 ```go
 deployments, err := model.Related[models.Deployment](&project, "deployments").
@@ -338,7 +365,7 @@ deployments, err := model.Related[models.Deployment](&project, "deployments").
 	Get(r)
 ```
 
-through 关系是只读的，因为 Laravel 无法判断新部署应该属于哪个环境。相反，通过其环境创建部署，如`model.CreateRelated(r, &environment, "deployments", &deployment)`中。如果您通过项目的`deployments`关系调用`model.CreateRelated`，Laravel 会出现panic并指向您`Environment`的`deployments`关系。
+直通关联是只读的，因为 Laravel 无法判断新部署应该属于哪个环境。相反，通过其环境创建部署：`model.CreateRelated(r, &environment, &deployment, "deployments")`。如果你通过项目的`deployments`关联调用`model.CreateRelated`，Laravel 会触发 panic，并将你指向`Environment`的`deployments`关联。
 
 <a name="filtered-relationships"></a>
 ### 过滤关系
@@ -355,6 +382,8 @@ func (Post) Published(q *model.Builder[Post]) *model.Builder[Post] {
 ```go
 // models/user.go
 type User struct {
+	model.Model
+
 	ID int64 `json:"id"`
 	// ...
 
@@ -363,14 +392,15 @@ type User struct {
 }
 ```
 
-`PublishedPosts`与任何其他`has_many`关系一样工作，但它只读取已发布的帖子。 `model.Related`、`With`、`WithCount`、`Has`、`WhereHas`、`DoesntHave`、[聚合值](#sums-extremes-averages-and-existence)也同样。例如，此查询检索已发布帖子的每个用户以及那些已发布的帖子：
+`PublishedPosts`与任何其他`has_many`关联一样工作，但它只读取已发布的帖子。`model.Related`、`With`、`WithCount`、`Has`、`HasWhere`、`DoesntHave`、[聚集体](#sums-extremes-averages-and-existence)也同样。例如，此查询检索已发布帖子的每个用户以及那些已发布的帖子：
 
 ```go
-authors, err := model.Query[models.User]().Has("published_posts").With("published_posts").Get(r)
+authors, err := model.Query[models.User]().WithRequired("published_posts").Get(r)
 ```
 
 除`morph_to`之外的每一种关系都接受`scope`。如果标签命名了一个不存在的方法，或者一个不接受并返回相关模型的构建器的方法，那么 Laravel 在您第一次使用该关系时会出现panic，并命名它期望的方法。
 
+<a name="filtering-join-row-columns"></a>
 #### 过滤中间表记录列
 
 `belongs_to_many`范围还可以按连接表的列进行过滤。例如，此范围保留`role_user`行拥有级别`admin`的角色：
@@ -387,14 +417,15 @@ func (Role) Administered(q *model.Builder[Role]) *model.Builder[Role] {
 AdminRoles []Role `json:"admin_roles,omitzero" model:"belongs_to_many,table=role_user,scope=Administered"`
 ```
 
+<a name="creating-and-updating-through-filtered-relationships"></a>
 #### 通过过滤关系创建和更新
 
-通过过滤关系进行写入不会设置其范围检查的列，因此您需要自己设置这些列。例如，除非您设置帖子的`PublishedAt`，否则`model.CreateRelated(r, &user, "published_posts", &post)`会创建草稿。同样，`model.Attach(r, &user, "admin_roles", role.ID)`插入一个中间表记录，其`level`是该列的默认值。要授予管理员角色，请通过[`model.AttachWith`](#writing-join-row-columns)级别：
+通过过滤关联进行写入不会设置其范围检查的列，因此你需要自己设置这些列。例如，除非你设置帖子的`PublishedAt`，否则`model.CreateRelated(r, &user, &post, "published_posts")`会创建草稿。同样，`model.AttachTo(r, &user, "admin_roles", role.ID)`插入一个连接行，其`level`是该列的默认值。要授予管理员角色，请通过[`model.AttachWith`](#writing-join-row-columns)级别：
 
 ```go
-err := model.AttachWith(r, &user, "admin_roles", map[int64]db.Values{
+err := model.AttachWith(r, &user, map[int64]db.Values{
 	role.ID: {"level": "admin"},
-})
+}, "admin_roles")
 ```
 
 当您通过过滤的`belongs_to_many`关系[同步中间表记录](#attaching-and-syncing-join-rows)时，`model.Detach`、`Sync`、`Toggle`和`UpdateJoinRow`仅更改范围保留的角色的中间表记录。因此，此调用替换了用户的管理员角色，并保留了他们的其他角色：
@@ -406,9 +437,10 @@ _, err := model.Sync(r, &user, "admin_roles", form.RoleIDs)
 由于用户的每个角色只有一个`role_user`行，因此附加用户已在另一级别拥有的角色在连接表的唯一索引上会失败。要提升现有成员资格，请通过未过滤的关系更新其中间表记录：
 
 ```go
-err := model.UpdateJoinRow(r, &user, "roles", role.ID, db.Values{"level": "admin"})
+err := model.UpdateJoinRow(r, &user, role.ID, db.Values{"level": "admin"}, "roles")
 ```
 
+<a name="combining-filters-with-other-relationships"></a>
 #### 将过滤器与其他关系相结合
 
 无论您在何处使用该关系，该范围都适用，因此您可以将其与[`of_many`](#has-one-of-many)和[通过关系](#has-many-through)结合起来：
@@ -421,20 +453,22 @@ LatestPublishedPost *Post `json:"latest_published_post,omitzero" model:"has_one,
 PublishedComments []Comment `json:"published_comments,omitzero" model:"has_many_through,through=published_posts.comments"`
 ```
 
-通过过滤关系查找模型的[嵌套路由](models.md#nested-models)（如`model.Related[models.Post](&user, "published_posts").FromRoute(r, "post")`中所示）也仅查找范围保留的行。
+通过过滤关联（`model.Related[models.Post](&user, "published_posts").FromRoute(r)`）查找模型的[嵌套路由](models.md#nested-models)也仅查找范围保留的行。
 
 <a name="querying-related-models"></a>
 ## 查询相关模型
 
-有时您需要一个模型的相关模型及其自己的子句。 `model.Related`开始查询某一模型的相关模型。它的类型参数是相关模型，并且它需要一个指向模型和关系名称的指针。例如，`model.Related[models.Post](user, "posts")`返回一个[模型查询](models.md#retrieving-models)，它已经只保留了该用户的帖子，因此您可以使用每个子句并对其进行读取方法。此处理函数返回登录用户的草稿，最新的在前：
+有时只需获取用户的一部分文章，例如按从新到旧的顺序展示当前用户的草稿。调用`model.Related`会创建一个[模型查询](models.md#retrieving-models)，查询范围已经限定为该用户的文章。
+
+传递关联名称来选择要查询的帖子，如`model.Related[models.Post](user, "posts")`。如果`User`上只有一个关联返回`Post`模型，则可以省略名称：
 
 ```go
 func Drafts(r *web.Request) *web.Response {
 	user := r.User[models.User]()
 
-	drafts, err := model.Related[models.Post](user, "posts").
+	drafts, err := model.Related[models.Post](user).
 		WhereNull("published_at").
-		Latest("created_at").
+		Latest().
 		Get(r)
 	if err != nil {
 		return web.Fail(err)
@@ -444,10 +478,10 @@ func Drafts(r *web.Request) *web.Response {
 }
 ```
 
-计算和删除相关行遵循相同的模式：
+如果`User`同时定义了`Posts`和`PublishedPosts`，Laravel 会要求你命名关联，而不是猜测要包含哪些帖子。例如，你可以只计算已发布的帖子，但从所有用户的帖子中删除不受欢迎的帖子：
 
 ```go
-count, err := model.Related[models.Post](user, "posts").Count(r)
+count, err := model.Related[models.Post](user, "published_posts").Count(r)
 
 deleted, err := model.Related[models.Post](user, "posts").WhereLt("votes", -10).Delete(r)
 ```
@@ -465,7 +499,7 @@ posts, err := model.Related[models.Post](user, "posts").
 `model.Related`适用于除`morph_to`之外的各种关系。通过`belongs_to_many`关系，查询通过连接表读取相关模型。例如，此查询按字母顺序读取帖子的标签：
 
 ```go
-tags, err := model.Related[models.Tag](&post, "tags").OrderBy("name").Get(r)
+tags, err := model.Related[models.Tag](&post).OrderBy("name").Get(r)
 ```
 
 <a name="filtering-by-related-models"></a>
@@ -491,30 +525,30 @@ publishers, err := model.Query[models.User]().
 	Get(r)
 ```
 
-当过滤器需要多个条件、范围或`morph_to`关系时，请使用`WhereHas`。它采用一个函数来接收相关模型的构建器并向其查询添加子句：
+当过滤器需要多个条件、范围或`morph_to`关联时，请使用`HasWhere`。它采用一个函数来接收关联模型的构建器并向其查询添加子句：
 
 ```go
 popular, err := model.Query[models.User]().
-	WhereHas("posts", func(q *model.Builder[models.Post]) *model.Builder[models.Post] {
+	HasWhere("posts", func(q *model.Builder[models.Post]) *model.Builder[models.Post] {
 		return q.WhereGt("votes", 10).WhereNotNull("published_at")
 	}).
 	Get(r)
 ```
 
-`WhereDoesntHave`和`WhereDoesntHaveRelation`（以及`WhereDoesntHaveRelationEq`）是相反的。下表列出了当您按帖子过滤用户时每种方法保留的内容：
+`DoesntHaveWhere`和`WhereDoesntHaveRelation`（以及`WhereDoesntHaveRelationEq`）是相反的。下表列出了当你按帖子过滤用户时每种方法保留的内容：
 
 | 方法 | 保留具有的模型 |
 | --- | --- |
 | `Has("posts")` | 至少一篇帖子 |
 | `WhereRelation("posts", "votes", ">", 10)` | 至少有一篇符合条件的帖子 |
-| `WhereHas("posts", query)` | 至少有一篇帖子与`query`匹配 |
+| `HasWhere("posts", query)` | 至少有一篇帖子与`query`匹配 |
 | `DoesntHave("posts")` | 没有帖子 |
 | `WhereDoesntHaveRelation("posts", "status", "=", "flagged")` | 没有符合条件的帖子，包括没有帖子 |
-| `WhereDoesntHave("posts", query)` | 没有与`query`匹配的帖子，包括没有帖子 |
+| `DoesntHaveWhere("posts", query)` | 没有与`query`匹配的帖子，包括没有帖子 |
 
 一个带点的名字依次浏览每一个关系。例如，`Has("posts.comments")`保留帖子至少有一条评论的用户，`WhereRelationEq("posts.tags", "name", "go")`保留帖子标记为`go`的用户。
 
-这些方法中的每一个都用`and`将其条件与其前面的条件连接起来。要与`or`连接，请使用`OrHas`、`OrDoesntHave`、`OrWhereRelation`、`OrWhereRelationEq`、`OrWhereDoesntHaveRelation`、`OrWhereDoesntHaveRelationEq`、`OrWhereHas`或`OrWhereDoesntHave`。例如，此查询查找撰写了超过 10 票的帖子或拥有`laravel.com`地址的用户：
+这些方法中的每一个都用`and`将其条件与其前面的条件连接起来。要与`or`连接，请使用`OrHas`、`OrDoesntHave`、`OrWhereRelation`、`OrWhereRelationEq`、`OrWhereDoesntHaveRelation`、`OrWhereDoesntHaveRelationEq`、`OrHasWhere`或`OrDoesntHaveWhere`。例如，此查询查找撰写了超过 10 票的帖子或拥有`laravel.com`地址的用户：
 
 ```go
 users, err := model.Query[models.User]().
@@ -523,30 +557,54 @@ users, err := model.Query[models.User]().
 	Get(r)
 ```
 
+<a name="filtering-by-a-parent-model"></a>
+### 按父模型筛选
+
+要查找用户的帖子，请将指向该用户的指针传递给`WhereBelongsTo`。Laravel 使用[`belongs_to` 关联](#belongs-to)上的键，因此你不必在查询中命名外键。如果`Post`只有一个接受`User`的父关联，你可以省略关联名称：
+
+```go
+posts, err := model.Query[models.Post]().WhereBelongsTo(&user).Get(r)
+```
+
+如果`Post`与`User`模型同时具有`User`和`Editor`关联，则在用户后面传递关联名称。例如，使用`"user"`查找用户发表的帖子：
+
+```go
+posts, err := model.Query[models.Post]().WhereBelongsTo(&user, "user").Get(r)
+```
+
+要查找用户撰写或编辑的帖子，请将`OrWhereBelongsTo`与`"editor"`关联链接起来：
+
+```go
+posts, err := model.Query[models.Post]().
+	WhereBelongsTo(&user, "user").
+	OrWhereBelongsTo(&user, "editor").
+	Get(r)
+```
+
 <a name="filtering-by-the-number-of-related-models"></a>
 ### 按相关模型数量过滤
 
-当检查一个相关模型还不够时，例如对于仅列出撰写了三个或更多帖子的用户的排行榜，请传递`HasCount`关系、运算符和计数。 Laravel 将每个用户的帖子数量与计数进行比较：
+当检查一个关联模型还不够时（例如，仅列出发表了 3 个或更多帖子的用户的排行榜），请传递`HasCount`关联、运算符和计数。Laravel 比较每个用户的发帖数和计数：
 
 ```go
 prolific, err := model.Query[models.User]().HasCount("posts", ">=", 3).Get(r)
 ```
 
-要仅计算某些相关模型，请使用`WhereHasCount`，它还采用一个向相关模型的查询添加子句的函数。此查询查找至少拥有 3 个帖子且每个帖子的投票数超过 10 票的用户：
+要仅计算某些关联模型，请使用`HasCountWhere`，它还采用一个向关联模型的查询添加子句的函数。此查询查找至少拥有 3 个帖子且每个帖子的投票数超过 10 票的用户：
 
 ```go
 popular, err := model.Query[models.User]().
-	WhereHasCount("posts", ">=", 3, func(q *model.Builder[models.Post]) *model.Builder[models.Post] {
+	HasCountWhere("posts", ">=", 3, func(q *model.Builder[models.Post]) *model.Builder[models.Post] {
 		return q.WhereGt("votes", 10)
 	}).
 	Get(r)
 ```
 
-你传递给`WhereHas`的函数也可能算在内。例如，此查询查找帖子中至少有 5 条评论的用户：
+你传递给`HasWhere`的函数也可能算在内。例如，此查询查找帖子中至少有 5 条评论的用户：
 
 ```go
 discussed, err := model.Query[models.User]().
-	WhereHas("posts", func(q *model.Builder[models.Post]) *model.Builder[models.Post] {
+	HasWhere("posts", func(q *model.Builder[models.Post]) *model.Builder[models.Post] {
 		return q.HasCount("comments", ">=", 5)
 	}).
 	Get(r)
@@ -564,7 +622,7 @@ busiest, err := model.Query[models.User]().
 	Get(r)
 ```
 
-[过滤关系](#filtered-relationships)仅计算其范围保留的行，因此`OrderByCountDesc("published_posts")`按用户发布的帖子对用户进行排名。
+[过滤关联](#filtered-relationships)仅计算其范围保留的行，因此`OrderByCountDesc("published_posts")`按用户发布的帖子对用户进行排名。你还可以按关联的[总和、平均值、最小值或最大值](#sums-extremes-averages-and-existence)排序。
 
 <a name="eager-loading"></a>
 ## 预加载
@@ -572,7 +630,7 @@ busiest, err := model.Query[models.User]().
 假设一个页面列出了 25 个帖子，每个帖子都有作者的名字。如果您在循环中找到每个帖子的作者，则需要运行 26 个查询：一个针对帖子，一个针对每位作者。预加载只需要两次查询。将关系的名称传递给`With`，Laravel 将关系加载到查询返回的每个模型中：
 
 ```go
-posts, err := model.Query[models.Post]().With("user").Latest("created_at").Get(r)
+posts, err := model.Query[models.Post]().With("user").Latest().Get(r)
 if err != nil {
 	return web.Fail(err)
 }
@@ -582,7 +640,7 @@ for _, post := range posts {
 }
 ```
 
-首先运行对帖子的查询。然后，另一个查询会加载所有这些帖子的作者，Laravel 将每个作者放入其帖子的`User`字段中。要加载多个关系，请为每个关系命名，如`With("user", "comments")`中所示。无论有多少帖子，每个关系都会运行一个查询。
+首先运行对帖子的查询。然后，另一个查询会加载所有这些帖子的作者，并且 Laravel 将每个作者放入其帖子的`User`字段中。要加载多个关联，请将每个关联命名为：`With("user", "comments")`。无论有多少帖子，每个关联都会运行一个查询。
 
 `With`适用于所有读取模型的方法，包括`Get`、`First`、`Find`、`Sole`、`ChunkByID`、`LazyByID`和[分页器](pagination.md)。
 
@@ -600,11 +658,11 @@ posts, err := model.Query[models.Post]().With("user", "comments.user").Get(r)
 <a name="constraining-eager-loads"></a>
 ### 限制预加载
 
-有时您不需要每个相关模型。例如，作者列表可能仅显示每个作者最近发布的三篇帖子。要过滤、排序或限制预加载获取的相关模型，请使用`WithQuery`。它采用关系的名称和一个函数，该函数接收相关模型的构建器，并向加载它们的查询添加子句：
+有时你不需要每个关联模型。例如，作者列表可能仅显示每个作者最近发布的三篇帖子。要过滤、排序或限制预加载获取的关联模型，请使用`WithWhere`。它采用关联的名称和一个函数，该函数接收关联模型的构建器，并向加载它们的查询添加子句：
 
 ```go
 users, err := model.Query[models.User]().
-	WithQuery("posts", func(q *model.Builder[models.Post]) *model.Builder[models.Post] {
+	WithWhere("posts", func(q *model.Builder[models.Post]) *model.Builder[models.Post] {
 		return q.WhereNotNull("published_at").Latest("published_at").Limit(3)
 	}).
 	Get(r)
@@ -616,19 +674,29 @@ users, err := model.Query[models.User]().
 
 ```go
 users, err := model.Query[models.User]().
-	WithQuery("posts", func(q *model.Builder[models.Post]) *model.Builder[models.Post] {
+	WithWhere("posts", func(q *model.Builder[models.Post]) *model.Builder[models.Post] {
 		return q.
 			WhereNotNull("published_at").
 			Latest("published_at").
 			Limit(3).
-			WithQuery("comments", func(q *model.Builder[models.Comment]) *model.Builder[models.Comment] {
+			WithWhere("comments", func(q *model.Builder[models.Comment]) *model.Builder[models.Comment] {
 				return q.WhereEq("approved", true)
 			})
 	}).
 	Get(r)
 ```
 
-如果将点分名称传递给`WithQuery`，则这些子句仅适用于最后一个关系，并且 Laravel 会完整加载其之前的关系。例如，`WithQuery("posts.comments", ...)`加载每个用户的每个帖子，但仅加载与子句匹配的评论。
+如果将点分名称传递给`WithWhere`，则子句仅适用于最后一个关联，而 Laravel 则完整加载其之前的关联。例如，`WithWhere("posts.comments", ...)`加载每个用户的每个帖子，但仅加载与子句匹配的评论。
+
+`WithWhere`保留每个用户，即使他们的帖子都不匹配。要加载帖子并忽略没有帖子的用户，请使用`WithRequired("posts")`。要要求至少一篇已发布的帖子并仅加载已发布的帖子，请使用`WithRequiredWhere`：
+
+```go
+authors, err := model.Query[models.User]().
+	WithRequiredWhere("posts", func(q *model.Builder[models.Post]) *model.Builder[models.Post] {
+		return q.WhereNotNull("published_at")
+	}).
+	Get(r)
+```
 
 <a name="counting-related-models"></a>
 ### 统计相关模型
@@ -660,11 +728,11 @@ for _, post := range posts {
 }
 ```
 
-如果只统计部分相关模型，请使用`WithCountQuery`。与`WithQuery`一样，它采用一个向相关模型的查询添加子句的函数。例如，此查询计算每个帖子的已批准评论：
+如果只统计部分关联模型，请使用`WithCountWhere`。与`WithWhere`一样，它采用一个向关联模型的查询添加子句的函数。例如，此查询计算每个帖子的已批准评论：
 
 ```go
 posts, err := model.Query[models.Post]().
-	WithCountQuery("comments", func(q *model.Builder[models.Comment]) *model.Builder[models.Comment] {
+	WithCountWhere("comments", func(q *model.Builder[models.Comment]) *model.Builder[models.Comment] {
 		return q.WhereEq("approved", true)
 	}).
 	Get(r)
@@ -678,6 +746,8 @@ posts, err := model.Query[models.Post]().
 ```go
 // models/user.go
 type User struct {
+	model.Model
+
 	ID int64 `json:"id"`
 	// ...
 
@@ -716,16 +786,26 @@ for _, user := range users {
 | `min=posts.votes`, `max=posts.votes` | 列的类型，通常是指向它的指针 | `nil`，即零值 |
 | `exists=posts` | `*bool`（或`bool`） | `false`（`*bool`非零） |
 
-无论有多少用户，每个聚合都会运行一个查询。如果模型没有聚合字段，Laravel 会出现panic并命名要添加的标签。要仅聚合一些相关行，例如对已发布帖子的投票，请聚合[过滤关系](#filtered-relationships)，如`sum=published_posts.votes`。
+无论有多少用户，每个聚合都会运行一个查询。如果模型没有聚合字段，Laravel 会触发 panic 并命名要添加的标签。要仅聚合一些相关行（例如对已发布帖子的投票），请将[过滤关联](#filtered-relationships)与`sum=published_posts.votes`聚合。
+
+要按这些值之一排序，请将关联和列传递给`OrderBySum`、`OrderByAvg`、`OrderByMin`或`OrderByMax`，或在名称中添加`Desc`以将最大值放在前面。对于没有相关行的模型，总和为`0`，而平均值、最小值和最大值为`NULL`，所以当要排除它们时添加`Has`：
+
+```go
+topAuthors, err := model.Query[models.User]().
+	WithSum("posts", "votes").
+	OrderBySumDesc("posts", "votes").
+	Limit(10).
+	Get(r)
+```
 
 <a name="loading-into-models-you-already-have"></a>
 ### 加载到您已有的模型中
 
-有时您已经有了一个模型，例如路由中的用户，然后需要它的关系。将模型与关系名称一起传递给`model.Load`，关系名称可能是点名称，就像您传递给`With`的名称一样：
+有时你已经有了一个模型（例如路由中的用户），然后需要它的关联。将模型与关联名称一起传递给`model.Load`，关联名称可能是点名称，就像你传递给`With`的名称一样：
 
 ```go
 func Show(r *web.Request) *web.Response {
-	user, err := model.FromRoute[models.User](r, "user")
+	user, err := model.FromRoute[models.User](r)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -744,10 +824,10 @@ func Show(r *web.Request) *web.Response {
 err := model.LoadMany(r, users, "posts", "profile")
 ```
 
-对于[约束负载](#constraining-eager-loads)，传递`model.LoadQuery`或`model.LoadManyQuery`一个函数，该函数将子句添加到相关模型的查询中，就像传递`WithQuery`一样。例如，个人资料页面可能仅显示用户最近发布的五个帖子：
+对于[约束负载](#constraining-eager-loads)，传递`model.LoadWhere`或`model.LoadManyWhere`一个函数，该函数将子句添加到关联模型的查询中，就像传递`WithWhere`一样。例如，个人资料页面可能仅显示用户最近发布的五个帖子：
 
 ```go
-err := model.LoadQuery(
+err := model.LoadWhere(
 	r,
 	&user,
 	"posts",
@@ -757,9 +837,9 @@ err := model.LoadQuery(
 )
 ```
 
-与`WithQuery`一样，`LoadManyQuery`中的`Limit`适用于每个模型的相关模型，因此切片中的每个用户最多可以发布五个帖子。
+与`WithWhere`一样，`LoadManyWhere`中的`Limit`适用于每个模型的关联模型，因此切片中的每个用户最多可以发布五个帖子。
 
-`Load`和`LoadMany`每次运行它们的查询并替换关系字段已经保存的任何内容。如果您的某些模型可能已经建立了关系，请改用`model.LoadMissing`或`model.LoadManyMissing`。例如，一个助手可能会准备一个帖子的作者及其作者，而它的一些调用者已经为作者加载了`With`。 `LoadManyMissing`仅将作者加载到`User`字段为零的帖子中，并且当每个帖子已经拥有其作者时不运行任何查询：
+`Load`和`LoadMany`替换关联字段中的值。要保留已加载的关联，请改用`model.LoadMissing`或`model.LoadManyMissing`。例如，这个助手加载帖子提要的作者。即使之前的查询没有找到作者，它也会跳过你已经加载的作者的帖子：
 
 ```go
 func withAuthors(ctx context.Context, posts []models.Post) error {
@@ -769,13 +849,14 @@ func withAuthors(ctx context.Context, posts []models.Post) error {
 
 带点的名称会跳过每个级别已加载的关系。例如，`model.LoadManyMissing(r, users, "posts.comments")`将帖子加载到尚未保存的用户中，然后将评论加载到每个尚未保存的帖子中，包括已加载的帖子。
 
+<a name="loading-counts-and-aggregates"></a>
 #### 加载计数和聚合
 
 您还可以计算相关模型或为您已有的模型计算[聚合他们的列](#sums-extremes-averages-and-existence)。 `model.LoadCount`设置模型的计数字段，与查询中的`WithCount`相同，`model.LoadSum`、`LoadAvg`、`LoadMin`、`LoadMax`、`LoadExists`设置聚合字段。例如，此处理函数显示路由中的用户及其`PostsCount`及其帖子的总票数：
 
 ```go
 func Show(r *web.Request) *web.Response {
-	user, err := model.FromRoute[models.User](r, "user")
+	user, err := model.FromRoute[models.User](r)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -800,7 +881,7 @@ func Show(r *web.Request) *web.Response {
 加载关系后，其字段将保存相关模型，因此您可以像读取任何其他字段一样读取它们：`post.User`是`*User`，`post.Comments`是`[]Comment`，您可以在其中范围：
 
 ```go
-post, err := model.Query[models.Post]().With("user", "comments").FromRoute(r, "post")
+post, err := model.Query[models.Post]().With("user", "comments").FromRoute(r)
 if err != nil {
 	return web.Fail(err)
 }
@@ -812,15 +893,28 @@ for _, comment := range post.Comments {
 }
 ```
 
-nil 指针或 nil 切片意味着关系未加载。一旦加载了`has_many`或`belongs_to_many`关系，即使没有相关模型，它的字段也会保存一个不为零的切片。没有相关模型的加载`belongs_to`或`has_one`关系保持为零。因此，当关系可能未加载或可能没有相关模型时，请在阅读之前检查该字段：
+<a name="checking-whether-a-relationship-is-loaded"></a>
+#### 检查关联是否已加载
+
+假设你想在没有编辑的帖子旁边显示“无编辑”。仅一个 nil `post.Editor` 无法告诉你该帖子是否没有编辑器或你的查询是否未加载关联。使用你要传递给`With`的姓名拨打`RelationLoaded`以区分这两种情况：
 
 ```go
-if post.Editor != nil {
+if !post.RelationLoaded("editor") {
+	return
+}
+
+if post.Editor == nil {
+	fmt.Println("No editor")
+} else {
 	fmt.Println("Edited by", post.Editor.Name)
 }
 ```
 
-计数或聚合仅填充其自己的字段。例如，`WithCount("comments")`设置`CommentsCount`并将`Comments`保留为零，因此`LoadMissing`仍然加载评论。同样，由于加载的`belongs_to`或`has_one`没有相关模型的关系保持为零，`LoadMissing`和`LoadManyMissing`再次查询该关系。
+`RelationLoaded`读取`model.Model`在每条记录上保存的状态。它从不运行查询。对于`comments.user`这样的嵌套关联，在注释中调用`comment.RelationLoaded("user")`。如果帖子没有评论，加载`comments`会给你一个空切片，`post.RelationLoaded("comments")`返回`true`。
+
+加载计数或聚合不会加载关联。例如，`WithCount("comments")`设置`CommentsCount`并将`Comments`保留为零，因此`LoadMissing`仍然加载评论。
+
+如果将`editor_id`更改为`model.Update`或`model.Save`，`LoadMissing`将保留你之前加载的编辑器，即使查询未找到编辑器。要阅读新的编辑器，请拨打`model.Load(r, &post, "editor")`或[刷新帖子](models.md#reloading-from-the-database)。如果你已经有新的编辑器，[关联模型](#creating-related-models)将两个字段一起更新。
 
 > [!WARNING]
 > 通过未加载的关联读取属性会解引用 nil 指针并触发 panic，例如查询时未指定`With("user")`，之后却访问`post.User.Name`。遍历未加载的`has_many`关联不会触发 panic，但也不会找到任何模型；如果页面漏写`With("comments")`，就会显示零条评论。
@@ -828,7 +922,7 @@ if post.Editor != nil {
 <a name="creating-related-models"></a>
 ## 创建和更新相关模型
 
-当读者对帖子发表评论时，新评论的`post_id`列必须包含帖子的ID。您可以通过帖子的`comments`关系来创建评论，而不是自己设置 ID。传递`model.CreateRelated`帖子、关系名称和评论，Laravel 在创建评论之前设置`post_id`，如[`model.Create`](models.md#creating-models)所示：
+当读者对帖子发表评论时，新评论的`post_id`列必须包含帖子的 ID。`model.CreateRelated`在创建评论之前设置`post_id`。你可以明确地命名该关联，如`model.CreateRelated(r, &post, &comment, "comments")`中所示。如果`Post`上只有一个可写关联持有评论，则只传递请求后的帖子和评论：
 
 ```go
 type StoreComment struct {
@@ -842,7 +936,7 @@ func (f *StoreComment) Rules() validation.Rules {
 }
 
 func Store(r *web.Request) *web.Response {
-	post, err := model.FromRoute[models.Post](r, "post")
+	post, err := model.FromRoute[models.Post](r)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -853,7 +947,7 @@ func Store(r *web.Request) *web.Response {
 	}
 
 	comment := models.Comment{UserID: r.User[models.User]().ID, Body: form.Body}
-	if err := model.CreateRelated(r, &post, "comments", &comment); err != nil {
+	if err := model.CreateRelated(r, &post, &comment); err != nil {
 		return web.Fail(err)
 	}
 
@@ -861,22 +955,24 @@ func Store(r *web.Request) *web.Response {
 }
 ```
 
-之后，`comment`持有它的新ID和`post_id`。如果关系命名了自己的键，例如`foreign_key=author_email,local_key=email`，Laravel 会设置这些列。 `model.CreateRelated`处理`has_one`、`has_many`、`morph_one`、`morph_many`以及与连接表的关系。
+之后，`comment`持有它的新 ID 和它的`post_id`。如果关联命名了自己的键 (`foreign_key=author_email,local_key=email`)，则 Laravel 将设置这些列。`model.CreateRelated`处理`has_one`、`has_many`、`morph_one`、`morph_many`以及与连接表的关联。
+
+如果你想现在设置外键并稍后保存注释，请使用`model.Relate(&post, &comment)`。你也可以显式传递名称，如`model.Relate(&post, &comment, "comments")`中所示。`Relate`不写入数据库，因此无法通过连接表链接模型。
 
 通过`belongs_to_many`关系，`model.CreateRelated`在一个事务中插入相关模型和链接它的中间表记录。例如，此代码创建一个标签并将其链接到帖子。如果插入中间表记录失败，Laravel 也会删除新标签：
 
 ```go
 tag := models.Tag{Name: "Go"}
-if err := model.CreateRelated(r, &post, "tags", &tag); err != nil {
+if err := model.CreateRelated(r, &post, &tag); err != nil {
 	return web.Fail(err)
 }
 ```
 
-要一次创建多个相关模型，请将切片传递给`model.CreateManyRelated`。与[`model.CreateMany`](models.md#creating-many-models)一样，它在一个事务中创建每个模型，因此如果一次插入失败，Laravel 不会创建任何模型：
+要一次创建多个关联模型，请将切片传递给`model.CreateManyRelated`。你可以在切片后传递名称，如`model.CreateManyRelated(r, &post, tags, "tags")`。与[`model.CreateMany`](models.md#creating-many-models)一样，它在一个事务中创建每个模型，因此如果一次插入失败，Laravel 不会创建任何模型：
 
 ```go
 tags := []models.Tag{{Name: "Go"}, {Name: "Laravel"}}
-if err := model.CreateManyRelated(r, &post, "tags", tags); err != nil {
+if err := model.CreateManyRelated(r, &post, tags); err != nil {
 	return web.Fail(err)
 }
 ```
@@ -887,17 +983,23 @@ if err := model.CreateManyRelated(r, &post, "tags", tags); err != nil {
 
 ```go
 post := models.Post{Title: "Release notes"}
-model.Associate(&post, "user", r.User[models.User]())
+model.Associate(&post, r.User[models.User](), "user")
 
 if err := model.Create(r, &post); err != nil {
 	return web.Fail(err)
 }
 ```
 
-要将已存在的帖子移至其他作者，例如当编辑转移该帖子时，请关联新作者并将帖子保存为[`model.Save`](models.md#saving-every-column)：
+如果`Post`只有一个接受`User`的父关联，你可以在对`model.Associate`的调用中省略`"user"`：
 
 ```go
-model.Associate(&post, "user", &author)
+model.Associate(&post, r.User[models.User]())
+```
+
+要更改现有帖子的作者，请关联新作者并将帖子保存为[`model.Save`](models.md#saving-every-column)：
+
+```go
+model.Associate(&post, &author)
 
 if err := model.Save(r, &post); err != nil {
 	return web.Fail(err)
@@ -907,23 +1009,23 @@ if err := model.Save(r, &post); err != nil {
 <a name="attaching-and-syncing-join-rows"></a>
 ## 附加和同步中间表记录
 
-与外键位于相关表上的`has_many`关系不同，`belongs_to_many`关系将其链接存储在连接表中，例如`posts`和`tags`之间的`post_tag`。您可以使用`model`包中的功能附加、分离、同步和切换它们，而不是自己插入和删除这些行。每个函数都采用上下文、模型指针、关系名称以及相关模型或其 ID。
+与外键位于相关表上的`has_many`关联不同，`belongs_to_many`关联将其链接存储在连接表中，例如`posts`和`tags`之间的`post_tag`。你可以使用`model`包中的功能附加、分离、同步和切换它们，而不是自己插入和删除这些行。
 
-要将相关模型链接到模型，请将它们（或其 ID）传递给`model.Attach`。例如，保存每次点击的标签选择器可能会从诸如`/posts/{post}/tags/{tag}`之类的路由向帖子添加一个标签：
+要将标签链接到帖子，请将标签传递给`model.Attach`。Laravel 在包含标签的帖子上查找单联表关联。例如，保存每次点击的标签选择器可能会从类似`/posts/{post}/tags/{tag}`的路由向帖子添加一个标签：
 
 ```go
 func AddTag(r *web.Request) *web.Response {
-	post, err := model.FromRoute[models.Post](r, "post")
+	post, err := model.FromRoute[models.Post](r)
 	if err != nil {
 		return web.Fail(err)
 	}
 
-	tag, err := model.FromRoute[models.Tag](r, "tag")
+	tag, err := model.FromRoute[models.Tag](r)
 	if err != nil {
 		return web.Fail(err)
 	}
 
-	if err := model.Attach(r, &post, "tags", tag); err != nil {
+	if err := model.Attach(r, &post, tag); err != nil {
 		return web.Fail(err)
 	}
 
@@ -931,15 +1033,31 @@ func AddTag(r *web.Request) *web.Response {
 }
 ```
 
-`Attach`采用任意数量的持久模型或 ID，如`model.Attach(r, &post, "tags", tag1, tag2)`或`model.Attach(r, &post, "tags", 1, 2)`中所示。即使标记已链接，它也会插入中间表记录，并且插入在连接表的唯一索引上失败。如果某些标签可能已经链接，请使用`Sync`代替。
+`Attach`采用持久模型或指针，如`model.Attach(r, &post, tag1, tag2)`或`model.Attach(r, &post, tags...)`中所示。即使标记已链接，它也会插入连接行，并且插入在连接表的唯一索引上失败。
 
-要删除链接而不删除相关模型本身，请将模型或 ID 传递给`model.Detach`。它返回删除的中间表记录数：
+如果帖子可能已经有一些标签，请使用`model.AttachMissing`仅添加缺少的标签。例如，如果帖子已有`tutorial`标签，则此调用仅添加`release`并保留所有现有标签：
 
 ```go
-removed, err := model.Detach(r, &post, "tags", tag)
+changes, err := model.AttachMissing(r, &post, tutorial, release)
 ```
 
-当表单发送模型应具有的完整相关模型集时，例如作者编辑帖子时选取的标签，请使用`model.Sync`。它在事务中附加尚未链接的 ID，并分离不在列表中的链接 ID。要分离每个标签，请同步一个空列表：
+`changes.Attached`包含你添加的模型。
+
+要删除链接而不删除关联模型本身，请将模型传递给`model.Detach`。它返回删除的连接行数：
+
+```go
+removed, err := model.Detach(r, &post, tag)
+```
+
+如果多个关联都带有标签，请命名你想要的关联，如`model.AttachTo(r, &post, "tags", tag)`。当你有 ID 或 UUID 而不是模型时，请使用相同的命名表单。对于 ID，`changes.Attached`包含 ID：
+
+```go
+err := model.AttachTo(r, &post, "tags", tag.ID)
+changes, err := model.AttachMissingTo(r, &post, "tags", ids...)
+removed, err := model.DetachFrom(r, &post, "tags", tag.ID)
+```
+
+当表单发送模型应具有的完整关联模型集（例如作者编辑帖子时选取的标签）时，请使用`model.Sync`。它在事务中附加尚未链接的 ID，并分离不在列表中的链接 ID。要分离每个标签，请同步一个空列表：
 
 ```go
 type PostTags struct {
@@ -953,7 +1071,7 @@ func (f *PostTags) Rules() validation.Rules {
 }
 
 func UpdateTags(r *web.Request) *web.Response {
-	post, err := model.FromRoute[models.Post](r, "post")
+	post, err := model.FromRoute[models.Post](r)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -977,7 +1095,7 @@ func UpdateTags(r *web.Request) *web.Response {
 _, err := model.Toggle(r, &post, "tags", []int64{tutorial.ID, release.ID})
 ```
 
-`Sync`和`Toggle`返回`model.Changes`，其`Attached`和`Detached`字段列出了呼叫链接和取消链接的ID。它的`Updated`字段列出了中间表记录[`SyncWith`](#writing-join-row-columns)写入的已经链接的ID。例如，您可以通知关注者每个新添加的标签：
+`Sync`和`Toggle`返回`model.Changes`，其`Attached`和`Detached`字段列出了调用链接和取消链接的 ID。其`Updated`字段列出了调用更新的现有[连接行](#writing-join-row-columns)的 ID。例如，你可以通知关注者每个新添加的标签：
 
 ```go
 changes, err := model.Sync(r, &post, "tags", form.TagIDs)
@@ -1009,7 +1127,7 @@ func (f *GrantRole) Rules() validation.Rules {
 }
 
 func Grant(r *web.Request) *web.Response {
-	user, err := model.FromRoute[models.User](r, "user")
+	user, err := model.FromRoute[models.User](r)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -1019,9 +1137,9 @@ func Grant(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	err = model.AttachWith(r, &user, "roles", map[int64]db.Values{
+	err = model.AttachWith(r, &user, map[int64]db.Values{
 		form.RoleID: {"level": form.Level},
-	})
+	}, "roles")
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -1046,10 +1164,18 @@ for _, roleID := range changes.Updated {
 }
 ```
 
+如果你要授予角色或更改其级别，请使用`model.AttachMissingWith`保留用户的其他角色。`AttachWith`和`AttachMissingWith`都接受模型或指针作为 map 键。如果模型包含切片或贴图，请使用指针。当 ID 或多个关联匹配时，最后传递关联名称。该调用报告`Attached`中新授予的角色以及在`Updated`中更改了连接行的现有角色：
+
+```go
+changes, err := model.AttachMissingWith(r, &user, map[*models.Role]db.Values{
+	&editor: {"level": "member"},
+})
+```
+
 要更改一个中间表记录的列而不附加或分离任何内容，请将相关模型（或其 ID）和新列值传递给`model.UpdateJoinRow`。如果用户不担任该角色，`UpdateJoinRow`不会改变任何内容：
 
 ```go
-err := model.UpdateJoinRow(r, &user, "roles", owner, db.Values{"level": "member"})
+err := model.UpdateJoinRow(r, &user, owner, db.Values{"level": "member"})
 ```
 
 要创建一个新角色并一步授予它，以便失败的授予不会留下角色，请将两个写入包裹在[事务](database.md#transactions)中。将事务的`ctx`传递给每次写入：
@@ -1061,8 +1187,8 @@ err := db.Transaction(r, func(ctx context.Context) error {
 		return err
 	}
 
-	return model.AttachWith(ctx, &user, "roles", map[int64]db.Values{
-		role.ID: {"level": "owner"},
+	return model.AttachWith(ctx, &user, map[*models.Role]db.Values{
+		&role: {"level": "owner"},
 	})
 })
 ```
@@ -1078,9 +1204,15 @@ err := db.Transaction(r, func(ctx context.Context) error {
 // models/role.go
 package models
 
-import "time"
+import (
+	"time"
+
+	"go.laravel.com/model"
+)
 
 type Role struct {
+	model.Model
+
 	ID   int64  `json:"id"`
 	Name string `json:"name"`
 }
@@ -1108,6 +1240,8 @@ type UserRole struct {
 ```go
 // models/user.go
 type User struct {
+	model.Model
+
 	ID int64 `json:"id"`
 	// ...
 
@@ -1122,7 +1256,7 @@ type User struct {
 
 ```go
 func Show(r *web.Request) *web.Response {
-	user, err := model.Query[models.User]().With("roles").FromRoute(r, "user")
+	user, err := model.Query[models.User]().With("roles").FromRoute(r)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -1140,7 +1274,7 @@ func Show(r *web.Request) *web.Response {
 <a name="querying-join-rows-directly"></a>
 ### 直接查询中间表记录
 
-有时，您希望用户的角色及其中间表记录而不将角色加载到用户中，例如显示长列表的一页。将元素类型传递给`model.Related`。例如，此查询一次对用户的角色 15 个进行分页，按创建每个成员资格的时间排序，并返回每个角色及其`Membership`：
+有时，你希望用户的角色及其连接行而不将角色加载到用户中，以显示长列表的一页。将元素类型传递给`model.Related`。例如，此查询一次对用户的角色 15 个进行分页，按创建每个成员资格的时间排序，并返回每个角色及其`Membership`：
 
 ```go
 roles, err := model.Related[models.UserRole](&user, "roles").
@@ -1159,27 +1293,27 @@ role, err := model.Related[models.UserRole](&user, "roles").Find(r, 2)
 <a name="filtering-and-ordering-by-join-row-columns"></a>
 ### 按中间表记录列过滤和排序
 
-有时，您只需要中间表记录与条件匹配的相关模型，例如用户拥有的角色。 `belongs_to_many`关系的查询会连接连接表，因此当您在子句中添加表名作为前缀时，可以在子句中使用连接表的列，如`role_user.level`中所示。这适用于`model.Related`查询以及传递给`WithQuery`、`WithCountQuery`、`WhereHas`和`WhereDoesntHave`的函数。例如，此查询加载每个用户的所有者角色，最新的首先：
+有时，你只需要连接行与条件匹配的关联模型，例如用户拥有的角色。`belongs_to_many`关联的查询会连接连接表，因此当你在子句中添加表名（`role_user.level`）作为前缀时，你可以在子句中使用连接表的列。这适用于`model.Related`查询以及传递给`WithWhere`、`WithCountWhere`、`HasWhere`和`DoesntHaveWhere`的函数。例如，此查询加载每个用户的所有者角色，最新的首先：
 
 ```go
 users, err := model.Query[models.User]().
-	WithQuery("roles", func(q *model.Builder[models.UserRole]) *model.Builder[models.UserRole] {
+	WithWhere("roles", func(q *model.Builder[models.UserRole]) *model.Builder[models.UserRole] {
 		return q.WhereEq("role_user.level", "owner").Latest("role_user.created_at")
 	}).
 	Get(r)
 ```
 
-要查找拥有任何角色的用户，请按连接表的列过滤`WhereHas`：
+要查找拥有任何角色的用户，请按连接表的列过滤`HasWhere`：
 
 ```go
 owners, err := model.Query[models.User]().
-	WhereHas("roles", func(q *model.Builder[models.Role]) *model.Builder[models.Role] {
+	HasWhere("roles", func(q *model.Builder[models.Role]) *model.Builder[models.Role] {
 		return q.WhereEq("role_user.level", "owner")
 	}).
 	Get(r)
 ```
 
-要检查一个用户的级别而不加载其角色，例如在[查询数据库的能力](authorization.md#abilities-that-query-the-database)中，请过滤关系的查询并调用`Exists`。此查询检查用户是否拥有`billing`角色：
+要检查一个用户的级别而不加载其角色（例如，在[查询数据库的能力](authorization.md#abilities-that-query-the-database)中），请过滤关联的查询并调用`Exists`。此查询检查用户是否拥有`billing`角色：
 
 ```go
 isOwner, err := model.Related[models.Role](&user, "roles").
@@ -1228,12 +1362,18 @@ func createCommentsTable(ctx context.Context) error {
 // models/comment.go
 package models
 
-import "time"
+import (
+	"time"
+
+	"go.laravel.com/model"
+)
 
 // Commentable is a model that users comment on: a *Post or a *Video.
 type Commentable interface{ commentable() }
 
 type Comment struct {
+	model.Model
+
 	ID              int64     `json:"id"`
 	Body            string    `json:"body"`
 	CommentableType string    `json:"commentable_type"`
@@ -1259,7 +1399,7 @@ func (*Video) commentable() {}
 
 `morph_to`字段读取以该字段命名的两列，因此`Commentable`读取`commentable_type`和`commentable_id`。如果这些列可以为空，则将两个列字段设置为指针，`*string`和`*int64`。
 
-类型列存储每个模型的变形名称。默认情况下，模型的变形名称是蛇形命名的类型名称，因此对`Post`的注释存储`post`，对`BlogPost`的注释存储`blog_post`。因此，重命名 Go 类型会更改其行所需的名称。要保留行已包含的名称，例如将`Clip`重命名为`Video`后，请为模型提供`MorphName`方法：
+类型列存储每个模型的变形名称。默认情况下，模型的变形名称是蛇形命名的类型名称，因此对`Post`的注释存储`post`，对`BlogPost`的注释存储`blog_post`。因此，重命名 Go 类型会更改其行所需的名称。要保留行已包含的名称（例如，将`Clip`重命名为`Video`后），请为模型提供`MorphName`方法：
 
 ```go
 // models/video.go
@@ -1283,6 +1423,8 @@ return laravel.Options{
 ```go
 // models/post.go
 type Post struct {
+	model.Model
+
 	ID    int64  `json:"id"`
 	Title string `json:"title"`
 
@@ -1293,18 +1435,18 @@ type Post struct {
 
 当父级最多有一个相关行（例如帖子的封面图片）时，`morph_one`关系遵循与`morph_many`相同的模式。在此示例中，`Image`有`ImageableType`和`ImageableID`字段以及名为`Imageable`的`morph_to`字段，因为`Comment`有`Commentable`。
 
-您可以将`morph_many`和`morph_one`关系与`With`、`Has`、`WhereHas`、`WithCount`、`model.Related`和`model.CreateRelated`一起使用，就像使用`has_many`和`has_one`关系一样。它们只读取类型列包含父级变形名称的行，因此视频的评论永远不会显示在具有相同 ID 的帖子下：
+你可以将`morph_many`和`morph_one`关联与`With`、`Has`、`HasWhere`、`WithCount`、`model.Related`和`model.CreateRelated`一起使用，就像使用`has_many`和`has_one`关联一样。它们只读取类型列包含父级变形名称的行，因此视频的评论永远不会显示在具有相同 ID 的帖子下：
 
 ```go
-post, err := model.Query[models.Post]().With("comments", "image").FromRoute(r, "post")
+post, err := model.Query[models.Post]().With("comments", "image").FromRoute(r)
 if err != nil {
 	return web.Fail(err)
 }
 
-recent, err := model.Related[models.Comment](&post, "comments").Latest("created_at").Limit(10).Get(r)
+recent, err := model.Related[models.Comment](&post).Latest().Limit(10).Get(r)
 ```
 
-在`morph_one`关系中，您还可以使用[`of_many`](#has-one-of-many)来选择单个突出记录，例如帖子的最新图片：
+在`morph_one`关联中，你还可以使用[`of_many`](#has-one-of-many)来选择单个突出记录（例如帖子的最新图片）：
 
 ```go
 LatestImage *Image `json:"latest_image,omitzero" model:"morph_one,name=imageable,of_many=latest"`
@@ -1319,7 +1461,7 @@ LatestImage *Image `json:"latest_image,omitzero" model:"morph_one,name=imageable
 func Index(r *web.Request) *web.Response {
 	comments, err := model.Query[models.Comment]().
 		With("commentable").
-		Latest("created_at").
+		Latest().
 		Limit(50).
 		Get(r)
 	if err != nil {
@@ -1341,20 +1483,20 @@ func Index(r *web.Request) *web.Response {
 
 Laravel 为评论引用的每种类型运行一个查询，因此加载帖子和视频的 50 条评论需要三个查询。如果评论的父级已被删除，则该评论将加载 nil `Commentable`。
 
-每种类型的父级都有自己的关系，例如帖子的作者或视频的频道。要加载这些关系，请为您需要其关系的每个父模型调用一次`WithQuery`。 Laravel 仅在查询该函数模型时运行每个函数。此查询加载每个评论及其父级，以及每个帖子的作者以及每个视频的频道和标签：
+每种类型的家长都有自己的关联，例如帖子的作者或视频的频道。要加载这些关联，请为你需要其关联的每个父模型调用一次`WithWhere`。Laravel 仅在该函数模型的查询上运行每个函数。此查询加载每个评论及其父级，以及每个帖子的作者以及每个视频的频道和标签：
 
 ```go
 comments, err := model.Query[models.Comment]().
-	WithQuery("commentable", func(q *model.Builder[models.Post]) *model.Builder[models.Post] {
+	WithWhere("commentable", func(q *model.Builder[models.Post]) *model.Builder[models.Post] {
 		return q.With("user")
 	}).
-	WithQuery("commentable", func(q *model.Builder[models.Video]) *model.Builder[models.Video] {
+	WithWhere("commentable", func(q *model.Builder[models.Video]) *model.Builder[models.Video] {
 		return q.With("channel", "tags")
 	}).
 	Get(r)
 ```
 
-带点的名字不能超过`morph_to`关系，因为每种父母都有不同的关系。因此`With("commentable.user")`会出现panic并指向`WithQuery`。
+带点的名字不能超过`morph_to`关联，因为每种父模型都有不同的关联。因此`With("commentable.user")`会触发 panic 并指向`WithWhere`。
 
 您还可以将`morph_to`关系加载到已有的`model.Load`、`model.LoadMany`和`model.LoadManyMissing`评论中。要查找一条评论的父级而不将其加载到评论中，请将评论的类型和关键列传递给[`model.FindMorph`](#writing-polymorphic-relationships)：
 
@@ -1367,24 +1509,24 @@ parent, err := model.FindMorph[models.Commentable](r, comment.CommentableType, c
 <a name="filtering-polymorphic-relationships"></a>
 ### 按关系引用的模型进行过滤
 
-您可以像按其他关系过滤一样按`morph_to`关系进行过滤。 `Has("commentable")`保留父级仍然存在的评论，`DoesntHave("commentable")`保留父级不存在的评论。要按父级的列进行过滤，请传递`WhereHas`一个采用一个父模型构建器的函数。 `WhereHas`然后只保留对该种模型的评论。例如，此查询查找标题提及 Go 的帖子的评论，并跳过视频的每条评论：
+你可以像按其他关联过滤一样按`morph_to`关联进行过滤。`Has("commentable")`保留父级仍然存在的评论，`DoesntHave("commentable")`保留父级不存在的评论。要按父级的列进行过滤，请传递`HasWhere`一个采用一个父模型构建器的函数。`HasWhere`然后只保留对该种模型的评论。例如，此查询查找标题提到 Go 的帖子的评论，并跳过视频的每条评论：
 
 ```go
 aboutGo, err := model.Query[models.Comment]().
-	WhereHas("commentable", func(q *model.Builder[models.Post]) *model.Builder[models.Post] {
+	HasWhere("commentable", func(q *model.Builder[models.Post]) *model.Builder[models.Post] {
 		return q.WhereLike("title", "%Go%", false)
 	}).
 	Get(r)
 ```
 
-要在一个查询中匹配多种亲本，请将第二个`WhereHas`与`OrWhereHas`连接起来。例如，此查询查找标题提及 Go 的帖子的评论以及名称提及 Go 的视频的评论：
+要在一个查询中匹配多种亲本，请将第二个`HasWhere`与`OrHasWhere`连接起来。例如，此查询查找标题提及 Go 的帖子的评论以及名称提及 Go 的视频的评论：
 
 ```go
 aboutGo, err := model.Query[models.Comment]().
-	WhereHas("commentable", func(q *model.Builder[models.Post]) *model.Builder[models.Post] {
+	HasWhere("commentable", func(q *model.Builder[models.Post]) *model.Builder[models.Post] {
 		return q.WhereLike("title", "%Go%", false)
 	}).
-	OrWhereHas("commentable", func(q *model.Builder[models.Video]) *model.Builder[models.Video] {
+	OrHasWhere("commentable", func(q *model.Builder[models.Video]) *model.Builder[models.Video] {
 		return q.WhereLike("name", "%Go%", false)
 	}).
 	Get(r)
@@ -1393,10 +1535,10 @@ aboutGo, err := model.Query[models.Comment]().
 要查找对您已有的某一模型的评论，请将父级传递给`WhereBelongsTo`。它会比较类型列和键列，因此视频与帖子 ID 不匹配：
 
 ```go
-comments, err := model.Query[models.Comment]().WhereBelongsTo("commentable", &post).Get(r)
+comments, err := model.Query[models.Comment]().WhereBelongsTo(&post).Get(r)
 ```
 
-`model.Related[models.Comment](&post, "comments")`从父端读取相同的行。
+`model.Related[models.Comment](&post)`从父端读取相同的行。
 
 要按手头没有模型的父级类型进行过滤，请将类型列与`model.MorphName`返回的变形名称进行比较。此查询查找视频上的每条评论：
 
@@ -1413,7 +1555,7 @@ onVideos, err := model.Query[models.Comment]().
 
 ```go
 comment := models.Comment{Body: form.Body}
-if err := model.CreateRelated(r, &post, "comments", &comment); err != nil {
+if err := model.CreateRelated(r, &post, &comment); err != nil {
 	return web.Fail(err)
 }
 ```
@@ -1422,7 +1564,7 @@ if err := model.CreateRelated(r, &post, "comments", &comment); err != nil {
 
 ```go
 comment := models.Comment{Body: "Great video!"}
-model.Associate(&comment, "commentable", &video)
+model.Associate(&comment, &video)
 
 if err := model.Create(r, &comment); err != nil {
 	return web.Fail(err)
@@ -1447,7 +1589,7 @@ func (f *ImageOwner) Rules() validation.Rules {
 }
 
 func UpdateOwner(r *web.Request) *web.Response {
-	image, err := model.FromRoute[models.Image](r, "image")
+	image, err := model.FromRoute[models.Image](r)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -1462,7 +1604,7 @@ func UpdateOwner(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	model.Associate(&image, "imageable", owner)
+	model.Associate(&image, owner)
 
 	if err := model.Save(r, &image); err != nil {
 		return web.Fail(err)
@@ -1500,6 +1642,8 @@ Tags []Tag `json:"tags,omitzero" model:"morph_to_many,name=taggable"`
 ```go
 // models/tag.go
 type Tag struct {
+	model.Model
+
 	ID   int64  `json:"id"`
 	Name string `json:"name"`
 
@@ -1517,7 +1661,7 @@ if _, err := model.Sync(r, &post, "tags", form.TagIDs); err != nil {
 	return web.Fail(err)
 }
 
-if err := model.Attach(r, &video, "tags", tag.ID); err != nil {
+if err := model.Attach(r, &video, tag); err != nil {
 	return web.Fail(err)
 }
 ```
@@ -1525,11 +1669,11 @@ if err := model.Attach(r, &video, "tags", tag.ID); err != nil {
 <a name="serializing-relationships"></a>
 ## 序列化关系
 
-当您以 JSON 形式返回模型时，例如使用`web.JSON`或[Inertia](inertia.md)属性，每个加载的关系都会在其字段的`json`名称下进行编码。因此，页面无需自己的响应结构即可获取相关模型。因为卸载的关系为零，所以`json`标签中的`omitzero`将其省略，并且响应仅包含您加载的关系：
+当你以 JSON 形式返回模型时（带有`web.JSON`或[Inertia](inertia.md)属性），每个加载的关联都会在其字段的`json`名称下进行编码。因此，页面无需自己的响应结构即可获取关联模型。因为卸载的关联为零，所以`json`标签中的`omitzero`将其省略，并且响应仅包含你加载的关联：
 
 ```go
 func Show(r *web.Request) *web.Response {
-	user, err := model.Query[models.User]().With("posts").FromRoute(r, "user")
+	user, err := model.Query[models.User]().With("posts").FromRoute(r)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -1554,11 +1698,14 @@ func Show(r *web.Request) *web.Response {
 }
 ```
 
-没有相关模型的加载的`belongs_to`或`has_one`关系也为零，因此`omitzero`也将其省略。如果没有`omitzero`，每个卸载的关系都编码为`null`。相关模型与您返回的模型遵循相同的[序列化规则](models.md#serializing-models)，因此标记为`json:"-"`的相关模型的字段保留在服务器上。
+对于单个关联模型，Laravel 将丢失的记录与你未加载的关联区分开来。例如，使用`json:"editor,omitzero"`、`web.JSON`和 Inertia 省略`editor`，直到加载为止。如果帖子没有编辑者，则加载关联会将`"editor": null`添加到响应中。直接调用 Go 的`json.Marshal`仍然会忽略两个 nil 值。
 
+关联模型与你返回的模型遵循相同的[序列化规则](models.md#serializing-models)，因此标记为`json:"-"`的关联模型的字段保留在服务器上。
+
+<a name="serializing-aggregates"></a>
 #### 序列化聚合
 
-计数或聚合在其字段的`json`名称下进行编码，例如`comments_count`或`posts_votes`，与模型的列一起：
+计数或聚合在其字段的`json`名称（`comments_count`或`posts_votes`）下以及模型的列旁边进行编码：
 
 ```json
 {
@@ -1570,9 +1717,10 @@ func Show(r *web.Request) *web.Response {
 
 由于诸如`*int`和`*bool`之类的指针字段在查询加载它们之前保持为零，因此`omitzero`会在 JSON 响应中留下未加载的计数和聚合。加载计数为零仍编码为`"comments_count": 0`，加载的存在检查且没有相关模型仍编码为`"has_posts": false`。如果您将聚合声明为普通的`int`或`bool`，则不加载它的查询仍会向客户端发送`0`或`false`，并且添加`omitzero`也会省略加载的零和`false`值。
 
+<a name="serializing-join-rows"></a>
 #### 序列化中间表记录
 
-当关系的元素类型为[保存中间表记录](#defining-join-row-models)时，每个相关模型都将其中间表记录嵌套在中间表记录字段的`json`名称下进行编码，例如`join`：
+当关联的元素类型为[保存连接行](#defining-join-row-models)时，每个关联模型都使用嵌套在连接行字段的`json`名称（例如`join`）下的连接行进行编码：
 
 ```json
 {
@@ -1592,9 +1740,10 @@ func Show(r *web.Request) *web.Response {
 }
 ```
 
+<a name="serializing-polymorphic-relationships"></a>
 #### 序列化多态关系
 
-加载的`morph_to`关系编码为它所保存的模型，没有命名模型类型的字段。要判断父模型是哪种模型，请阅读评论的类型列，例如视频的`"commentable_type": "clip"`：
+加载的`morph_to`关联编码为它所保存的模型，没有命名模型类型的字段。要知道父模型是哪种模型，请阅读评论的类型栏（视频的`"commentable_type": "clip"`）：
 
 ```json
 {

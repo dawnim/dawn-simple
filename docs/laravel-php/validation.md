@@ -3089,7 +3089,7 @@ Password::defaults(function () {
 <a name="deriving-rules-from-json-schemas"></a>
 ## 从 JSON 模式派生规则
 
-如果您的应用程序使用Laravel的[JSON 架构](/docs/{{version}}/ai-sdk#tool-input-schemas)构建器或原始JSON Schema定义（例如[Laravel MCP](/docs/{{version}}/mcp#tool-input-schemas)中的工具输入）来描述数据模式，您可以使用`JsonSchema::rules`方法从对象模式自动派生Laravel验证规则：
+如果你的应用使用 Laravel 的[JSON 架构](/docs/{{version}}/ai-sdk#tools)构建器或原始 JSON Schema 定义（例如[Laravel MCP](/docs/{{version}}/mcp#tool-input-schemas)中的工具输入）来描述数据模式，你可以使用`JsonSchema::rules`方法从对象模式自动派生 Laravel 验证规则：
 
 ```php
 use Illuminate\JsonSchema\JsonSchema;

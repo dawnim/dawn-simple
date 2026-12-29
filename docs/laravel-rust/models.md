@@ -78,7 +78,7 @@ pub struct Post {
 }
 ```
 
-`#[default]`标记具有数据库默认值的列（例如`votes`和`views`），允许您省略`create!`中的这些字段并接收数据库分配的值。 `user`字段不是数据库列；它为创作该帖子的用户定义了[关系](model-relationships.md#belongs-to)。
+`#[default]`标记具有数据库默认值的列（例如`votes`和`views`），允许你省略`create!`中的这些字段并接收数据库分配的值。`user`字段不是数据库列；它为创作该帖子的用户定义了[关联](model-relationships.md#belongs-to)。
 
 您可以直接从路由处理函数查询模型：
 
@@ -209,7 +209,7 @@ Laravel 开箱即用地支持以下字段类型（对于可为空的列，它们
 <a name="enum-columns"></a>
 ### 枚举列
 
-要将Rust枚举存储在文本列中，请与`Clone`、`Debug`、`Serialize`和`Deserialize`一起导出`Enum`。 Laravel 使用其Serde名称存储每个变体（例如`"pro"`和`#[serde(rename_all = "snake_case")]`）：
+要将 Rust 枚举存储在文本列中，请与`Clone`、`Debug`、`Serialize`和`Deserialize`一起导出`Enum`。Laravel 使用其 Serde 名称存储每个变体（`"pro"`和`#[serde(rename_all = "snake_case")]`）：
 
 ```rust
 // src/models/customer.rs
@@ -259,7 +259,19 @@ pub struct User {
 }
 ```
 
-如果不需要专用的结构体，字段也可以使用`Json<Vec<T>>`、`Json<HashMap<K, V>>`或`serde_json::Value`。
+如果不需要专用的结构体，字段也可以使用`Json<Vec<T>>`、`Json<HashMap<K, V>>`或`serde_json::Value`。你可以将普通的`T`或`&T`传递到`create!`、`update!`中的`Json<T>`列，并填充结构，因此使用`each(..)`验证的表单的`tags: Vec<String>`填充`tags: Json<Vec<String>>`列。
+
+要从表单填充 JSON 列，请标记其结构`#[laravel::input]`而不是派生`Deserialize`。每个字段都可以有自己的[验证规则](validation.md#nested-objects)：
+
+```rust
+#[laravel::input]
+#[derive(Clone, Debug, PartialEq, Serialize, db::Json)]
+pub struct Preferences {
+    #[validate(one_of(["light", "dark"]))]
+    pub theme: String,
+    pub notifications: bool,
+}
+```
 
 创建带有`db::Json`字段的模型时，传递一个变量或将内联结构体文字包装在`create!`内的括号中，这样它就不会被解析为嵌套的[相关模型](#creating-related-models-together)：
 
@@ -318,7 +330,7 @@ let email_subscribers = User::query()
 <a name="values-over-several-columns"></a>
 ### 多列的值
 
-当一个值跨越多个列时，例如您想要分别求和和索引的金额和货币的价格，请在包含这些列的结构上派生`db::Embed`并标记模型字段`#[embed]`：
+当一个值跨越多个列时（例如你想要分别求和和索引的金额和货币的价格），在包含这些列的结构上派生`db::Embed`并标记模型字段`#[embed]`：
 
 ```rust
 // src/models/order.rs
@@ -378,7 +390,7 @@ let matching = Order::query().filter(Order::total.eq(&price)).get().await?;
 let others = Order::query().filter(Order::total.ne(&price)).get().await?;
 ```
 
-更新只写入实际发生变化的子列，JSON序列化将字段表示为嵌套对象（如`"total": { "amount": 1500, "currency": "USD" }`）。
+更新只写入实际更改的子列，JSON 序列化将字段表示为嵌套对象（`"total": { "amount": 1500, "currency": "USD" }`）。
 
 <a name="retrieving-models"></a>
 ## 检索模型
@@ -483,7 +495,7 @@ let title = Post::query()
 <a name="filtering-with-typed-columns"></a>
 ### 使用类型化列进行过滤
 
-`#[model]`为结构体上的每个字段生成一个类型化列常量，例如`Post::title`和`Post::votes`。每列都提供了类型检查的比较方法，如`eq`、`ne`、`lt`、`gt`、`is_in`和`is_null`，因此在编译时将列与错误类型进行比较会失败：
+`#[model]`为结构体上的每个字段生成一个类型化列常量（例如，`Post::title`和`Post::votes`）。每列都提供了类型检查的比较方法，如`eq`、`ne`、`lt`、`gt`、`is_in`和`is_null`，因此在编译时将列与错误类型进行比较会失败：
 
 ```rust
 let posts = Post::query()
@@ -516,6 +528,7 @@ let posts = Post::query()
 | 方法 | 列 | SQL |
 | --- | --- | --- |
 | `eq`, `ne`, `lt`, `le`, `gt`, `ge` | 每栏 | `=`, `<>`, `<`, `<=`, `>`, `>=` |
+| `is_distinct_from(value)` | 每栏 | 空安全的`<>`，例如 PostgreSQL 上的`is distinct from` |
 | `is_in(values)`, `is_not_in(values)` | 每栏 | `in (...)`、`not in (...)`。空的`is_in`不匹配任何行，空的`is_not_in`匹配每一行，而[子查询](#comparing-with-subqueries)匹配它返回的行 |
 | `between(low, high)` | 每栏 | `between ... and ...` |
 | `is_null()`, `is_not_null()` | `Option<T>`栏 | `is null`, `is not null` |
@@ -625,7 +638,7 @@ let posts = Post::query()
     .await?;
 ```
 
-由于`#[model]`为每个字段定义了一个类型化列常量，因此为范围指定与列字段不同的名称（例如`is_published`而不是`published_at`）。
+由于`#[model]`为每个字段定义了一个类型化的列常量，因此为范围指定与列字段不同的名称（`is_published`而不是`published_at`）。
 
 范围还可以接受参数，例如过滤特定作者的帖子：
 
@@ -741,7 +754,7 @@ let tickets = Ticket::query()
 <a name="comparing-models"></a>
 ### 模型比较
 
-要检查两个模型实例是否代表相同的数据库记录，例如检查评论的作者是否也写了该帖子，请调用`is`或`is_not`。加载的`#[belongs_to]`和`#[has_one]`关系直接支持这两种方法：
+要检查两个模型实例是否代表相同的数据库记录（例如，评论的作者是否也撰写了该帖子），请调用`is`或`is_not`。加载的`#[belongs_to]`和`#[has_one]`关联直接支持这两种方法：
 
 ```rust
 let post = Post::query()
@@ -777,7 +790,7 @@ pub async fn show(post: Post) -> Page {
 }
 ```
 
-Laravel 将参数与模型的主键或配置的`route_key`进行匹配。丢失的记录或无法解析的值，例如`i64`键的`/posts/hello`，会自动返回`404`响应。
+Laravel 将参数与模型主键或配置的`route_key`进行匹配。丢失的记录或无法解析的值（例如`i64`键的`/posts/hello`）会自动返回`404`响应。
 
 您也可以将模型直接传递给`route!`和`redirect!`来代替其原始密钥：
 
@@ -823,7 +836,7 @@ pub async fn show(user: User, post: Post) -> Page {
 }
 ```
 
-当子参数通过主键绑定时（如`/users/{user}/posts/{post}`），Laravel 默认独立绑定。要要求子级属于父级，请在路由上调用`scope_bindings`或嵌套[`resource!`](routing.md#nested-resources)：
+当子参数通过主键（`/users/{user}/posts/{post}`）绑定时，Laravel 默认独立绑定。如需要求子进程属于父进程，请在路由上调用`scope_bindings`或嵌套[`resource!`](routing.md#nested-resources)：
 
 ```rust
 route.get("/users/{user}/posts/{post}", posts::show).scope_bindings();
@@ -840,9 +853,9 @@ route.scope_bindings().group(|route| {
 });
 ```
 
-Laravel 通过连接两个模型的[关系](model-relationships.md)来解析范围子级。首先，它在父级上查找与复数子参数名称匹配的关系（例如`User::posts`对应`{post}`），支持`#[has_one]`、`#[has_many]`、`#[belongs_to_many]`和[通过关系](model-relationships.md#has-many-through)。对于`scope_bindings`，`/teams/{team}/members/{user}`仅匹配该团队的成员，而`/projects/{project}/deployments/{deployment}`仅匹配属于该项目环境的部署。如果父模型没有匹配的关系名称，Laravel 将回退到指向父模型的子模型的`#[belongs_to]`关系，或者两个模型之间的唯一关系。 [一对多中取一条记录](model-relationships.md#has-one-of-many)诸如`latest_order`之类的关系永远不会用于范围绑定，而[过滤关系](model-relationships.md#filtered-relationships)诸如`admins`之类的关系永远不会隐藏诸如`members`之类的未经过滤的关系。
+Laravel 通过连接两个模型的[关联](model-relationships.md)来解析作用域子级。首先，它在父级上查找与复数子参数名称匹配的关联（`User::posts`代表`{post}`），支持`#[has_one]`、`#[has_many]`、`#[belongs_to_many]`和[通过关联](model-relationships.md#has-many-through)。对于`scope_bindings`，`/teams/{team}/members/{user}`仅匹配该团队的成员，而`/projects/{project}/deployments/{deployment}`仅匹配属于该项目环境的部署。如果父级没有匹配的关联名称，Laravel 将回退到指向父级的子级`#[belongs_to]`关联，或者两个模型之间的唯一关联。[拥有众多之一](model-relationships.md#has-one-of-many)像`latest_order`这样的关联永远不会用于范围绑定，而[过滤关联](model-relationships.md#filtered-relationships)像`admins`这样的关联永远不会隐藏像`members`这样的未经过滤的关联。
 
-父参数是紧邻子参数之前的参数，以其模型命名（例如`{user}`代表`User`）。您还可以在子参数上的`#[belongs_to]`关系之后命名父参数，例如当`Post`声明`author`关系时为`{author}`：
+父参数是紧邻子参数之前的参数，以其模型命名（`{user}`代表`User`）。你还可以在子参数上的`#[belongs_to]`关联之后命名父参数，例如当`Post`声明`author`关联时为`{author}`：
 
 ```rust
 use laravel::model::{BelongsTo, model};
@@ -861,9 +874,9 @@ pub struct Post {
 route.get("/authors/{author}/posts/{post}", posts::show).scope_bindings();
 ```
 
-在此处理函数中，提取`post: Post`并使用`request.model::<User>("author").await?`查找作者。
+在这里理函数中，提取`post: Post`并使用`request.model::<User>("author").await?`查找作者。如果你使用的父参数名称既不匹配父模型的参数名称，也不匹配子模型的`#[belongs_to]`关联，则 Laravel 无法匹配这两个模型，并且会在没有作用域的情况下绑定子模型。
 
-如果两个模型共享多个关系并且没有一个与参数名称匹配，Laravel 将返回一个`500`错误，列出不明确的关系。如果两个模型之间不存在关系，则子模型将在没有范围的情况下进行绑定。
+如果两个绑定模型共享多个关联，并且没有一个与参数名称匹配，则 Laravel 将返回`500`错误，列出不明确的关联。如果处理函数绑定了两个模型并且它们之间不存在任何关联，则 Laravel 也会响应`500`错误，而不是绑定父级不拥有的记录。当前面的参数是普通参数而不是绑定模型时，例如`/locales/{locale}/posts/{post}`，子级绑定没有作用域。
 
 要使用自定义键禁用路由上的自动作用域，请在路由或组上调用`without_scoped_bindings`：
 
@@ -934,7 +947,7 @@ pub async fn store(
 - `#[fill(column = "nickname")]`将表单字段映射到模型上不同名称的列。
 - `#[fill(skip)]`从模型写入中排除该字段，这对于您单独处理的额外输入（如`tag_ids`）很有用。
 
-如果创建模型后还要使用`input`，例如读取带有`#[fill(skip)]`标记的字段，请改用`..&input`借用输入。下面的处理函数先创建帖子，再通过[`#[belongs_to_many]`关联](model-relationships.md#belongs-to-many)挂接标签：
+如果创建模型后还需使用`input`，例如读取带有`#[fill(skip)]`标记的字段，可用`..&input`借用它。下面的处理函数先创建文章，再通过[`#[belongs_to_many]`关联](model-relationships.md#belongs-to-many)为文章添加标签：
 
 ```rust
 use crate::models::Tag;
@@ -971,7 +984,7 @@ pub async fn store(
 <a name="fill-structs-outside-a-request"></a>
 #### 填充请求之外的结构
 
-当填充结构体不是来自HTTP请求时，例如控制台命令或后台任务使用的域结构体，直接用`#[fills(Post)]`派生`Fill`，如果还想用[`validate`](validation.md#validating-outside-a-request)检查其字段，则添加`Validate`：
+当填充结构不是来自 HTTP 请求时（例如控制台命令或后台任务使用的域结构），直接用`#[fills(Post)]`派生`Fill`，如果还想用[`validate`](validation.md#validating-outside-a-request)检查其字段，则添加`Validate`：
 
 ```rust
 use laravel::model::{Fill, create};
@@ -1068,7 +1081,7 @@ pub async fn store(
 <a name="finding-or-creating-models"></a>
 ### 寻找或创建模型
 
-有时您想要检索与条件匹配的现有记录，或者在不存在匹配项时插入它（例如通过电子邮件查找用户）。将条件和`create!`表达式或填充结构传递给`first_or_create`：
+有时你想要检索与条件匹配的现有记录，或者在不存在匹配项时插入该记录（例如，通过邮件查找用户）。将条件和`create!`表达式或填充结构传递给`first_or_create`：
 
 ```rust
 use laravel::model::create;
@@ -1115,7 +1128,7 @@ let user = user.into_model();
 
 如果另一个并发请求在查找和插入之间插入行，则失败的请求将解析为`Found`，确保欢迎电子邮件仅发送一次。
 
-在查找列上添加唯一索引（如`email`），以便并发请求无法插入重复行。有了唯一索引，Laravel 就会捕获失败插入中的约束违规，并自动获取获胜行。
+在查找列上添加唯一索引（例如`email`），以便并发请求无法插入重复行。有了唯一索引，Laravel 就会捕获失败插入中的约束违规，并自动获取获胜行。
 
 <a name="inserting-many-rows"></a>
 ### 插入多行
@@ -1134,7 +1147,7 @@ let inserted = User::insert(row!([
 .await?;
 ```
 
-当插入动态记录列表（例如从 CSV 解析的行）时，请将每个项目映射为单行`row!(User { .. })`：
+当插入动态记录列表（如从 CSV 解析的行）时，将每个项目映射为单行`row!(User { .. })`：
 
 ```rust
 let rows = imports.into_iter().map(|item| {
@@ -1162,7 +1175,7 @@ let rows = row!([
 let affected = User::upsert(rows, [User::email], [User::name]).await?;
 ```
 
-由于类型化列带有其Rust类型，因此Rust数组仅接受相同类型的列。当匹配或更新不同类型的列（例如`String`和`Option<Timestamp>`）时，请传递一个元组：
+由于类型化列带有其 Rust 类型，因此 Rust 数组仅接受相同类型的列。当匹配或更新不同类型的列（例如`String`和`Option<Timestamp>`）时，请传递一个元组：
 
 ```rust
 // Same column types (`i64` and `i64`): pass an array...
@@ -1172,14 +1185,14 @@ Post::upsert(posts, [Post::id], [Post::votes, Post::views]).await?;
 User::upsert(users, [User::email], (User::name, User::email_verified_at)).await?;
 ```
 
-当具有匹配电子邮件地址的用户已存在时，`upsert`仅更新`name`和`updated_at`，而保留所有其他列不变。 PostgreSQL 和 SQLite 需要在标识列上有唯一索引。 MySQL 和 MariaDB 使用表上的每个主索引或唯一索引来检测冲突，与[查询建造商`upsert`](queries.md#upserts)一样。
+当具有匹配邮箱地址的用户已存在时，`upsert`仅更新`name`和`updated_at`，而保留所有其他列不变。标识列必须有唯一索引，与[查询建造商`upsert`](queries.md#upserts)一样。
 
 因为`insert`和`upsert`在没有填充模型的情况下写入行，所以它们不会运行[钩子](#hooks)，分派[事件](#events)，或创建嵌套的相关模型（而是传递现有的父模型，例如`user: &user`）。
 
 <a name="replicating-models"></a>
 ### 复制模型
 
-当您想要创建与现有模型共享大部分属性的新记录时，例如将送货地址复制为帐单地址，请在`create!`末尾展开`..shipping.replicate()`并仅覆盖不同的字段：
+当你想要创建一条与现有模型共享大部分属性的新记录时（例如将送货地址复制为帐单地址），请在`create!`末尾展开`..shipping.replicate()`并仅覆盖不同的字段：
 
 ```rust
 use laravel::model::create;
@@ -1246,7 +1259,7 @@ pub async fn update(
 }
 ```
 
-字段分配遵循与`create!`相同的规则：传递`None`清除`Option`列，并将相关模型传递给`#[belongs_to]`字段，例如`user: &other`更新`user_id`。等待后，`post`将更新后的值反映到内存中。如果字段值没有实际更改，Laravel 会完全跳过查询、钩子和事件。
+字段分配遵循与`create!`相同的规则：传递`None`清除`Option`列，并将关联模型传递给`#[belongs_to]`字段（`user: &other`）更新`user_id`。等待后，`post`将更新后的值反映到内存中。如果没有实际更改字段值，Laravel 将完全跳过查询、挂钩和事件。
 
 要在单个查询中更新多条记录，请勾选[更新多行](#updating-many-rows)。
 
@@ -1292,7 +1305,7 @@ pub async fn update(
 <a name="incrementing-a-column"></a>
 ### 增加一列
 
-诸如帖子浏览次数之类的计数器会经常由并发请求更新。在`update!`内使用`+=`或`-=`会发出原子数据库更新（例如`views = views + 1`），因此并发增量永远不会相互覆盖，并随后更新内存中模型：
+诸如帖子浏览次数之类的计数器会经常由并发请求更新。在`update!`内使用`+=`或`-=`会发出原子数据库更新（`views = views + 1`），因此并发增量永远不会相互覆盖，并随后更新内存中模型：
 
 ```rust
 update!(post { views += 1 }).await?;
@@ -1318,12 +1331,12 @@ if input.draft {
 update.await?;
 ```
 
-由于`Option`列的setter接受多个可选类型，因此用其内部类型（例如`None::<Timestamp>`）注释`None`。
+由于`Option`列的 setter 接受多个可选类型，因此用其内部类型（`None::<Timestamp>`）注释`None`。
 
 <a name="updating-many-rows"></a>
 ### 更新多行
 
-当您需要对与查询匹配的每条记录应用相同的更改时，例如发布用户的所有草稿，请将查询传递给`update!`而不是单个模型，以执行批量`UPDATE`语句，而不将行加载到内存中：
+当你需要对与查询匹配的每条记录应用相同的更改时（例如，发布用户的所有草稿），请将查询传递给`update!`而不是单个模型，以执行批量`UPDATE`语句，而无需将行加载到内存中：
 
 ```rust
 use laravel::model::update;
@@ -1413,7 +1426,7 @@ post.refresh().await?;
 post.delete().await?;
 ```
 
-如果您已经知道要删除的记录的主键，例如批量操作中选择的ID，请将它们传递给`destroy`。它在删除每个模型之前加载它，因此[钩子](#hooks)和[事件](#events)仍然运行，并返回删除的记录数：
+如果你已经知道要删除的记录的主键（例如在批量操作中选择的 ID），请将它们传递给`destroy`。它在删除每个模型之前加载它，因此[钩子](#hooks)和[事件](#events)仍然运行，并返回删除的记录数：
 
 ```rust
 let deleted = Post::destroy([1, 2, 3]).await?;
@@ -1483,9 +1496,9 @@ pub struct User {
 - **卸载的关系：**`BelongsTo`、`HasOne`、`HasMany`和其他关系字段将从 JSON 中省略，除非您使用`with`预先加载它们（并且仅当使用`with_count`请求时才会出现诸如`posts_count`之类的关系聚合）。
 - **框架元数据：** 由`#[model]`添加的内部字段，例如加载记录的数据库连接，始终会被跳过。
 
-标准Serde属性也适用于模型：在列上使用`#[serde(rename = "...")]`，在结构上使用`#[serde(rename_all = "camelCase")]`（重命名列、加载的关系和关系聚合），或使用`#[serde(skip_serializing_if = "Option::is_none")]`来省略`None`值。仅当您需要从 JSON 反序列化回模型时，例如将其存储在[缓存](cache.md)中时，才在模型上派生`Deserialize`。
+标准 Serde 属性也适用于模型：在列上使用`#[serde(rename = "...")]`，在结构上使用`#[serde(rename_all = "camelCase")]`（重命名列、加载的关联和关联聚合），或使用`#[serde(skip_serializing_if = "Option::is_none")]`来省略`None`值。仅当你需要从 JSON 反序列化回模型时，例如将其存储在[缓存](cache.md)中时，才在模型上派生`Deserialize`。
 
-当端点需要与模型不同的 JSON 形状时，例如仅向管理员公开额外字段或包含计算属性，请定义派生`Serialize`的专用响应结构并使用`Json`返回它：
+当端点需要与模型不同的 JSON 形状时（例如，仅向管理员公开额外字段或包含计算属性），请定义派生`Serialize`的专用响应结构并使用`Json`返回它：
 
 ```rust
 use laravel::prelude::*;
@@ -1516,7 +1529,7 @@ pub async fn show(user: User) -> Json<PublicProfile> {
 <a name="hooks"></a>
 ## 钩子
 
-一些不变量应该适用于模型的每次写入，无论其源自何处，例如保持文章的标题与其标题同步或防止对锁定的文章进行编辑。模型钩子在模型写入执行之前运行，并且可能会改变挂起的值或返回错误以中止操作。用`#[model(hooks)]`注释模型并实现`Hooks`。每个方法都有一个默认的无操作实现，因此仅实现您需要的钩子：
+一些不变量应该适用于模型的每次写入，无论其源自何处：保持文章的 slug 与其标题同步，或防止对锁定的文章进行编辑。模型挂钩在模型写入执行之前运行，并且可能会改变挂起的值或返回错误以中止操作。用`#[model(hooks)]`注释模型并实现`Hooks`。每个方法都有一个默认的无操作实现，因此仅实现你需要的钩子：
 
 ```rust
 use laravel::model::{Changes, Draft, Hooks, model};

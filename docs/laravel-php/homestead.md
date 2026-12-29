@@ -61,7 +61,7 @@ Homestead可以在任何 Windows、macOS 或 Linux 系统上运行，包括 Ngin
 
 <div id="software-list" markdown="1">
 
-- 乌班图22.04
+- Ubuntu 22.04
 - Git
 - PHP 8.3
 - PHP 8.2
@@ -73,21 +73,21 @@ Homestead可以在任何 Windows、macOS 或 Linux 系统上运行，包括 Ngin
 - PHP 7.1
 - PHP 7.0
 - PHP 5.6
-- nginx
+- Nginx
 - MySQL 8.0
-- 毫米
-- SQLite3
+- lmm
+- Sqlite3
 - PostgreSQL 15
 - Composer
-- 码头工作进程
-- 节点（使用 Yarn、Bower、Grunt 和 Gulp）
+- Docker
+- Node (含 Yarn、Bower、Grunt 和 Gulp)
 - Redis
-- 内存缓存
-- 豆茎
+- Memcached
+- Beanstalkd
 - Mailpit
-- 阿瓦希
-- 恩格罗克
-- 调试工具
+- avahi
+- ngrok
+- Xdebug
 - XHProf / Tideways / XHGui
 - wp-cli
 
@@ -97,46 +97,46 @@ Homestead可以在任何 Windows、macOS 或 Linux 系统上运行，包括 Ngin
 ### 可选软件
 
 <style>
-    #software-list > ul {
+    #optional-software-list > ul {
         column-count: 2; -moz-column-count: 2; -webkit-column-count: 2;
         column-gap: 5em; -moz-column-gap: 5em; -webkit-column-gap: 5em;
         line-height: 1.9;
     }
 </style>
 
-<div id="software-list" markdown="1">
+<div id="optional-software-list" markdown="1">
 
-- 阿帕奇
-- 黑火
-- 卡桑德拉
-- 计时码表
-- 沙发数据库
-- 水晶&幸运框架
-- 弹性搜索
-- 事件存储数据库
-- 飞道
-- 吉尔曼
+- Apache
+- Blackfire
+- Cassandra
+- Chronograf
+- CouchDB
+- Crystal & Lucky Framework
+- Elasticsearch
+- EventStoreDB
+- Flyway
+- Gearman
 - Go
-- 格拉法纳
+- Grafana
 - InfluxDB
-- 日志存储
+- Logstash
 - MariaDB
 - Meilisearch
 - MinIO
 - MongoDB
-- 新4j
-- 哦我的Zsh
-- 打开雷斯蒂
+- Neo4j
+- Oh My Zsh
+- Open Resty
 - PM2
-- 蟒蛇
-- 右
+- Python
+- R
 - RabbitMQ
 - Rust
-- RVM（Ruby 版本管理器）
-- 索尔
-- 时标数据库
-- 交易者<small>（PHP分机）</small>
-- Webdriver & Laravel Dusk 实用程序
+- RVM (Ruby 版本管理器)
+- Solr
+- TimescaleDB
+- Trader <small>(PHP 扩展)</small>
+- Webdriver 和 Laravel Dusk 工具
 
 </div>
 

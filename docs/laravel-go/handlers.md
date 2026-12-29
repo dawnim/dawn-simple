@@ -47,7 +47,7 @@ func (f *NewPost) Rules() validation.Rules {
 }
 
 func Index(r *web.Request) *web.Response {
-	posts, err := model.Query[models.Post]().Latest("created_at").Get(r)
+	posts, err := model.Query[models.Post]().Latest().Get(r)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -56,7 +56,7 @@ func Index(r *web.Request) *web.Response {
 }
 
 func Show(r *web.Request) *web.Response {
-	post, err := model.FromRoute[models.Post](r, "post")
+	post, err := model.FromRoute[models.Post](r)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -75,21 +75,21 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	return web.RedirectRoute("posts.show", "post", &post)
+	return web.RedirectRoute("posts.show", &post)
 }
 ```
 
 每个处理函数只从请求中读取它需要的内容：
 
-- `Show`查找[发布路由的路径名称](models.md#finding-a-model-from-a-route)，例如`/posts/42`的帖子42。如果没有帖子具有该 ID，`model.FromRoute`将返回错误，`web.Fail`将返回`404`页面。
+- `Show`查找[发布路由的路径名称](models.md#finding-a-model-from-a-route)（如`/posts/42`的帖子 42）。如果路由使用`{article}`而不是`{post}`，则显式传递名称：`model.FromRoute[models.Post](r, "article")`。如果没有帖子具有该 ID，`web.Fail`会回复`404`页面。
 - `Store`[验证](validation.md)表单的输入变成`NewPost`。如果输入无效，`web.Fail`将用户返回到有错误的表单。否则，`Store`创建帖子并重定向到新帖子的页面。
 
-当处理函数收到错误时，例如数据库查询失败，它会返回`web.Fail(err)`。 Laravel [渲染](errors.md)将错误作为响应，例如错误页面，并在服务器错误时报告它。如果处理函数需要用自己的状态进行答复，例如对于可能看不到帖子的用户，则返回`403`，它将返回`web.Abort(http.StatusForbidden)`。要了解更多信息，请查看错误处理指南的[HTTP 错误](errors.md#http-errors)部分。
+当处理函数收到错误时（例如，来自失败的数据库查询），它返回`web.Fail(err)`。Laravel[渲染](errors.md)将错误作为响应（如错误页面）并在服务器错误时报告它。如果处理函数需要用自己的状态进行回答，例如对于可能看不到帖子的用户，则返回`403`，它将返回`web.Abort(http.StatusForbidden)`。要了解更多信息，请查看错误处理指南的[HTTP 错误](errors.md#http-errors)部分。
 
 <a name="handlers-and-routes"></a>
 ### 处理函数和路由
 
-编写完处理函数后，在路由文件中为其指定一条路由，例如`routes/web.go`。当请求与路由的路径匹配时，Laravel 读取请求的正文并调用处理函数：
+编写完处理函数后，在路由文件中将路由指向它，例如`routes/web.go`。当请求与路由路径匹配时，Laravel 读取请求正文并调用处理函数：
 
 ```go
 package routes
@@ -108,9 +108,13 @@ func Web(route *routing.Router, cfg *config.Config) {
 }
 ```
 
-路由的名称可以让应用程序的其余部分链接到它，而无需重复其路径。例如，`urls.Route(r, "posts.show", "post", &post)`返回帖子的URL，例如`http://example.com/posts/42`。要了解更多信息，请查看路由指南的[命名路由](routing.md#named-routes)部分。
+路由的名称可以让应用的其余部分链接到它，而无需重复其路径。例如，`urls.Route(r, "posts.show", &post)`返回帖子的 URL (`http://example.com/posts/42`)。
 
-某些处理函数应仅针对某些用户运行，例如创建帖子的处理函数，只有登录用户才能访问。要在处理函数运行之前检查请求，请将[中间件](middleware.md#assigning-middleware-to-routes)附加到处理函数的路由中。例如，`auth.Authenticate`将访客重定向到您的登录页面：
+由于`posts.show`只有一个参数，因此可以省略参数名称。要明确命名，请使用`urls.Route(r, "posts.show", "post", &post)`或`web.RedirectRoute("posts.show", "post", &post)`。
+
+对于有多个参数的路由，Laravel 可以通过名称将每个模型与其参数相匹配。例如，你可以将`/users/{user}/posts/{post}`链接到`urls.Route(r, "users.posts.show", &user, &post)`。要了解如何显式命名多个参数，请查看路由指南的[命名路由](routing.md#named-routes)部分。
+
+有些处理函数应该只为某些用户运行，例如创建帖子的处理函数，并且只能在登录时访问。要在处理函数运行之前检查请求，请将[中间件](middleware.md#assigning-middleware-to-routes)附加到处理函数的路由。例如，`auth.Authenticate`将访客重定向到你的登录页面：
 
 ```go
 import "go.laravel.com/auth"
@@ -123,13 +127,13 @@ route.Post("/posts", posts.Store).Name("posts.store").Middleware(auth.Authentica
 <a name="reading-the-request"></a>
 ## 读取请求
 
-每个处理函数都有相同的签名`func(r *web.Request) *web.Response`，并从`r`中读取它需要的内容。该请求嵌入了Go的`*http.Request`，因此`r.Header`、`r.URL`和`r.PathValue`是您已经知道的标准请求。该请求也是[上下文](context.md)，因此将`r`传递给任何等待的东西，例如数据库查询。然后查询停止[请求结束时](context.md#when-a-request-ends)，例如当访问者关闭页面时。
+每个处理函数都有相同的签名`func(r *web.Request) *web.Response`，并从`r`中读取它需要的内容。该请求嵌入了 Go 的`*http.Request`，因此`r.Header`、`r.URL`和`r.PathValue`是你已经知道的标准请求。该请求也是[上下文](context.md)，因此将`r`传递给任何等待的东西，例如数据库查询。然后查询停止[当请求结束时](context.md#when-a-request-ends)，例如当访问者关闭页面时。
 
 这些是处理函数最常拨打的电话：
 
 | 致电 | 它返回什么 |
 | --- | --- |
-| `model.FromRoute[models.Post](r, "post")` | 以[路由参数](models.md#finding-a-model-from-a-route)命名的模型，或以`404`响应的错误。 |
+| `model.FromRoute[models.Post](r)` | 以[路由参数](models.md#finding-a-model-from-a-route)命名的模型，或以`404`响应的错误。|
 | `r.User[models.User]()` | 当前[登录用户](authentication.md#retrieving-the-logged-in-user)；访客返回 nil。 |
 | `r.Validate[NewPost]()` | 将请求的正文输入[已验证](validation.md)到您的结构中。 |
 | `r.Query[PostFilters]()` | 请求的[查询字符串](requests.md#query-string-input)，解析到你的结构中。 |
@@ -178,7 +182,7 @@ func Update(r *web.Request) *web.Response {
 }
 ```
 
-因为请求中嵌入了`*http.Request`，所以你也可以调用它的标准方法，比如`r.FormValue`。不过，比起`r.FormValue`和自己解码`r.Body`，更喜欢`r.Validate`和上面的输入法。标准方法返回一个空值或一个错误，您的处理函数必须将其转换为响应，因此输入无效的用户永远不会看到出了什么问题。使用`r.Validate`，表单在重定向后获取其错误，并且 JSON 客户端以 JSON 形式获取它们。
+因为请求中嵌入了`*http.Request`，所以你也可以调用它的标准方法，如`r.FormValue`。不过，比起`r.FormValue`和自己解码`r.Body`，更喜欢`r.Validate`和上面的输入法。标准方法返回一个空值或一个错误，你的处理函数必须将其转换为响应，因此输入无效的用户永远不会看到出了什么问题。使用`r.Validate`，表单在重定向后获取其错误，并且 JSON 客户端以 JSON 形式获取它们。
 
 <a name="handlers-with-dependencies"></a>
 ## 具有依赖关系的处理函数
@@ -204,11 +208,11 @@ func Index(r *web.Request) *web.Response {
 }
 ```
 
-中间件也会根据收到的请求调用`services.From(r)`。处理函数下面的函数采用`ctx context.Context`并调用`services.From(ctx)`，因此它们也可以根据任务或命令工作。包的服务来自于包而不是，如`inspire.From(r)`。要了解更多信息，请查看套件指南的[服务](packages.md#services)部分。
+中间件也会根据收到的请求调用`services.From(r)`。处理函数下面的函数采用`ctx context.Context`并调用`services.From(ctx)`，因此它们也可以根据任务或命令工作。包的服务来自包（例如`inspire.From(r)`）。要了解更多信息，请查看套件指南的[服务](packages.md#services)部分。
 
 在测试中，您可以用测试替身服务替换一项服务，例如从不向银行卡收费的计费客户端。您的测试构建的每个应用程序都有自己的服务，因此您之后无需交换回任何内容。要了解如何操作，请查看测试指南的[替换依赖项](testing.md#replacing-dependencies)部分。
 
-属于单个请求的值（例如登录用户）不是服务。相反，请求的上下文携带它。如果您希望中间件添加您自己的值，例如子域名的团队，请查看上下文指南的[添加自定义值](context.md#adding-values-of-your-own)部分。
+属于单个请求（如登录用户）的值不是服务。相反，请求的上下文携带它。如果你希望中间件添加你自己的值，例如子域名的团队，请查看上下文指南的[增加自己的价值](context.md#adding-values-of-your-own)部分。
 
 <a name="standard-handlers"></a>
 ## 标准处理函数

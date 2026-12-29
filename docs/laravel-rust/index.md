@@ -1,14 +1,16 @@
 # Laravel Rust
 
-本教程收录 Laravel Rust v0.1.5 官方文档，可通过语言菜单切换同一篇教程的简体中文译文和英文原文。
+本教程收录 Laravel Rust v0.7.0 官方文档，可通过语言菜单切换同一篇教程的简体中文译文和英文原文。
 
-[Laravel Rust](https://laravel.com/rust) · [本版原文](https://github.com/laravel/rust-framework/tree/v0.1.5/docs) · [MIT License](/licenses/laravel-rust.txt) · © Laravel Holdings Inc.
+[Laravel Rust](https://laravel.com/rust) · [本版原文](https://github.com/laravel/rust-framework/tree/v0.7.0/docs) · [MIT License](/licenses/laravel-rust.txt) · © Laravel Holdings Inc.
 
 ## 入门
 
 | 教程 |
 |---|
 | [安装](installation.md) |
+| [升级流程](upgrading.md) |
+| [版本升级指南](upgrade.md) |
 | [开发环境](development.md) |
 | [配置](configuration.md) |
 | [目录结构](structure.md) |
@@ -62,6 +64,7 @@
 | [功能开关](feature-flags.md) |
 | [文件存储](filesystem.md) |
 | [HTTP客户端](http-client.md) |
+| [本地化](localization.md) |
 | [扩展包开发](packages.md) |
 | [进程](processes.md) |
 | [队列](queues.md) |
@@ -96,12 +99,20 @@
 | 教程 |
 |---|
 | [身份认证](authentication.md) |
+| [双因素认证](two-factor-authentication.md) |
+| [API 认证](api-authentication.md) |
 | [授权](authorization.md) |
 | [邮箱验证](verification.md) |
 | [加密](encryption.md) |
 | [哈希](hashing.md) |
 | [密码重置](passwords.md) |
 | [第三方登录](social-login.md) |
+
+## AI
+
+| 教程 |
+|---|
+| [AI SDK](ai.md) |
 
 ## 通信
 

@@ -19,7 +19,9 @@
 <a name="setting-up-verification"></a>
 ## 设置验证
 
-Laravel 从`User`模型的`Email`字段读取用户的地址，从`EmailVerifiedAt`字段读取验证时间，并在用户验证时设置`email_verified_at`列。新应用程序已经在`User`和`models/user.go`中都有两个字段，并且它们的`users`迁移创建了可为空的`email_verified_at`列：
+要启用邮件验证，请在[`auth.Authenticatable`](authentication.md#your-user-type)之上的`User`模型上实施`auth.MustVerifyEmail`。`HasVerifiedEmail`报告用户是否已验证其地址，`EmailForVerification`返回地址进行验证。
+
+新应用已在`models/user.go`中的`User`上包含`Email`和`EmailVerifiedAt`字段，并在`users`迁移中创建可为空的`email_verified_at`列。如果你的应用没有这些方法，请将两者都添加到`models/user.go`中：
 
 ```go
 package models
@@ -31,6 +33,14 @@ type User struct {
 	Email           string     `json:"email"`
 	EmailVerifiedAt *time.Time `json:"email_verified_at"`
 	// ...
+}
+
+func (u User) HasVerifiedEmail() bool {
+	return u.EmailVerifiedAt != nil
+}
+
+func (u User) EmailForVerification() string {
+	return u.Email
 }
 ```
 
@@ -144,7 +154,7 @@ import (
 
 func Notice(r *web.Request) *web.Response {
 	user := r.User[models.User]()
-	if user.EmailVerifiedAt != nil {
+	if user.HasVerifiedEmail() {
 		return auth.RedirectIntended("/dashboard")
 	}
 
@@ -153,7 +163,7 @@ func Notice(r *web.Request) *web.Response {
 
 func Resend(r *web.Request) *web.Response {
 	user := r.User[models.User]()
-	if user.EmailVerifiedAt != nil {
+	if user.HasVerifiedEmail() {
 		return auth.RedirectIntended("/dashboard")
 	}
 
@@ -245,10 +255,10 @@ route.Middleware(auth.Authenticate{}, auth.RequireVerifiedEmail{}).Group(func(ro
 
 `RequireVerifiedEmail`将未经验证的用户重定向到您的`verification.notice`页面。一旦他们打开链接，`Verify`处理函数中的`RedirectIntended`会将他们发送回他们最初请求的页面。需要 JSON 的请求会得到`403`。
 
-要检查用户是否已使用您自己的代码验证了他们的电子邮件，请检查他们的`EmailVerifiedAt`字段：
+要检查用户是否已使用你自己的代码验证了他们的邮件，请拨打`HasVerifiedEmail`：
 
 ```go
-if user.EmailVerifiedAt == nil {
+if !user.HasVerifiedEmail() {
 	// ...
 }
 ```
@@ -353,7 +363,7 @@ type VerifyYourEmail struct {
 	URL  string
 }
 
-func (m VerifyYourEmail) Build() mail.Message {
+func (m VerifyYourEmail) Build(ctx context.Context) mail.Message {
 	return mail.Message{
 		Subject: "Confirm your email address",
 		View:    "mails.verify-your-email",
@@ -363,7 +373,7 @@ func (m VerifyYourEmail) Build() mail.Message {
 
 func Resend(r *web.Request) *web.Response {
 	user := r.User[models.User]()
-	if user.EmailVerifiedAt != nil {
+	if user.HasVerifiedEmail() {
 		return auth.RedirectIntended("/dashboard")
 	}
 

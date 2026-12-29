@@ -90,7 +90,7 @@ func (e OrderShipped) BroadcastOn() []broadcast.Channel {
 }
 ```
 
-像平常一样分派事件，例如从将订单标记为已发货的处理函数中分派：
+像平常一样分派事件，例如从将订单标记为已发货的处理函数：
 
 ```go
 package orders
@@ -140,7 +140,7 @@ func (e OrderShipped) BroadcastOn() []broadcast.Channel {
 }
 ```
 
-使用私人频道进行特定于用户或特定于订单的更新，因为任何人都可以订阅公共频道。通道名称的各个部分用点分隔，如`orders.42`，因为名称只能包含字母、数字和`_ - = @ , . ;`。
+使用私人频道进行特定于用户或特定于订单的更新，因为任何人都可以订阅公共频道。由于频道名称只能包含字母、数字和`_ - = @ , . ;`，因此频道名称的各个部分用点（`orders.42`）分隔。
 
 <a name="the-payload"></a>
 ### 有效载荷
@@ -163,7 +163,7 @@ type OrderShipped struct {
 <a name="custom-broadcasts"></a>
 ### 自定义广播
 
-有时，事件的字段不是正确的有效负载，例如当您需要自定义有效负载形状或只想在某些条件下广播时。 Laravel 在事件上寻找一些可选方法：`BroadcastWith`返回负载，`BroadcastAs`返回事件名称，`BroadcastWhen`返回`false`跳过广播：
+有时，事件的字段不是正确的载荷，或者你只想在某些条件下广播。Laravel 查找事件的几个可选方法：`BroadcastWith`返回负载，`BroadcastAs`返回事件名称，`BroadcastWhen`返回`false`跳过广播：
 
 ```go
 package events
@@ -197,7 +197,7 @@ func (e OrderUpdated) BroadcastWhen() bool {
 }
 ```
 
-`BroadcastWith`必须返回一个编码为JSON对象的值。当`BroadcastWhen`返回`false`，或者`BroadcastOn`没有返回频道时，Laravel 会跳过广播，同时仍然运行事件的监听器。默认情况下，事件以其类型名称进行广播，例如`OrderUpdated`。当 Echo 中的[监听事件](#listening-for-events)时，为任何包含点的自定义名称添加前导点，例如`'.order.updated'`。
+`BroadcastWith`必须返回一个编码为 JSON 对象的值。当`BroadcastWhen`返回`false`，或者`BroadcastOn`没有返回频道时，Laravel 会跳过广播，同时仍然运行事件的监听器。默认情况下，事件以其类型的名称进行广播（如`OrderUpdated`）。当 Echo 中的[监听事件](#listening-for-events)时，为任何包含点的自定义名称添加前导点 (`'.order.updated'`)。
 
 要将更新的值推送到 Inertia 的实时属性，请为事件提供`BroadcastProps`方法，如[Inertia 指南](inertia.md#broadcast-new-values)中所述。 props 随负载一起传输，因此每个订阅者也会收到它们。
 
@@ -227,13 +227,8 @@ func Channels(channel *routing.Channels) {
 	channel.Presence("teams.{team}", team)
 }
 
-func order(r *web.Request) (bool, error) {
-	user := r.User[models.User]()
-	if user == nil {
-		return false, nil
-	}
-
-	order, err := model.FromRoute[models.Order](r, "order")
+func order(r *web.Request, user *models.User) (bool, error) {
+	order, err := model.FromRoute[models.Order](r)
 	if err != nil {
 		return false, err
 	}
@@ -241,9 +236,8 @@ func order(r *web.Request) (bool, error) {
 	return order.UserID == user.ID, nil
 }
 
-func team(r *web.Request) (*broadcast.Member, error) {
-	user := r.User[models.User]()
-	if user == nil || strconv.FormatInt(user.TeamID, 10) != r.PathValue("team") {
+func team(r *web.Request, user *models.User) (*broadcast.Member, error) {
+	if strconv.FormatInt(user.TeamID, 10) != r.PathValue("team") {
 		return nil, nil
 	}
 
@@ -254,16 +248,13 @@ func team(r *web.Request) (*broadcast.Member, error) {
 }
 ```
 
-私密频道回调返回`true`授权订阅，返回`false`拒绝订阅。状态通道回调返回`*broadcast.Member`，其中成员数据对通道上的其他订阅者可见，或者返回`nil`以拒绝订阅。仅包含频道上每个订阅者都可以看到的成员字段，并从登录用户那里获取它们，而不是从请求的输入中获取它们。
+Laravel 在运行回调之前使用`403`拒绝未经身份认证的访客，因此`user`永远不会是`nil`。私人频道回调返回`true`授权订阅，或者返回`false`拒绝订阅。在线状态频道回调返回`*broadcast.Member`，其中成员数据对频道上的其他订阅者可见，或者返回`nil`以拒绝订阅。仅包含频道上每个订阅者都可以看到的成员字段，并从登录用户那里获取它们，而不是从请求的输入中获取它们。
 
 通道模式省略`private-`或`presence-`前缀，每个`{parameter}`匹配一个点分隔的段，回调用`r.PathValue`读取该段或用`model.FromRoute`绑定到模型。浏览器无法订阅任何尚未注册的私人或在线频道。
 
-如果回调返回一个错误，该错误将以`401`、`403`或`404`响应（例如来自`auth.Authenticated(r)`、`auth.Authorize`或丢失的模型），Laravel 将用`403`拒绝订阅，而不是重定向到登录页面。任何其他错误都会使请求失败，因为它会使处理函数失败。浏览器只会得知它被拒绝，因此 Laravel 会记录原因以及频道名称。
+如果回调返回错误，该错误将以`401`、`403`或`404`响应（例如，来自`auth.Authorize`或缺少的模型），则 Laravel 会以`403`拒绝订阅，而不是重定向到登录页面。任何其他错误都会使请求失败，因为它会使处理函数失败。浏览器只知道它被拒绝，因此 Laravel 记录原因以及频道名称。
 
-新应用包含`routes/channels.go`中的样本`example-channel`，返回`true`；将其替换为您自己的频道。
-
-> [!WARNING]
-> 注册通道本身不需要身份验证。不检查用户而返回`true`的回调也允许访客订阅。
+新的应用包括`routes/channels.go`中的示例`example-channel`，用于授权任何登录用户；将其替换为你自己的频道。对于没有用户模型（例如签名的结帐令牌或不知道应用用户类型的可重用[扩展包](packages.md#routes)）进行身份认证的通道，请使用`channel.PrivateRequest`或`channel.PresenceRequest`，它们仅传递`*web.Request`并将访客检查留给你的回调。
 
 <a name="receiving-broadcasts"></a>
 ## 接收广播
@@ -365,7 +356,7 @@ leaveChannel();
 ```
 
 > [!WARNING]
-> 即使设置了`namespace: false`，Echo 仍会将事件名内部的点转换为反斜杠。对于包含点的事件名，请像`'.order.updated'`或`'.export.progress'`那样再加一个前导点，让 Echo 按原样使用事件名。
+> 即使使用`namespace: false`，Echo 也会将事件名称中的点转换为反斜杠。在任何包含点的事件名称前面加上前导点（例如`'.order.updated'`或`'.export.progress'`），以便 Echo 使用书面名称。
 
 <a name="public-and-presence-channels"></a>
 ### 公共和存在渠道
@@ -478,7 +469,7 @@ configureEcho({
 socketId.resolveUsing(() => echo().socketId());
 ```
 
-当用`fetch`发出请求时，从Echo的`useSocketId`钩子中读取socket ID，并将其传递到`X-Socket-ID`标头中。在请求之外，例如在队列任务内，您可以直接使用`broadcast.ExceptSocket(ctx, "123.456")`排除特定套接字。
+当用`fetch`发出请求时，从 Echo 的`useSocketId`钩子中读取 socket ID，并将其传递到`X-Socket-ID`消息头中。在请求之外（例如在排队任务内），你可以直接使用`broadcast.ExceptSocket(ctx, "123.456")`排除特定套接字。
 
 事件还可以通过定义这些可选方法来选择其广播的传播方式：
 
@@ -526,19 +517,19 @@ func (j ExportReport) Handle(ctx context.Context) error {
 }
 ```
 
-有效负载必须编码为 JSON 对象。 `Send`像广播事件一样通过队列传递，而`SendNow`立即发布。当您将`ToOthers`或`ExceptSocket`返回的上下文传递给它们时，两者都会省略浏览器。要选择连接或队列，请从`broadcast.Via`、`broadcast.OnConnection`或`broadcast.OnQueue`开始，如`broadcast.OnQueue("exports").Send(...)`所示。由于上面的事件名称包含点，因此在 Echo 中以点开头进行监听：`'.export.progress'`。
+载荷必须编码为 JSON 对象。`Send`像广播事件一样通过队列传递，而`SendNow`立即发布。当你将`ToOthers`或`ExceptSocket`返回的上下文传递给它们时，两者都会省略浏览器。要选择连接或队列，请从`broadcast.Via`、`broadcast.OnConnection`或`broadcast.OnQueue`开始（例如`broadcast.OnQueue("exports").Send(...)`）。由于上面的事件名称包含点，因此在 Echo 中以点开头进行监听：`'.export.progress'`。
 
 一次性广播不会调度应用程序事件，因此不会运行监听器。
 
 <a name="delivery-and-transactions"></a>
 ## 队列和事务
 
-调度广播事件会准备其通道和负载，然后将任务推送到队列中以发布它们。如果混响暂时无法访问，任务会自动重试。如果 Reverb 拒绝广播，例如无效的`REVERB_APP_SECRET`，则任务会立即失败，并显示 Reverb 错误消息。在[数据库事务](database.md#transactions)内，广播会等待，直到最外层事务提交，并且回滚会丢弃它，因此浏览器永远不会收到回滚数据的更新：
+调度广播事件会准备其通道和负载，然后将任务推送到队列中以发布它们。如果混响暂时无法访问，任务会自动重试。如果 Reverb 拒绝广播（例如，对于无效的`REVERB_APP_SECRET`），任务将立即失败并显示 Reverb 错误消息。在[数据库事务](database.md#transactions)内，广播会等待，直到最外层事务提交，并且回滚会丢弃它，因此浏览器永远不会收到回滚数据的更新：
 
 ```go
 err := db.Transaction(r, func(ctx context.Context) error {
 	_, err := db.Table("orders").
-		Where("id", "=", 42).
+		WhereEq("id", 42).
 		Update(ctx, db.Values{"status": "shipped"})
 	if err != nil {
 		return err
@@ -590,7 +581,7 @@ func TestShippingAnOrderBroadcastsIt(t *testing.T) {
 }
 ```
 
-该函数接收事件及其`Broadcast`，其中保存订阅者将收到的通道和有效负载。 `Payload`将有效负载解码为`map[string]any`（其中 JSON 数字解码为`float64`），或调用`b.JSON[T]()`将其解码为类型化结构。广播假还提供`AssertBroadcastedTimes`、`AssertNotBroadcasted`和`AssertNothingBroadcasted`，并且可以仅使用事件类型来调用`AssertBroadcasted`，如`broadcasts.AssertBroadcasted[events.OrderShipped]()`。要检查一次性广播，请按事件名称查找：
+该函数接收事件及其`Broadcast`，其中保存订阅者将收到的通道和载荷。`Payload`将载荷解码为`map[string]any`（其中 JSON 数字解码为`float64`），或调用`b.JSON[T]()`将其解码为类型化结构。广播假还提供了`AssertBroadcastedTimes`、`AssertNotBroadcasted`、`AssertNothingBroadcasted`，并且可以只用事件类型：`broadcasts.AssertBroadcasted[events.OrderShipped]()`来调用`AssertBroadcasted`。要检查一次性广播，请按事件名称查找：
 
 ```go
 progress := broadcasts.Named("export.progress")

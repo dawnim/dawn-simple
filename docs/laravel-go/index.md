@@ -1,14 +1,16 @@
 # Laravel Go
 
-本教程收录 Laravel Go v0.1.1 随框架发布的英文文档。简体中文由 Dawn 项目翻译，对照原文可使用右上角的语言菜单。
+本教程收录 Laravel Go v0.7.0 随框架发布的英文文档。简体中文由 Dawn 项目翻译，对照原文可使用右上角的语言菜单。
 
-[Laravel Go](https://laravel.com/go) · [本版原文](https://github.com/laravel/go-framework/tree/v0.1.1/docs) · [MIT License](/licenses/laravel-go.txt) · © Laravel Holdings Inc.
+[Laravel Go](https://laravel.com/go) · [本版原文](https://github.com/laravel/go-framework/tree/v0.7.0/docs) · [MIT License](/licenses/laravel-go.txt) · © Laravel Holdings Inc.
 
 ## 入门
 
 | 教程 |
 |---|
 | [安装](installation.md) |
+| [升级流程](upgrading.md) |
+| [版本升级指南](upgrade.md) |
 | [开发环境](development.md) |
 | [配置](configuration.md) |
 | [目录结构](structure.md) |
@@ -62,6 +64,7 @@
 | [功能开关](feature-flags.md) |
 | [文件存储](filesystem.md) |
 | [HTTP客户端](http-client.md) |
+| [本地化](localization.md) |
 | [扩展包开发](packages.md) |
 | [进程](processes.md) |
 | [队列](queues.md) |
@@ -96,12 +99,20 @@
 | 教程 |
 |---|
 | [身份认证](authentication.md) |
+| [双因素认证](two-factor-authentication.md) |
+| [API 认证](api-authentication.md) |
 | [授权](authorization.md) |
 | [邮箱验证](verification.md) |
 | [加密](encryption.md) |
 | [哈希](hashing.md) |
 | [密码重置](passwords.md) |
 | [第三方登录](social-login.md) |
+
+## AI
+
+| 教程 |
+|---|
+| [AI SDK](ai.md) |
 
 ## 通信
 

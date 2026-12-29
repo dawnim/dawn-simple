@@ -5,6 +5,7 @@
 - [定义监听器](#defining-listeners)
     - [发现标记的监听器](#discovering-tagged-listeners)
     - [注册监听器](#registering-listeners)
+    - [列出监听器](#listing-listeners)
 - [调度事件](#dispatching-events)
     - [失败](#failures-and-cancellation)
     - [后台调度](#background-dispatch)
@@ -90,7 +91,7 @@ fn register(&self, app: &mut Registrar) {
 <a name="registering-listeners"></a>
 ### 注册监听器
 
-要注册不带`#[listener]`的监听器（例如内联闭包或另一个 crate 中定义的函数），请在`src/app.rs`中的`with_events`内调用`events.listen`。 Laravel 从监听器的第一个参数推断事件类型：
+要注册不带`#[listener]`的监听器（例如内联闭包或另一个 crate 中定义的函数），请在`src/app.rs`中的`with_events`内调用`events.listen`。Laravel 从监听器的第一个参数推断事件类型：
 
 ```rust
 use laravel::event::Event;
@@ -107,6 +108,23 @@ Application::configure()
 
 > [!WARNING]
 > 不要同时将`#[listener]`函数传递给`events.listen`，否则每次调度都会运行两次。
+
+<a name="listing-listeners"></a>
+### 列出监听器
+
+`event:list`命令按照监听器运行的顺序列出其事件下每个注册的监听器。它标记运行[发货时](#running-listeners-in-the-transaction)和[排队的监听器](#queued-listeners)的监听器：
+
+```shell
+laravel event:list
+```
+
+名称被缩短为其最后的路径段。传递`-vv`显示完整路径，`--event`仅显示名称包含某些文本的事件，或`--json`将监听器打印为 JSON：
+
+```shell
+laravel event:list --event=OrderPlaced
+```
+
+出现两次的监听器会运行两次，这`event:list`很容易被发现。
 
 <a name="dispatching-events"></a>
 ## 调度事件
@@ -139,6 +157,16 @@ pub async fn place_order(user: &User, total: i64) -> laravel::Result<Order> {
 ```
 
 `dispatch`按顺序调用事件的监听器，并在所有监听器完成后解析。
+
+要判断某个事件是否有已注册的监听器，可以使用`has_listeners`函数：
+
+```rust
+use laravel::event;
+
+if event::has_listeners::<OrderPlaced>() {
+    // ...
+}
+```
 
 <a name="failures-and-cancellation"></a>
 ### 失败
@@ -216,7 +244,7 @@ pub async fn send_receipt(event: Event<OrderPlaced>) -> laravel::Result<()> {
 <a name="queue-options"></a>
 ### 队列选项
 
-`#[listener(queued, ..)]`支持所有[`#[job]`选项](queues.md#job-options)，包括`queue`、`tries`、`backoff`和`timeout`，也支持`connection`与`delay`：
+`#[listener(queued, ..)]` 支持所有 [`#[job]` 选项](queues.md#job-options)（包括 `queue`、`tries`、`backoff` 和 `timeout`），也支持 `connection` 和 `delay`：
 
 ```rust
 #[listener(
@@ -233,7 +261,7 @@ pub async fn send_receipt(event: Event<OrderPlaced>) -> laravel::Result<()> {
 }
 ```
 
-Laravel 使用监听器的模块路径来识别队列任务，例如`app::listeners::send_receipt`。在重命名或移动可能仍有正在队列任务的监听器之前，请通过设置`name = "app::listeners::send_receipt"`来保持兼容性。
+Laravel 使用监听器的模块路径标识排队任务（例如，`app::listeners::send_receipt`）。在重命名或移动可能仍有正在排队的任务的监听器之前，请通过设置`name = "app::listeners::send_receipt"`来保持兼容性。
 
 <a name="listener-structs"></a>
 ### 监听器结构体
@@ -320,7 +348,7 @@ impl SendProfileUpdatedEmail {
 }
 ```
 
-现在，每个用户在上次更新后一分钟都会收到一封电子邮件。如果没有`debounce_id`，每个`Updated<User>`事件将在所有用户之间共享一个去抖键。为了保证用户持续保存时监听器仍然运行，请用`max_wait`限制等待时间，例如`#[listener(queued, debounce_for = 1.minutes(), max_wait = 5.minutes())]`。
+现在，每个用户在上次更新后一分钟都会收到一封邮件。如果没有`debounce_id`，每个`Updated<User>`事件将在所有用户之间共享一个去抖键。为了保证用户持续保存时监听器仍然运行，请用`max_wait`：`#[listener(queued, debounce_for = 1.minutes(), max_wait = 5.minutes())]`限制等待时间。
 
 去抖任务会在默认的[缓存](cache.md)存储中进行跟踪，因此在运行多个服务器时请使用`database`或`redis`等共享存储。您可以在[防抖任务](queues.md#debounced-jobs)文档中了解有关去抖选项的更多信息。
 
@@ -455,7 +483,7 @@ let events = event::fake()
     .only::<OrderCancelled>();
 ```
 
-模拟除特定事件之外的所有事件，链`.except::<T>()`，例如`event::fake().except::<OrderShipped>()`。
+要模拟除特定事件之外的所有事件，请链接`.except::<T>()`（例如，`event::fake().except::<OrderShipped>()`）。
 
 <a name="testing-a-listener"></a>
 ### 测试监听器
@@ -534,7 +562,7 @@ async fn placing_an_order_queues_the_receipt(app: Application) -> laravel::Resul
 
 因为`event::fake()`根本阻止监听器运行，所以当两者都处于活动状态时，没有任何内容到达队列。测试队列监听器时单独使用`queue::fake()`。
 
-要测试单个任务尝试的行为（例如释放或失败），请直接使用[`app.job`](queues.md#testing-a-job)运行排队监听任务：
+要测试单个任务尝试的行为（例如，释放或失败），请直接使用[`app.job`](queues.md#testing-a-job)运行排队监听任务：
 
 ```rust
 app.job(Queued::<send_receipt>::new(OrderPlaced {

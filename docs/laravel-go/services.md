@@ -113,7 +113,7 @@ type Services struct {
 func New(env *config.Env, app *laravel.App) Services {
 	return Services{
 		Billing: billing.NewClient(
-			env.String("STRIPE_KEY", ""),
+			env.String("STRIPE_KEY"),
 			env.String("BILLING_CURRENCY", "usd"),
 		),
 	}
@@ -127,7 +127,7 @@ func From(ctx context.Context) *Services {
 如果环境变量持有无效值，例如`env.Int`需要数字的文本，Laravel 将在启动时停止并列出问题。要了解有关从`env`读取类型化变量的更多信息，请查看配置指南的[自定义配置](configuration.md#your-own-settings)部分。
 
 > [!NOTE]
-> 在`services.New`中为`STRIPE_KEY`等密钥设置空的默认值，等到真正调用客户端且缺少密钥时再返回错误。每条控制台命令都会构建服务；若`services.New`在构建期间失败，那么对于尚无`.env`文件的新项目，`laravel key:generate`等命令也无法运行。
+> 读取`services.New`中带有`env.String`的 secret，在没有密钥的情况下调用客户端时返回错误。Laravel 为每个控制台命令构建服务，因此在`services.New`期间失败将阻止诸如`laravel key:generate`之类的命令在尚无`.env`文件的新克隆上运行。
 
 <a name="depending-on-other-services"></a>
 ### 取决于其他服务
@@ -137,10 +137,10 @@ func From(ctx context.Context) *Services {
 ```go
 // services/services.go
 func New(env *config.Env, app *laravel.App) Services {
-	taxCalculator := tax.NewCalculator(env.String("TAX_API_KEY", ""))
+	taxCalculator := tax.NewCalculator(env.String("TAX_API_KEY"))
 
 	billingClient := billing.NewClient(
-		env.String("STRIPE_KEY", ""),
+		env.String("STRIPE_KEY"),
 		env.String("BILLING_CURRENCY", "usd"),
 		taxCalculator,
 	)
@@ -189,10 +189,10 @@ type Services struct {
 func New(env *config.Env, app *laravel.App) Services {
 	return Services{
 		Billing: billing.NewClient(
-			env.String("STRIPE_KEY", ""),
+			env.String("STRIPE_KEY"),
 			env.String("BILLING_CURRENCY", "usd"),
 		),
-		Geocoder: geo.NewMapbox(env.String("MAPBOX_TOKEN", "")),
+		Geocoder: geo.NewMapbox(env.String("MAPBOX_TOKEN")),
 	}
 }
 ```
@@ -211,7 +211,7 @@ type Services struct {
 func New(env *config.Env, app *laravel.App) Services {
 	return Services{
 		GitHub: httpclient.BaseURL("https://api.github.com").
-			Token(env.String("GITHUB_TOKEN", "")).
+			Token(env.String("GITHUB_TOKEN")).
 			AcceptJSON().
 			EnsureSuccessful(),
 	}

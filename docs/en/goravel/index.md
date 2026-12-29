@@ -1,8 +1,8 @@
 # Goravel
 
-This is the official English documentation for Goravel v1.18. Use the language menu to open the same article in Simplified Chinese.
+This is the official English documentation for Goravel v1.19. Use the language menu to open the same article in Simplified Chinese.
 
-[Goravel](https://www.goravel.dev/) · [Source revision](https://github.com/goravel/docs/tree/539ef7a1ea274b8a61f1fe6e41b58fd99b0bcd1e/en) · [MIT License](/licenses/goravel.txt) · © Goravel
+[Goravel](https://www.goravel.dev/) · [Source revision](https://github.com/goravel/docs/tree/3c0ee16c07570556282423c6afbe12a3a17bad32/en) · [MIT License](/licenses/goravel.txt) · © Goravel
 
 ## Prologue
 
@@ -14,6 +14,7 @@ This is the official English documentation for Goravel v1.18. Use the language m
 
 ## Upgrade
 
+- [Upgrading To v1.19 From v1.18](upgrade/v1.19.md)
 - [Upgrading To v1.18 From v1.17](upgrade/v1.18.md)
 - [Upgrading To v1.17 From v1.16](upgrade/v1.17.md)
 - [History](upgrade/history.md)
@@ -57,6 +58,7 @@ This is the official English documentation for Goravel v1.18. Use the language m
 - [Requests](the-basics/request.md)
 - [Responses](the-basics/response.md)
 - [Views](the-basics/views.md)
+- [Asset Bundling](the-basics/vite.md)
 - [Grpc](the-basics/grpc.md)
 - [Session](the-basics/session.md)
 - [Validation](the-basics/validation.md)
@@ -67,8 +69,10 @@ This is the official English documentation for Goravel v1.18. Use the language m
 - [Artisan Console](digging-deeper/artisan-console.md)
 - [Cache](digging-deeper/cache.md)
 - [Event](digging-deeper/event.md)
+- [Broadcasting](digging-deeper/broadcasting.md)
 - [File Storage](digging-deeper/filesystem.md)
 - [Mail](digging-deeper/mail.md)
+- [Notifications](digging-deeper/notifications.md)
 - [Queues](digging-deeper/queues.md)
 - [Task Scheduling](digging-deeper/task-scheduling.md)
 - [Localization](digging-deeper/localization.md)

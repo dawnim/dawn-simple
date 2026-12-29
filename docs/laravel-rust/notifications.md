@@ -21,7 +21,7 @@
 
 Laravel 通过电子邮件、短信、Slack 和[定制扩展包通知渠道](#package-channels)（例如 Discord）发送通知。电子邮件使用[邮件](mail.md)，短信使用[SMS](sms.md)，继承了这些指南的配置和队列，因此请先配置您计划使用的每个通道。
 
-保持通知简短且信息丰富。要发送一封带有自己的布局和附件（例如订单收据）的电子邮件，请直接发送[可邮寄的](mail.md)。
+保持通知简短且信息丰富。要发送一封带有自己的布局和附件（例如订单收据）的邮件，请直接发送[可邮寄的](mail.md)。
 
 <a name="writing-notifications"></a>
 ## 撰写通知
@@ -54,9 +54,9 @@ impl InvoicePaid {
 
 每个方法的第二个参数是接收消息的可通知的，这里是`&User`。 `impl`中的每个方法都采用相同的可通知类型。要将通知也发送给团队，请编写第二个`#[notification]` impl，其方法采用`&Team`，就像[Slack示例](#slack-messages)一样。
 
-通道方法是同步的，因此在发送通知之前加载您需要的任何相关模型或数据。因为 Laravel 在发送通知的处理函数或任务中调用这些方法，所以路由 URL、配置和[上下文值](context.md)可以直接使用。如果通道方法可能失败（例如生成路由 URL 时），则返回`laravel::Result`；任何错误都会在传递任何消息之前中止发送。
+通道方法是同步的，因此在发送通知之前加载你需要的任何关联模型或数据。因为 Laravel 在调度通知的处理函数或任务中调用这些方法，所以路由 URL、配置和[上下文值](context.md)可以直接使用。如果通道方法可能失败（例如，生成路由 URL 时），则返回`laravel::Result`；任何错误都会在传递任何消息之前中止发送。
 
-通知拥有自己的数据，就像[可邮寄的](mail.md#writing-mailables)一样，因此[假的](#testing)可以保留它以供测试。当发送后仍需要值时，将其克隆到通知中，如`InvoicePaid { invoice: invoice.clone() }`。
+通知拥有自己的数据，就像[可邮寄的](mail.md#writing-mailables)一样，因此[模拟的](#testing)可以保留它以供测试。当发送后仍需要值时，将其克隆到通知中：`InvoicePaid { invoice: invoice.clone() }`。
 
 <a name="mail-messages"></a>
 ### 邮件消息
@@ -209,7 +209,7 @@ notification::to(&user)
 
 `queue`为每个通知对象和通道调度一项任务，如[排队的邮件](mail.md#queueing-mail)和[排队短信](sms.md#queueing-messages)一样。三个用户和两个频道可以完成六项任务，并且失败的短信只会重试该短信，而不会重试电子邮件。
 
-如果没有`on_connection`和`on_queue`，电子邮件任务使用`MAIL_QUEUE_CONNECTION`和`MAIL_QUEUE`，短信任务使用`SMS_QUEUE_CONNECTION`和`SMS_QUEUE`，Slack 和包通道任务使用默认连接和队列。
+如果没有`on_connection`和`on_queue`，邮件任务使用`MAIL_QUEUE_CONNECTION`和`MAIL_QUEUE`，短信任务使用`SMS_QUEUE_CONNECTION`和`SMS_QUEUE`，Slack 和打包通道任务使用默认连接和队列。邮件工作也遵循[`MAIL_TRIES`和`MAIL_BACKOFF`](mail.md#queueing-mail)。
 
 如果您将通知放入[数据库事务](database.md#transactions)内，Laravel 会等待分派任务，直到事务提交。如果事务回滚，排队的通知将被丢弃，因此用户永远不会收到有关未保存的更改的通知。
 
@@ -324,7 +324,11 @@ impl DiscordMessage {
 #[notification::channel(name = "discord")]
 impl Discord {
     async fn send(webhook_url: String, message: DiscordMessage) -> laravel::Result<()> {
-        client::post(webhook_url).json(&message).ensure_successful().await?;
+        client::post(webhook_url)
+            .redact_url()
+            .json(&message)
+            .ensure_successful()
+            .await?;
 
         Ok(())
     }
@@ -342,11 +346,23 @@ impl Discord {
 }
 ```
 
-`send`的参数类型成为通道的路由和消息类型。两者都必须实现`Serialize`和`Deserialize`，因为队列任务存储它们。 `send`在应用程序的上下文中运行，因此它可以读取配置并解析服务，例如持有API令牌的[配置部分](configuration.md#your-own-config-sections)。
+`send`的参数类型成为通道的路由和消息类型。两者都必须实现`Serialize`和`Deserialize`，因为排队任务存储它们。`send`在应用的上下文中运行，因此它可以读取配置并解析服务，包括持有 API 令牌的[配置部分](configuration.md#your-own-config-sections)。
 
 可选的`check`函数在通知构建时在每条消息上运行。提供者拒绝的消息会在发送它的代码和您的测试中失败，而不是在队列工作进程上失败。使用它来限制提供者文档，例如 Discord 的 2,000 个字符。
 
-当您为自定义通道排队通知时，Laravel 会在队列任务负载中记录通道的`name`，以便工作进程知道要调用哪个通道的`send`函数。如果省略`name`，Laravel 默认为结构体的完整Rust模块路径（例如`discord_notifications::channels::Discord`）。
+当`send`返回错误时，排队通知会再次尝试，除非错误来自除`408`、`409`或`429`之外的`4xx`响应。对于已删除的 webhook 的`404`，`ensure_successful`返回的错误已经停止重试。如果你的频道通过服务商自己的客户端板条箱发送，或者服务商以其他方式报告失败，则针对永远无法传递的消息返回`laravel::queue::Refused`错误。例如，如果聊天服务商的回复有一个`error`字段，表明用户阻止了你的机器人，则`send`可能会在返回之前检查它：
+
+```rust
+use laravel::queue::Refused;
+
+if reply.error.as_deref() == Some("bot_blocked") {
+    return Err(Refused::new("the user blocked the bot").into());
+}
+```
+
+你传递给`Refused::new`的原因会出现在你的日志中以及失败的任务中，因此请忽略 Webhook URL 等密钥。
+
+当你对自定义通道的通知进行排队时，Laravel 会在排队的任务负载中记录通道的`name`，以便工作进程知道要调用哪个通道的`send`函数。如果省略`name`，Laravel 默认为结构体的完整 Rust 模块路径（例如`discord_notifications::channels::Discord`）。
 
 为您的通道提供明确的`name`可以将队列任务与模块布局分离。这样，如果您稍后将该结构移动到另一个模块或重命名它，队列中已经存在的任务将继续运行而不会失败：
 

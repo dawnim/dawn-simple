@@ -55,7 +55,7 @@ func Show(r *web.Request) *web.Response {
 
 | 字段或方法 | 它包含什么 |
 | --- | --- |
-| `Command` | 命令行，如`git log -1 '--format=%h %s'` |
+| `Command` | 命令行，例如`git log -1 '--format=%h %s'` |
 | `ExitCode` | 退出码，或者进程被杀死时的`-1` |
 | `Output` | 标准输出 |
 | `ErrorOutput` | 标准误 |
@@ -80,10 +80,10 @@ _, err := process.EnsureSuccessful().Run(ctx, "git", "pull")
 
 | 错误 | 当 |
 | --- | --- |
-| `*process.StartError` | 该程序无法启动，例如未安装时。 `errors.Is(err, exec.ErrNotFound)`报告缺少程序 |
+| `*process.StartError` | 该程序无法启动（例如，未安装时）。`errors.Is(err, exec.ErrNotFound)`报告缺少程序 |
 | `*process.ExitError` | 处理失败，显示`EnsureSuccessful`。它的`Result`字段保存`*process.Result` |
 | `*process.TimeoutError` | 进程跑过其[超时](#timeouts)并被杀死 |
-| 包装上下文错误的错误 | 上下文首先结束，例如当客户端断开连接时，进程被终止。 `errors.Is(err, context.Canceled)`举报 |
+| 包装上下文错误的错误 | 上下文首先结束（例如，当客户端断开连接时），并且进程被终止。`errors.Is(err, context.Canceled)`举报 |
 
 要处理特定的故障，例如程序丢失或程序无法读取图像，请将错误与`errors.Is`和`errors.As`匹配：
 
@@ -116,7 +116,7 @@ res, err := process.Shell(r, "cat storage/logs/*.log | grep -c ERROR")
 <a name="process-options"></a>
 ## 进程选项
 
-要更改进程的运行方式，例如其工作目录、时间限制、环境变量或标准输入，请在调用`Run`之前链接选项。每个选项都会返回一个新的运行程序，并使您调用它的运行程序保持不变，因此您可以将运行程序保留为模板并再次运行它。例如，此导入器为用户运行相同的脚本，然后为帖子运行相同的脚本：
+要更改进程的运行方式（其工作目录、时间限制、环境变量或标准输入），请在调用`Run`之前链接选项。每个选项都会返回一个新的运行程序，并使你调用它的运行程序保持不变，因此你可以将运行程序保留为模板并再次运行它。例如，此导入器为用户运行相同的脚本，然后为帖子运行相同的脚本：
 
 ```go
 importer := process.Dir("scripts").
@@ -184,7 +184,7 @@ res, err := process.Input("Taylor\nAbigail\n").Run(r, "wc", "-l")
 <a name="process-output"></a>
 ## 进程运行时读取输出
 
-长时间的构建或导入可能需要几分钟，您可能希望显示其进度，例如在[控制台命令](console.md)中。给`Stdout`和`Stderr`一个写入器，运行器在进程写入时将进程的输出复制到写入器。例如，此命令在终端中显示构建的输出：
+长时间的构建或导入可能需要几分钟，你可能希望显示其进度，例如在[控制台命令](console.md)中。给`Stdout`和`Stderr`一个写入器，运行器在进程写入时将进程的输出复制到写入器。例如，此命令在终端中显示构建的输出：
 
 ```go
 func (*Build) Run(ctx context.Context, c *console.Console) error {
@@ -237,7 +237,7 @@ res, err := importing.Wait()
 <a name="reading-output-as-it-arrives"></a>
 ### 当输出到达时读取输出
 
-有时，您希望在代码保持控制的同时对已启动进程的输出的每一部分进行操作，例如在每一行到达时在数据库中记录导入进度。 `Chunks`返回一个针对您范围内的输出的迭代器。当进程关闭其输出时，或者当您给出的上下文`Chunks`结束时，循环结束：
+有时，你希望在代码保持控制的同时对已启动进程的输出的每一部分进行操作，例如在每一行到达时在数据库中记录导入进度。`Chunks`返回一个针对你范围内的输出的迭代器。当进程关闭其输出时，或者当你给出的上下文`Chunks`结束时，循环结束：
 
 ```go
 importing, err := process.Timeout(0).Start(ctx, "bash", "import.sh")
@@ -257,7 +257,7 @@ res, err := importing.Wait()
 <a name="waiting-for-output"></a>
 ### 等待输出
 
-有些程序一旦准备好就会继续运行，例如服务器，您需要在使用服务器之前知道服务器何时准备好。 `WaitUntil`将每个输出块传递给函数，直到函数返回`true`，例如服务器表示正在监听的块。当块匹配时，`WaitUntil`返回`true`；当上下文首先结束或程序在准备好之前退出时，返回`false`：
+有些程序一旦准备好就会继续运行（例如服务器），你需要在使用服务器之前知道服务器何时准备好。`WaitUntil`将每个输出块传递给函数，直到函数返回`true`，例如当服务器打印其侦听地址时。当块匹配时，`WaitUntil`返回`true`；当上下文首先结束或程序在准备好之前退出时，返回`false`：
 
 ```go
 server, err := process.Timeout(0).Start(ctx, "node", "bootstrap/ssr/app.js")
@@ -296,7 +296,7 @@ res, err := server.Stop(10 * time.Second)
 err := server.Signal(syscall.SIGUSR2)
 ```
 
-在 Unix 上，信号、`Stop`、超时和上下文结束也会到达进程启动的程序，例如 shell 命令运行的程序。
+在 Unix 上，信号、`Stop`、超时和上下文结束也会到达进程启动的子程序，包括由 shell 命令生成的子程序。
 
 <a name="concurrent-processes"></a>
 ## 并发进程
@@ -348,7 +348,7 @@ func TestImportingRunsTheScript(t *testing.T) {
 }
 ```
 
-每个测试应用都有自己的进程测试替身，并行测试不会共享。测试通过`client.Context()`触发的进程同样会被模拟，例如直接调用任务的`Handle`方法时。
+每个测试的应用都有自己的假程序，因此并行运行的测试永远不会共享假程序。模拟的还回答你的测试以`client.Context()`运行的进程，例如当它直接调用任务的`Handle`时。
 
 > [!NOTE]
 > [调度程序](scheduling.md)在没有`process`包的情况下运行其`Exec`和`Shell`任务，因此进程模拟不会覆盖它们。
@@ -356,7 +356,7 @@ func TestImportingRunsTheScript(t *testing.T) {
 <a name="faking-results"></a>
 ### 模拟结果
 
-要模拟与模式匹配的命令，请将模式传递给`Respond`，其中`*`匹配任何内容。模式匹配整个命令行，例如`git status`匹配`Run(ctx, "git", "status")`，第一个匹配的模式会回答命令。每个模式采用以下三个答案之一：
+要模拟与模式匹配的命令，请将模式传递给`Respond`，其中`*`匹配任何内容。模式匹配整个命令行（例如，`git status`对应`Run(ctx, "git", "status")`），第一个匹配的模式会应答该命令。每个模式采用以下三个答案之一：
 
 - `processtest.Result`给出输出并退出代码的命令。
 - `processtest.NewSequence`命令每次运行都会依次给出不同的结果。
@@ -426,7 +426,7 @@ processes.AssertRanInOrder("git pull", "bash import.sh")
 processes.AssertNothingRan()
 ```
 
-要检查命令行以外的内容，例如进程运行的超时，请使用`AssertRanWhere`。它的函数接收每个`*process.Command`，并且当函数针对至少一个命令返回`true`时断言通过。 `*process.Command`保存进程的`Program`、`Args`、`Script`（对于shell命令）、`Dir`、`Timeout`、`IdleTimeout`、您设置的`Env`变量和`Input`。其`String`方法返回命令行：
+要检查命令行以外的内容（例如进程运行的超时），请使用`AssertRanWhere`。它的函数接收每个`*process.Command`，并且当函数针对至少一个命令返回`true`时断言通过。`*process.Command`保存进程的`Program`、`Args`、`Script`（对于 shell 命令）、`Dir`、`Timeout`、`IdleTimeout`、你设置的`Env`变量和`Input`。其`String`方法返回命令行：
 
 ```go
 processes.AssertRanWhere(func(cmd *process.Command) bool {
@@ -434,7 +434,7 @@ processes.AssertRanWhere(func(cmd *process.Command) bool {
 })
 ```
 
-命令行引用包含空格的参数，如`convert 'my photo.png' thumbnail.png`。要准确检查代码传递的参数，请比较`Program`和`Args`：
+命令行引用包含空格的参数，例如`convert 'my photo.png' thumbnail.png`。要准确检查代码传递的参数，请比较`Program`和`Args`：
 
 ```go
 processes.AssertRanWhere(func(cmd *process.Command) bool {

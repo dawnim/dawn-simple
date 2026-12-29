@@ -23,6 +23,8 @@
 - [插入记录](#inserts)
     - [更新插入](#upserts)
 - [更新](#updates)
+    - [更新或插入](#update-or-insert)
+    - [根据其他数据源更新](#updating-from-another-source)
 - [删除](#deletes)
 - [连接与事务](#connections-and-transactions)
     - [悲观锁](#pessimistic-locking)
@@ -73,7 +75,7 @@ func Index(r *web.Request) *web.Response {
 
 `Get`返回行切片，按名称将列与字段匹配，如[将行映射到结构](database.md#mapping-rows-to-structs)所述。
 
-查询是一个普通的 Go 值。每个子句方法都会返回一个新查询，并保持原始查询不变，因此您可以存储查询，将其传递给函数，然后多次运行它。在您调用采用上下文（例如`Get`、`Count`或`Update`）的方法之前，没有任何内容到达数据库。在处理函数中，传递请求`r`。在工作、命令或您自己的职能中，传递它收到的`context.Context`。查询在上下文携带的数据库上运行，并连接上下文所在的任何[事务](#connections-and-transactions)：
+查询是一个普通的 Go 值。每个子句方法都会返回一个新查询，并保持原始查询不变，因此你可以存储查询，将其传递给函数，然后多次运行它。在你调用采用上下文（`Get`、`Count`或`Update`）的方法之前，没有任何内容到达数据库。在处理函数中，传递请求`r`。在工作、命令或你自己的职能中，传递它收到的`context.Context`。查询在上下文携带的数据库上运行，并连接上下文所在的任何[事务](#connections-and-transactions)：
 
 ```go
 published := db.Table("posts").WhereNotNull("published_at")
@@ -112,9 +114,9 @@ email, err := db.Table("users").WhereEq("name", "Taylor").Value[string](ctx, "em
 titles, err := db.Table("posts").WhereEq("featured", true).Pluck[string](ctx, "title")
 ```
 
-对于可能是`NULL`的列，读取一个指针，比如`Value[*string]`，对于`NULL`来说就是`nil`。 （扫描到现有指针时，`GetInto`、`FirstInto`、`FindInto`和`SoleInto`接受指针目标。）
+对于可能为`NULL`的列，读取`Value[*string]`这样的指针，对于`NULL`来说就是`nil`。（扫描到现有指针时，`GetInto`、`FirstInto`、`FindInto`和`SoleInto`接受指针目标。）
 
-`*db.NotFoundError`响应`404`，因此显示一条记录的处理函数将错误传递给`web.Fail`并且不需要自己进行检查。传递`Find`一个来自`r.PathInt`的整数，而不是来自`r.PathValue`的字符串，因为PostgreSQL拒绝诸如`hello`之类的文本作为整数列，并且请求失败并返回`500`而不是`404`：
+`*db.NotFoundError`响应`404`，因此显示一条记录的处理函数将错误传递给`web.Fail`并且不需要自己进行检查。向`Find`传递`r.PathInt`中的整数，而不是`r.PathValue`中的字符串，因为 PostgreSQL 拒绝像`hello`这样的非数字文本作为整数列，并且请求失败，并显示`500`而不是`404`：
 
 ```go
 func Show(r *web.Request) *web.Response {
@@ -147,7 +149,7 @@ rating, err := db.Table("reviews").Avg[*float64](ctx, "stars")
 buyers, err := db.Table("orders").WhereMonth("created_at", "=", 11).CountDistinct(ctx, "user_id")
 ```
 
-当没有行匹配时，`Sum`返回`0`，但`Avg`、`Min`和`Max`返回`NULL`。如果查询可能没有匹配到任何行，则从这些方法中读取一个指针，例如`Max[*int64]`，对于`NULL`来说是`nil`。
+当没有行匹配时，`Sum`返回`0`，但`Avg`、`Min`和`Max`返回`NULL`。如果查询可能没有匹配到任何行，则从这些方法中读取一个指针（例如`Max[*int64]`），即`NULL`对应的`nil`。
 
 将`decimal`列（例如订单总计）求和为[`numeric.Decimal`](database.md#dates-times-and-decimals)，从而保留`float64`四舍五入的每个数字：
 
@@ -160,7 +162,7 @@ revenue, err := db.Table("orders").WhereEq("status", "paid").Sum[numeric.Decimal
 <a name="chunking-and-streaming"></a>
 ### 分块和流式传输
 
-当您需要处理数千行时，您不希望它们同时全部存储在内存中。 `ChunkByID`返回行页上的迭代器，按整数键列排序。每个页面在前一页的最后一个键之后开始，因此循环可能会更新或删除它读取的行。在括号中给出行类型：
+当你需要处理数千行时，你不希望它们同时全部存储在内存中。`ChunkByID`返回按唯一非空键（例如整数、UUID、ULID 或字符串）排序的行页的迭代器。每个页面在前一页的最后一个键之后开始，因此循环可能会更新或删除它读取的行。在括号中给出行类型：
 
 ```go
 type User struct {
@@ -261,7 +263,7 @@ db.Table("users").Where("votes", ">=", 100)
 
 使用任何其他运算符的查询在运行时都会失败，因此来自变量的运算符无法注入 SQL。
 
-`Where`的值始终是绑定参数，因此永远不会将其中的字符串读取为列名。要比较同一行的两列，例如创建后编辑的帖子，请使用`WhereColumn`：
+`Where`的值始终是绑定参数，因此永远不会将其中的字符串读取为列名。要比较同一行的两列（例如，创建后编辑的帖子），请使用`WhereColumn`：
 
 ```go
 db.Table("posts").WhereColumn("updated_at", ">", "created_at")
@@ -275,6 +277,12 @@ db.Table("coupons").WhereLike("code", "SUMMER%", true)
 ```
 
 `WhereNotLike`采用相同的参数并保留不匹配的行。 `OrWhereLike`和`OrWhereNotLike`将其条件与`or`连接起来。
+
+对于搜索框，使用`WhereContains`查找列中任意位置的文本，忽略大小写。它按字面意思处理`%`和`_`，因此搜索`50%`将不会匹配`500`：
+
+```go
+db.Table("offers").WhereContains("title", "50%")
+```
 
 `WhereNull`检查`NULL`，`WhereNotNull`检查`IS NOT NULL`。与`nil`相比，如`Where("deleted_at", "=", nil)`，还写`is null`：
 
@@ -431,7 +439,7 @@ db.Table("orders").WhereYear("created_at", "=", 2026)
 
 这些子句将列包装在函数中，因此数据库无法对其使用索引。在大表上，将列与范围进行比较，例如`WhereBetween("created_at", start, end)`。
 
-许多日期条件与当前时间进行比较，例如逾期的发票或今天下的订单。 `WherePast`和`WhereFuture`将某一列与现在进行比较。 `WhereToday`、`WhereBeforeToday`、`WhereAfterToday`将其日期与今天的日期进行比较：
+许多日期条件与当前时间进行比较：例如，逾期发票或今天下的订单。`WherePast`和`WhereFuture`将某一列与现在进行比较。`WhereToday`、`WhereBeforeToday`、`WhereAfterToday`将其日期与今天的日期进行比较：
 
 ```go
 db.Table("invoices").WherePast("due_at").WhereNull("paid_at")
@@ -484,7 +492,7 @@ func Search(r *web.Request) *web.Response {
 }
 ```
 
-这些列需要精确地在搜索列上建立全文索引。在迁移中创建[`table.FullText`](schema.md#creating-indexes)，如`table.FullText("title", "body")`。
+这些列需要精确地在搜索列上建立全文索引。在迁移中创建[`table.FullText`](schema.md#creating-indexes)，例如`table.FullText("title", "body")`。
 
 你可以用`db.FullText`的`Mode`字段自定义数据库解析搜索词的方式，用`Language`字段设置PostgreSQL的文本搜索配置，除非你另外设置，否则就是`english`：
 
@@ -515,21 +523,18 @@ MySQL 和 MariaDB 无法搜索尚未提交的行，并且测试的行永远不�
 <a name="vector-similarity"></a>
 ### 向量相似度
 
-矢量搜索通过含义而不是精确的单词匹配来查找行。存储每行的向量嵌入，例如 AI 模型返回的嵌入，并查询最接近目标嵌入的行。矢量查询在扩展名为[PG向量](https://github.com/pgvector/pgvector)的 PostgreSQL 和 MariaDB 11.7 或更高版本上运行。用[`table.Vector`](schema.md#vector-columns)创建列。
+向量搜索通过含义而不是精确的单词匹配来查找行。存储每行的向量嵌入并查询最接近目标嵌入的行。向量查询在扩展名为[PG 向量](https://github.com/pgvector/pgvector)的 PostgreSQL 上以及 MariaDB 11.7 或更高版本上运行。用[`table.Vector`](schema.md#vector-columns)创建列。
 
-要存储嵌入，请将其包装在`db.Vector`中，即`[]float32`：
+使用[AI SDK](ai.md#querying-embeddings)，在插入或更新行时将纯文本扩展包在`db.Embed`中，Laravel 在运行查询之前自动生成嵌入：
 
 ```go
-// The embedding your AI provider returns for the document's text...
-embedding := []float32{0.12, -0.53, 0.88}
-
 err := db.Table("documents").Insert(ctx, db.Values{
-	"title":     "Napa Valley wineries",
-	"embedding": db.Vector(embedding),
+	"title":     "Napa Valley Guide",
+	"embedding": db.Embed("Napa Valley has great wine."),
 })
 ```
 
-`WhereVectorSimilarTo(column, embedding, minSimilarity)`过滤到与嵌入相似度至少为`minSimilarity`的行，首先对最接近的匹配进行排序。相似度分数范围从 0 到 1，其中 1 表示完全匹配：
+`WhereVectorSimilarTo(column, target, minSimilarity)`过滤与目标相似度至少为`minSimilarity`的行，首先对最接近的匹配进行排序。余弦相似度范围为 -1 到 1，其中指向相同方向的向量得分为 1，垂直向量得分为 0，相反向量得分为 -1。传递纯字符串会自动生成并缓存搜索嵌入：
 
 ```go
 type Document struct {
@@ -539,12 +544,23 @@ type Document struct {
 }
 
 documents, err := db.Table("documents").
+	WhereVectorSimilarTo("embedding", "best wineries in Napa Valley", 0.4).
+	Limit(10).
+	Get[Document](ctx)
+```
+
+如果你已经持有嵌入向量（例如从另一行读回的`db.Vector`、`ai.Embedding`或`[]float32`），请将其直接传递给`Insert`、`WhereVectorSimilarTo`或`OrderByVectorDistance`：
+
+```go
+embedding := db.Vector{0.12, -0.53, 0.88}
+
+documents, err := db.Table("documents").
 	WhereVectorSimilarTo("embedding", embedding, 0.4).
 	Limit(10).
 	Get[Document](ctx)
 ```
 
-您搜索的嵌入必须具有与列一样多的维度。要查找最接近的行，无论它们有多相似，例如距离读者正在查看的文档最近的五个文档，请使用带限制的`OrderByVectorDistance("embedding", document.Embedding)`。存储的向量扫描到`db.Vector`字段，您可以将其按原样传递给任一方法。
+你搜索的嵌入必须具有与列一样多的维度。要查找最接近的行（无论它们有多相似），例如最接近搜索短语或读者正在查看的文档的五个文档，请使用带限制的`OrderByVectorDistance("embedding", document.Embedding)`（或传递纯字符串）。存储的向量扫描到`db.Vector`字段，你可以将其按原样传递给任一方法。要了解有关生成、缓存和查询嵌入的更多信息，请查看[AISDK 使用指南](ai.md#querying-embeddings)。
 
 <a name="ordering-grouping-limit-and-offset"></a>
 ## 排序、分组、限制和偏移
@@ -555,30 +571,31 @@ documents, err := db.Table("documents").
 db.Table("users").OrderByDesc("created_at").OrderBy("name")
 ```
 
-`Latest`和`Oldest`按日期列排序，最新或最旧的在前，涵盖了大多数提要和活动日志：
+`Latest()`和`Oldest()`按`created_at`排序，最新或最旧在前。你可以传递另一列，例如帖子的发布日期：
 
 ```go
-db.Table("logins").Latest("created_at").Limit(10)
+db.Table("logins").Latest().Limit(10)
+db.Table("posts").Oldest("published_at")
 ```
 
 按不能为`NULL`的列排序，例如`created_at`，因为数据库对于`NULL`所在的位置不一致。
 
-要按照您选择的顺序按值列表对行进行排序，例如按照您的支持团队处理票证状态的顺序，请使用`InOrderOf`。其值不在列表中的行排在最后：
+要按照你选择的顺序按值列表对行进行排序（例如，按照你的支持团队处理票证的顺序），请使用`InOrderOf`。其值不在列表中的行排在最后：
 
 ```go
 db.Table("tickets").InOrderOf("status", "escalated", "open", "pending").OrderBy("id")
 ```
 
-您可以使用`InRandomOrder`对行进行随机排序。要从您重复使用的查询（例如共享提要查询）中删除排序，请调用`Reorder`，并在开始新排序后调用`OrderBy`：
+你可以使用`InRandomOrder`对行进行随机排序。要从重复使用的查询（例如共享提要查询）中删除排序，请调用`Reorder`，并在开始新排序后调用`OrderBy`：
 
 ```go
 quote, err := db.Table("quotes").InRandomOrder().Value[string](ctx, "body")
 
-newest := db.Table("posts").Latest("created_at")
+newest := db.Table("posts").Latest()
 byTitle := newest.Reorder().OrderBy("title")
 ```
 
-如果要从请求的方向排序，比如`?direction=desc`，则用`db.ParseDirection`解析，传给`OrderByDirection`。在任何情况下它都接受`asc`和`desc`，其他任何情况都是错误并响应`400`：
+如果要按照请求的方向排序（如`?direction=desc`），则用`db.ParseDirection`解析它并将其传递给`OrderByDirection`。在任何情况下它都接受`asc`和`desc`，其他任何情况都是错误并响应`400`：
 
 ```go
 var params struct {
@@ -622,36 +639,41 @@ db.Table("users").OrderBy("id").ForPage(3, 15) // limit 15 offset 30
 ```go
 newest := db.Table("comments").
 	WhereIn("post_id", postIDs).
-	Latest("created_at").
+	Latest().
 	Limit(3).
 	LimitPer("post_id")
 ```
 
 要从请求中读取当前页面并自动生成分页链接，请使用`Paginate`。要了解更多信息，请查看[分页](pagination.md)指南。
 
+如果你重复使用分页查询进行导出，请调用`WithoutLimit`取消行限制，调用`Offset(0)`从第一行开始。原始查询仍然返回请求的页面：
+
+```go
+page := db.Table("users").OrderBy("id").ForPage(3, 15)
+allUsers := page.WithoutLimit().Offset(0)
+```
+
 <a name="conditional-clauses"></a>
 ## 条件子句
 
-有时，您可能希望仅在满足条件时应用查询子句，例如通过传入请求中的可选参数进行过滤。 `When`仅当条件为真时才应用函数的子句。例如，此处理函数通过查询字符串中的任何过滤器搜索帖子，并在请求没有过滤器时列出每个帖子：
+在搜索页面上，访问者可以填写过滤器的任意组合。`WhereContainsIf`和`WhereEqIf`仅当第一个参数为真时才应用它们的子句。
+
+例如，传递[`validation.Sometimes`](validation.md#fields-a-request-may-leave-out)值的`Present`字段来区分`?votes=0`和缺失的过滤器。第一个查找没有投票的帖子，同时省略`votes`列出具有任意投票数的帖子：
 
 ```go
 func Search(r *web.Request) *web.Response {
 	var filters struct {
-		Title  string `json:"title"`
-		Author int    `json:"author"`
+		Title string                    `json:"title"`
+		Votes validation.Sometimes[int] `json:"votes"`
 	}
 	if err := r.QueryInto(&filters); err != nil {
 		return web.Fail(err)
 	}
 
 	posts, err := db.Table("posts").
-		When(filters.Title != "", func(q *db.Query) *db.Query {
-			return q.WhereLike("title", "%"+filters.Title+"%", false)
-		}).
-		When(filters.Author != 0, func(q *db.Query) *db.Query {
-			return q.WhereEq("user_id", filters.Author)
-		}).
-		Latest("created_at").
+		WhereContainsIf(filters.Title != "", "title", filters.Title).
+		WhereEqIf(filters.Votes.Present, "votes", filters.Votes.Value).
+		Latest().
 		Get[Post](r)
 	if err != nil {
 		return web.Fail(err)
@@ -660,6 +682,8 @@ func Search(r *web.Request) *web.Response {
 	return web.JSON(posts)
 }
 ```
+
+如果作者下拉列表对所有作者都使用`0`，则使用`WhereEqIf(authorID != 0, "user_id", authorID)`。要同时应用多个子句，请使用[`When`](models.md#scopes)。
 
 当多个查询共享相同的约束时，将它们提取到接受并返回`*db.Query`的函数中，并应用`Scope`：
 
@@ -675,7 +699,7 @@ count, err := db.Table("posts").Scope(published).WhereEq("user_id", 42).Count(ct
 <a name="joins"></a>
 ## 加入
 
-您可以使用`Join`、`LeftJoin`和`RightJoin`将其他表连接到您的查询中。每个方法接受一个表名（可能有一个别名）和两列以与运算符进行比较。在连接查询中，用表来命名每一列，如`o.id`所示，并将左连接的列扫描到指针字段中，因为当没有行匹配时它们是`NULL`：
+你可以使用`Join`、`LeftJoin`和`RightJoin`将其他表连接到你的查询中。每个方法接受一个表名（可能有一个别名）和两列以与运算符进行比较。在连接查询中，用其表命名每一列（例如，`o.id`）并将左连接的列扫描到指针字段中，因为当没有行匹配时它们是`NULL`：
 
 ```go
 type orderLine struct {
@@ -690,7 +714,7 @@ lines, err := db.Table("orders as o").
 	Get[orderLine](ctx)
 ```
 
-当加入需要多个条件时，例如仅批准退款，请使用`JoinOn`、`LeftJoinOn`或`RightJoinOn`。您传递的函数添加连接条件，其中`WhereColumn`用于列，其他`Where`方法用于值：
+当加入需要多个条件时，例如仅匹配批准的退款，请使用`JoinOn`、`LeftJoinOn`或`RightJoinOn`。你传递的函数添加连接条件，其中`WhereColumn`用于列，其他`Where`方法用于值：
 
 ```go
 refunds := db.Table("orders as o").
@@ -719,7 +743,7 @@ authors := db.Table("users").
 	Select("users.name", "latest.last_posted_at")
 ```
 
-也可以给`db.TableSub`传递子查询和别名，直接从派生表中查询，比如查找总消费超过1000的顾客：
+也可以给`db.TableSub`传递子查询和别名，直接从派生表中查询，例如查找总消费超过 1000 的顾客：
 
 ```go
 totals := db.Table("orders").Select("user_id").SelectRaw("sum(total) as spent").GroupBy("user_id")
@@ -776,7 +800,7 @@ ranked, err := db.Table("players").
 	Get[rankedPlayer](ctx)
 ```
 
-要使用值所在的表达式，例如投票数是反对票数两倍以上的帖子，请将其包含在`db.Raw`中。 `db.Raw`充当`Where`中的值、插入或更新：
+要使用值所在的表达式（例如，投票数是反对票数两倍以上的帖子），请将其包含在`db.Raw`中。`db.Raw`充当`Where`中的值、插入或更新：
 
 ```go
 db.Table("posts").WhereGt("votes", db.Raw("downvotes * ?", 2))
@@ -813,9 +837,9 @@ for i, email := range emails {
 err := db.Table("subscribers").Insert(ctx, rows...)
 ```
 
-由于每个值都作为绑定参数发送，因此非常大的批量插入可能会达到数据库的参数限制。对于大型导入，将行拆分为块，例如使用`slices.Chunk(rows, 1000)`，并为每个块运行单独的`Insert`。
+由于每个值都作为绑定参数发送，因此非常大的批量插入可能会达到数据库的参数限制。对于大型导入，用`slices.Chunk(rows, 1000)`将行分割成块，并为每个块运行单独的`Insert`。
 
-如果表有自增ID，则使用`InsertGetID`插入一行并检索其生成的`id`，例如重定向到新行的页面。在 MySQL 和 MariaDB 上，`id`必须是表的自增列：
+如果表有自增 ID，则使用`InsertGetID`插入一行并检索其生成的`id`，例如重定向到新行的页面。在 MySQL 和 MariaDB 上，`id`必须是表的自增列：
 
 ```go
 func Store(r *web.Request) *web.Response {
@@ -837,7 +861,7 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	return web.RedirectRoute("posts.show", "post", id)
+	return web.RedirectRoute("posts.show", id)
 }
 ```
 
@@ -851,6 +875,9 @@ inserted, err := db.Table("users").InsertOrIgnore(ctx,
 	db.Values{"id": 2, "email": "abigail@example.com"},
 )
 ```
+
+> [!WARNING]
+> `InsertOrIgnore`还可能隐藏除重复之外的错误。例如，MySQL 和 MariaDB 可能会缩短对其列来说太长的字符串，并无论如何插入该行。当无效数据必须返回错误时使用`Insert`。
 
 要直接从另一个查询的结果插入行，请使用`InsertUsing`。它以与子查询所选列相同的顺序填充您命名的列，并返回它插入的行数：
 
@@ -913,6 +940,11 @@ _, err = db.Table("accounts").WhereEq("id", 42).Decrement(ctx, "balance", numeri
 _, err := db.Table("users").WhereEq("id", 1).Update(ctx, db.Values{"options->theme": "dark"})
 ```
 
+表级更新和删除不能包含联接、组、排序或限制，如果包含，则返回错误。如果您需要使用这些子句来约束写入，请改为通过子查询（例如`WhereIn("id", db.Table(...))`）进行过滤。
+
+<a name="update-or-insert"></a>
+### 更新或插入
+
 如果要更新现有记录或在不存在匹配记录的情况下插入该记录，请使用`UpdateOrInsert`。第一个`db.Values`参数定义用于定位现有行的属性，第二个参数提供要更新或插入的值：
 
 ```go
@@ -924,7 +956,42 @@ err := db.Table("users").UpdateOrInsert(ctx,
 
 因为`UpdateOrInsert`在写入之前检查是否有匹配的行，所以两个并发请求可能都会插入。当您需要原子冲突处理时，首选[`Upsert`](#upserts)。
 
-表级更新和删除不能包含联接、组、排序或限制，如果包含，则返回错误。如果您需要使用这些子句来约束写入，请改为通过子查询（例如`WhereIn("id", db.Table(...))`）进行过滤。
+<a name="updating-from-another-source"></a>
+### 根据其他数据源更新
+
+有时，每一行都需要不同的新值，并且这些值来自另一个表或查询。例如，一次处理一天退货的商店需要为每种产品的库存添加不同的数量。使用`UpdateFrom`可以更新一条语句中的每一个产品。向其传递值的源、将其行与表的行配对的函数以及要设置的值：
+
+```go
+returned := db.Table("returns as r").
+	Select("product_id").
+	SelectRaw("sum(quantity) as quantity").
+	WhereNull("processed_at").
+	GroupBy("product_id")
+
+updated, err := db.Table("products").UpdateFrom(ctx, returned,
+	func(q *db.Query) *db.Query {
+		return q.WhereColumn("r.product_id", "=", "products.id")
+	},
+	db.Values{"stock": db.Raw("products.stock + r.quantity")},
+)
+```
+
+源可能是一个查询，你可以在其表的名称或别名或表的名称下读取其行。没有匹配行的产品保留其库存。由于该语句读取两个源，因此请用其表限定你读取的每一列，如`products.stock`中。对于你更新的每一行，源最多应包含一行，因此当它可以包含更多行时，请先对其进行分组。模型查询也提供`UpdateFrom`，它设置模型的`updated_at`列。
+
+如果新值已经在你的应用中，例如仓库扫描的计数，你可以将它们作为`db.Raw`源传递。在 PostgreSQL、`unnest`上将切片变成行：
+
+```go
+ids := []int64{1, 2, 3}
+counts := []int64{40, 12, 0}
+
+_, err := db.Table("products").UpdateFrom(ctx,
+	db.Raw("unnest(?::bigint[], ?::bigint[]) as counted (id, stock)", ids, counts),
+	func(q *db.Query) *db.Query {
+		return q.WhereColumn("counted.id", "=", "products.id")
+	},
+	db.Values{"stock": db.Raw("counted.stock")},
+)
+```
 
 <a name="deletes"></a>
 ## 删除
@@ -978,10 +1045,10 @@ func Transfer(ctx context.Context, from, to, amount int64) error {
 }
 ```
 
-当连接配置为[读写连接](database.md#read-and-write-connections)时，读取查询会自动使用副本。要强制特定查询从写入器读取，例如另一个请求刚刚写入的行，请在`db.Writer(r)`上运行它：
+当连接配置为[读写连接](database.md#read-and-write-connections)时，读取查询会自动使用副本。要强制特定查询从写入器读取，例如，在读取另一个请求最近写入的行时，传递`db.Writer(r)`作为其上下文：
 
 ```go
-order, err := db.Table("orders").On(db.Writer(r)).Find[Order](r, id)
+order, err := db.Table("orders").Find[Order](db.Writer(r), id)
 ```
 
 <a name="pessimistic-locking"></a>
@@ -1014,6 +1081,9 @@ func Withdraw(ctx context.Context, id, amount int64) error {
 
 锁定查询总是针对写入者运行。 SQLite 不支持行级锁，因此这两种方法都不执行任何操作，但由于它一次只允许一个写入者，因此您可以使用[`db.TransactionWithAttempts`](database.md#handling-deadlocks)安全地重试有争议的事务。
 
+<a name="skipping-or-failing-on-locked-rows"></a>
+#### 遇到锁定行时跳过或报错
+
 默认情况下，锁定查询会等待，直到释放冲突的锁。调用`SkipLocked`可以忽略被其他事务锁定的行，这在多个工作人员从共享表中获取任务时很有用，或者调用`NoWait`在行被锁定时立即失败。对于该错误，`db.FailureOf`返回`db.LockTimeout`。当查询没有自己的锁时，这两种方法都会锁定要更新的行。在 MySQL 上，这两种方法都需要 MySQL 8.0 或更高版本，而在 MariaDB 上，它们需要 MariaDB 10.6 或更高版本：
 
 ```go
@@ -1022,6 +1092,33 @@ id, err := db.Table("exports").
 	OrderBy("id").
 	SkipLocked().
 	Value[int64](ctx, "id")
+```
+
+<a name="locking-specific-tables"></a>
+#### 锁定指定表
+
+当查询连接其他表时，锁会覆盖它读取的每个表的行。如果你只想更改其中之一，请使用该表的名称或别名调用`LockOnly`，这样其他事务仍可能锁定其余部分。例如，此查询锁定订单，但不锁定其客户。在 MySQL 上，`LockOnly`需要 MySQL 8.0 或更高版本，MariaDB 会锁定每个表的行，无论：
+
+```go
+status, err := db.Table("orders as o").
+	Join("customers as c", "c.id", "=", "o.customer_id").
+	WhereEq("o.id", 42).
+	WhereEq("c.active", true).
+	LockForUpdate().
+	LockOnly("o").
+	Value[string](ctx, "o.status")
+```
+
+<a name="non-key-updates"></a>
+#### 非键值更新
+
+在 PostgreSQL 上，`LockForUpdate`还使其他事务在插入外键引用锁定行的行之前等待，例如锁定客户的新订单。如果你不更改锁定行的键或删除该行，请使用`LockForNoKeyUpdate`让这些插入通过。MySQL 和 MariaDB 没有这样的锁，所以它的工作原理类似于`LockForUpdate`：
+
+```go
+credit, err := db.Table("customers").
+	WhereEq("id", 7).
+	LockForNoKeyUpdate().
+	Value[int64](ctx, "credit")
 ```
 
 <a name="debugging"></a>
@@ -1036,4 +1133,4 @@ sql, args, err := db.Table("users").WhereGt("votes", 100).ToSQL(ctx)
 // and args is []any{100}.
 ```
 
-要查看应用程序运行的每个查询，请将`LOG_LEVEL`设置为`debug`。要对每个查询进行操作，例如报告速度较慢的查询，请注册[查询监听器](database.md#listening-for-queries)。
+要查看应用运行的每个查询，请将`LOG_LEVEL`设置为`debug`。要对每个查询进行操作，例如报告慢速查询，请注册[查询监听器](database.md#listening-for-queries)。

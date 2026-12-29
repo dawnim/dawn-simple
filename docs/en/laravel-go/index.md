@@ -1,14 +1,16 @@
 # Laravel Go
 
-English text from the Laravel Go framework, version 0.1.1. The Chinese edition is a Dawn translation.
+English text from the Laravel Go framework, version 0.7.0. The Chinese edition is a Dawn translation.
 
-[Laravel Go](https://laravel.com/go) · [Versioned source](https://github.com/laravel/go-framework/tree/v0.1.1/docs) · [MIT License](/licenses/laravel-go.txt) · © Laravel Holdings Inc.
+[Laravel Go](https://laravel.com/go) · [Versioned source](https://github.com/laravel/go-framework/tree/v0.7.0/docs) · [MIT License](/licenses/laravel-go.txt) · © Laravel Holdings Inc.
 
 ## Getting Started
 
 | Guide |
 |---|
 | [Installation](installation.md) |
+| [Upgrading](upgrading.md) |
+| [Upgrade Guide](upgrade.md) |
 | [Development](development.md) |
 | [Configuration](configuration.md) |
 | [Directory Structure](structure.md) |
@@ -62,6 +64,7 @@ English text from the Laravel Go framework, version 0.1.1. The Chinese edition i
 | [Feature Flags](feature-flags.md) |
 | [File Storage](filesystem.md) |
 | [HTTP Client](http-client.md) |
+| [Localization](localization.md) |
 | [Package Development](packages.md) |
 | [Processes](processes.md) |
 | [Queues](queues.md) |
@@ -96,12 +99,20 @@ English text from the Laravel Go framework, version 0.1.1. The Chinese edition i
 | Guide |
 |---|
 | [Authentication](authentication.md) |
+| [Two-Factor Authentication](two-factor-authentication.md) |
+| [API Authentication](api-authentication.md) |
 | [Authorization](authorization.md) |
 | [Email Verification](verification.md) |
 | [Encryption](encryption.md) |
 | [Hashing](hashing.md) |
 | [Resetting Passwords](passwords.md) |
 | [Social Login](social-login.md) |
+
+## AI
+
+| Guide |
+|---|
+| [AI SDK](ai.md) |
 
 ## Communication
 

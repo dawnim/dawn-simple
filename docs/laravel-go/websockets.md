@@ -13,6 +13,7 @@
     - [为多个应用程序提供服务](#serving-multiple-applications)
 - [运行服务器](#running-the-server)
     - [调试](#debugging)
+    - [中间件](#middleware)
 - [生产](#production)
 
 <a name="introduction"></a>
@@ -231,6 +232,45 @@ laravel reverb:start --debug
 ```
 
 启用`--debug`后，Reverb 会打印连接的打开和关闭、频道订阅和取消订阅、耳语、已发布的事件及其收件人计数以及协议错误。
+
+<a name="middleware"></a>
+### 中间件
+
+因为`reverb:start`运行自己的 HTTP 服务器，所以你的应用的[中间件](middleware.md)不会自动在 Reverb 前面运行。要在 Reverb 前面运行中间件，请将其添加到`bootstrap/app.go`中的`m.Reverb`中。它接受与`m.Global`相同的中间件，因此你可以在应用和 Reverb 之间共享中间件。
+
+例如，如果你在附加密钥消息头的反向代理后面运行 Reverb，则可以拒绝绕过代理的请求：
+
+```go
+import (
+	"net/http"
+	"os"
+
+	"go.laravel.com/web"
+)
+
+func ensureProxied(r *web.Request, next web.Next) *web.Response {
+	secret := os.Getenv("PROXY_SECRET")
+
+	if secret == "" || r.Header.Get("X-Proxy-Secret") != secret {
+		return web.Abort(http.StatusForbidden)
+	}
+
+	return next(r)
+}
+```
+
+然后在`bootstrap/app.go`中的`Middleware`回调中注册中间件：
+
+```go
+Middleware: func(m *laravel.Middleware, cfg *config.Config) {
+	// ...
+	m.Reverb.Append(web.MiddlewareFunc(ensureProxied))
+},
+```
+
+Reverb 在每个传入请求上运行此中间件，包括 WebSocket 升级（`/app/{key}`）、发布 API（`/apps`）和`/up`健康检查。它在 WebSocket 连接打开时运行一次，而不是在每条消息上运行。如果你想跳过对特定端点（例如`/up`）的检查，请检查`r.URL.Path`。在调用`next`之前返回响应会发送一个普通的 HTTP 响应，而不升级连接。
+
+你的应用的全局、`web`和`api`中间件不在这里运行，因此 Reverb 中间件没有会话或登录用户。你仍然可以阅读`config.From(r)`并访问你的应用的[服务](services.md)。返回`web.Abort(403)`发送该状态代码和一个空正文。Laravel 仍然向你的[报告挂钩](errors.md#reporting-errors)报告服务器错误和 panic。
 
 <a name="production"></a>
 ## 生产

@@ -76,7 +76,7 @@ now.Format("Monday, 3:04 PM") // Monday, 2:30 PM
 now.Format(time.DateOnly)     // 2026-10-05
 ```
 
-`time`包的文档列出了每个[布局元素](https://pkg.go.dev/time#pkg-constants)和预定义的布局，例如`time.DateOnly`和`time.RFC3339`。时间按照其所在位置进行格式化，因此请先使用`In`进行转换以显示用户的本地时间。
+`time`包的文档列出了每个[布局元素](https://pkg.go.dev/time#pkg-constants)和预定义的布局，包括`time.DateOnly`和`time.RFC3339`。时间按照其所在位置进行格式化，因此请先使用`In`进行转换以显示用户的本地时间。
 
 <a name="dates-in-views"></a>
 ### 视图中的日期
@@ -113,7 +113,7 @@ renewsAt := date.AddMonths(subscription.StartedAt, 1)
 anniversary := date.AddYears(user.CreatedAt, 1)
 ```
 
-要将时间移动到一段时间的开始或结束位置，例如计算今天下的订单，请使用这些函数。每个都保留时间的位置，时间的`Truncate`方法将其向下舍入为一个单位：
+要将时间移动到一段时间的开始或结束（例如，计算今天下的订单），请使用这些函数。每个都保留时间的位置，时间的`Truncate`方法将其向下舍入为一个单位：
 
 ```go
 date.StartOfDay(now)      // October 5, 00:00:00
@@ -258,7 +258,7 @@ if err != nil {
 err = cache.Put(r, "users:count", count, 10*time.Minute)
 ```
 
-任务延迟和临时签名 URL 也通过其`Until`形式接受明确的目标时间，例如`queue.DelayUntil`和`urls.TemporarySignedRouteUntil`。
+任务延迟和临时签名 URL 也通过其`Until`形式接受明确的目标时间，包括`queue.DelayUntil`和`urls.TemporarySignedRouteUntil`。
 
 配置中的时间长度也使用`time.Duration`类型。例如，大部分应用通过`SESSION_LIFETIME`按分钟设置会话有效期。若要通过代码设置时长，请在`bootstrap/app.go`里选项的`Configure`函数中修改相应字段：
 
@@ -286,18 +286,18 @@ meetingAt, err := time.ParseInLocation("01/02/2006 3:04 PM", "10/05/2026 2:30 PM
 dueOn, err := date.Parse("2026-10-05")
 ```
 
-要根据日历部分构建时间，例如安排在芝加哥下午 2:30 举行的会议，请使用`time.Date`：
+要根据日历部分构建时间（例如，安排在芝加哥下午 2:30 举行的会议），请使用`time.Date`：
 
 ```go
 meeting := time.Date(2026, time.October, 5, 14, 30, 0, 0, chicago)
 ```
 
-请求将[绑定](requests.md#retrieving-input)直接输入到这些类型中：`time.Time`字段读取带有 UTC 偏移量的时间戳，例如`2026-10-05T19:30:00Z`，`date.Date`字段读取日期，例如`2026-10-05`。在经过验证的表单中，[日期规则](validation.md#dates-and-times)检查字段的文本：`Date`表示日历日期，`DateTime`表示时间戳，`DateFormat`表示您自己的布局中的文本，然后使用`time.ParseInLocation`进行解析。
+请求直接将[绑定](requests.md#retrieving-input)输入到这些类型中：`time.Time`字段读取带有 UTC 偏移量的时间戳（`2026-10-05T19:30:00Z`），`date.Date`字段读取日历日期（`2026-10-05`）。在经过验证的表单中，[日期规则](validation.md#dates-and-times)检查字段的文本：`Date`表示日历日期，`DateTime`表示时间戳，`DateFormat`表示你自己的布局中的文本，然后使用`time.ParseInLocation`进行解析。
 
 <a name="storing-dates"></a>
 ## 存储日期
 
-将帖子的`created_at`等时刻存储为`time.Time`，并在显示时将其转换为用户的位置。 `time.Time`字段映射到由[`Timestamps()`](schema.md#column-types)和`SoftDeletes()`创建的列（UTC），`date.Date`字段映射到`date`列。可能为NULL的列，如`published_at`，是一个指针，读NULL为`nil`：
+将帖子的`created_at`等时刻存储为`time.Time`，并在显示它们时将其转换为用户的位置。`time.Time`字段映射到由[`Timestamps()`](schema.md#column-types)和`SoftDeletes()`创建的列（UTC），`date.Date`字段映射到`date`列。可能为 NULL 的列（如`published_at`）是一个指针，将 NULL 读作`nil`：
 
 ```go
 type Post struct {
@@ -314,7 +314,7 @@ recent, err := model.Query[models.Post]().
 
 默认情况下，Laravel 以微秒精度存储时间，并在将传出时间写入数据库之前将其截断为该精度。您可以用`DB_TIME_PRECISION`更改此设置。要了解更多信息，请查看数据库指南的[时间精度](database.md#time-precision)部分。
 
-`time.Time`编码为 JSON 作为 RFC 3339 文本，例如`"2026-10-05T19:30:00Z"`，因此它通过 JSON 和[Inertia](inertia.md)属性进行往返。要了解每个数据库如何存储日期和时间，请查看数据库指南的[日期、时间和小数](database.md#dates-times-and-decimals)部分。
+`time.Time` 编码为 JSON 作为 RFC 3339 文本（例如，`"2026-10-05T19:30:00Z"`），因此它通过 JSON 和 [Inertia](inertia.md) 属性进行往返。要了解每个数据库如何存储日期和时间，请查看数据库指南的[日期、时间和小数](database.md#dates-times-and-decimals)部分。
 
 <a name="testing"></a>
 ## 测试

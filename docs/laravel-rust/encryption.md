@@ -223,16 +223,16 @@ pub async fn sync(user: Authenticated<User>) -> laravel::Result<Redirect> {
 <a name="encrypted-lists-and-structs"></a>
 ### 列表和结构
 
-要加密列表或映射，请将字段声明为`Encrypted<Vec<T>>`、`Encrypted<HashMap<K, V>>`或`Encrypted<serde_json::Value>`，Laravel 会加密其 JSON。该字段保存用户的双因素恢复代码：
+要加密列表或 map，请将字段声明为`Encrypted<Vec<T>>`、`Encrypted<HashMap<K, V>>`或`Encrypted<serde_json::Value>`，Laravel 加密其 JSON。例如，你的`User`模型可能会存储紧急电话号码列表：
 
 ```rust
 use laravel::crypt::Encrypted;
 
 #[serde(skip)]
-pub recovery_codes: Option<Encrypted<Vec<String>>>,
+pub emergency_numbers: Option<Encrypted<Vec<String>>>,
 ```
 
-创建或更新采用普通列表，如`update!(user { recovery_codes: codes })`中所示，并且加载的字段对其进行解引用，因此`user.recovery_codes.as_ref().map(|codes| codes.len())`对代码进行计数。
+将普通列表传递给`create!`或`update!`，如`update!(user { emergency_numbers: numbers })`。加载用户时，可以用`user.emergency_numbers.as_ref().map(|numbers| numbers.len())`来统计人数。
 
 要加密您自己的结构，请在其上派生[`db::Json`](database.md#json-collections-and-identifiers)，就像对 JSON 列一样。此处，项目存储每次部署后调用的 Webhook 的 URL 和签名密钥：
 

@@ -43,6 +43,7 @@ Laravel 并没有捆绑开箱即用的 SMTP 传输，尽管应用程序和包可
 | `MAIL_MAILER` | 默认邮件程序 | `log` |
 | `MAIL_FROM_ADDRESS`, `MAIL_FROM_NAME` | 每封未设置自己的电子邮件的发件人 | `hello@example.com`，以`APP_NAME`命名 |
 | `MAIL_QUEUE_CONNECTION`, `MAIL_QUEUE` | [排队的电子邮件](#queueing-mail)去哪里 | 默认队列连接和队列 |
+| `MAIL_TRIES`, `MAIL_BACKOFF` | 工作进程尝试每个[排队的邮件](#queueing-mail)的次数，以及尝试之间的秒数，以逗号分隔 | `3`和`10,60` |
 | `MAIL_LOGO_URL` | 图片在[电子邮件标头](#mail-views) | 无，所以标题显示`APP_NAME` |
 
 <a name="mailers"></a>
@@ -59,7 +60,7 @@ Laravel 并没有捆绑开箱即用的 SMTP 传输，尽管应用程序和包可
 
 `log`邮件程序是默认设置，因此在您选择提供商之前，新应用程序不会发送任何内容。保留它以供当地发展。它在`info`处记录每封电子邮件的发件人、收件人、主题和纯文本正文，在`debug`处记录 HTML 正文，以便您可以阅读您的应用程序将发送的内容。
 
-要通过默认邮件程序之外的邮件程序（例如`ses`邮件程序）发送一封电子邮件，请以`mail::mailer`而不是`mail::to`开头：
+要通过默认邮件程序（例如`ses`邮件程序）之外的邮件程序发送一封邮件，请以`mail::mailer`而不是`mail::to`开头：
 
 ```rust
 mail::mailer("ses").to(&customer).send(OrderShipped::new(order)?).await?;
@@ -157,7 +158,7 @@ fn mail(env: &Env) -> Mail {
 mod mail;
 ```
 
-然后您可以按姓名通过邮件发送，如`mail::mailer("marketing")`。
+然后你可以通过邮件发送，姓名为：`mail::mailer("marketing")`。
 
 <a name="writing-mailables"></a>
 ## 编写邮件
@@ -175,11 +176,11 @@ pub struct OrderShipped {
 }
 ```
 
-电子邮件的视图以 kebab 大小写的结构命名，因此`OrderShipped`呈现`resources/views/mail/order-shipped.html`。视图通过名称读取每个字段，如`{{ order.id }}`，因此每个字段的类型必须实现`Serialize`。
+邮件的视图以 kebab 大小写的结构命名，因此`OrderShipped`呈现`resources/views/mail/order-shipped.html`。视图通过名称（`{{ order.id }}`）读取每个字段，因此每个字段的类型必须实现`Serialize`。
 
 默认情况下，`#[derive(Mailable)]`将该视图呈现为电子邮件的 HTML 正文，并自动从中生成匹配的[纯文本版本](#plain-text-versions)，确保邮件客户端和垃圾邮件过滤器接收这两种格式，而无需维护两个单独的模板。
 
-您可以使用`#[mail(..)]`中的选项自定义主题、HTML 视图和纯文本视图。如果省略`subject`，Laravel 会将结构体名称转换为单词（例如`"Order Shipped"`）。主题字符串还可以使用`{field}`占位符插入结构字段，并且`view`覆盖默认模板路径：
+你可以使用`#[mail(..)]`中的选项自定义主题、HTML 视图和纯文本视图。如果省略`subject`，Laravel 会将结构体名称转换为单词（`"Order Shipped"`）。主题字符串还可以使用`{field}`占位符插入结构字段，并且`view`覆盖默认模板路径：
 
 ```rust
 #[derive(Mailable)]
@@ -187,6 +188,30 @@ pub struct OrderShipped {
 pub struct OrderShipped {
     pub order_id: i64,
     pub url: String,
+}
+```
+
+当主语依赖于多个占位符时，例如条件或[复数](localization.md#plurals)，请编写一个方法并将其命名为`subject`：
+
+```rust
+use laravel::lang;
+
+#[derive(Mailable)]
+#[mail(subject = Self::subject)]
+pub struct CartReminder {
+    pub name: String,
+    pub items: u32,
+}
+
+impl CartReminder {
+    fn subject(&self) -> String {
+        lang::choice!(
+            self.items,
+            ":name, you left :count item in your cart",
+            ":name, you left :count items in your cart",
+            name = self.name,
+        )
+    }
 }
 ```
 
@@ -276,7 +301,7 @@ impl Mailable for OrderShipped {
 | `tag` | 提供商与电子邮件一起存储的名称和值，用于过滤和 Webhook。 |
 | `with` | 一个提供者的选项，例如[重新发送模板](#transport-options)。 |
 
-`build`借用`&self`，因此[邮件假冒](#testing)可以保留测试中断言的可邮寄内容。通过引用传递字段（例如`.to(&self.user)`和`.text(&self.summary)`），并在需要时克隆拥有的值（例如`.attach(self.pdf.clone())`，因为`Attachment`便宜地共享其底层字节）。
+`build`借用`&self`，因此[邮件模拟](#testing)可以保留测试中断言的可邮寄内容。通过引用传递字段（`.to(&self.user)`和`.text(&self.summary)`），并在需要时克隆拥有的值（例如，`.attach(self.pdf.clone())`，因为`Attachment`便宜地共享其底层字节）。
 
 因为`Message`本身实现了`Mailable`，所以您可以快速发送一次性电子邮件，而无需定义专用结构：
 
@@ -370,7 +395,7 @@ Track your order: https://acme.test/orders/42/track
 © Acme. All rights reserved.
 ```
 
-在第二次渲染期间，`mail_text`变量为 true，因此您自己的视图可能会遗漏文本中没有位置的标记，如`{% if not mail_text %}<img src="..." alt="">{% endif %}`中所示。要自己编写文本正文，请将视图或字符串传递给`text`，或在派生邮件上设置`text`选项。
+在第二次渲染期间，`mail_text`变量为 true，因此你自己的视图可能会遗漏文本中没有位置的标记 (`{% if not mail_text %}<img src="..." alt="">{% endif %}`)。要自己编写文本正文，请将视图或字符串传递给`text`，或在派生邮件上设置`text`选项。
 
 <a name="customizing-the-layout"></a>
 ### 自定义布局
@@ -471,7 +496,7 @@ pub async fn ship(Params(id): Params<i64>) -> laravel::Result<Redirect> {
 }
 ```
 
-发送取得可邮寄邮件的所有权。要在发送后继续使用某个值，请为可邮寄的内容提供一个克隆，如`OrderShipped::new(order.clone())?`。
+发送取得可邮寄邮件的所有权。要在发送后继续使用某个值，请为可邮寄邮件提供一个克隆 (`OrderShipped::new(order.clone())?`)。
 
 所有三种传递方法都会在返回之前立即呈现并验证电子邮件，因此在任何内容到达您的邮件提供商之前，模板错误或无效地址都会在调用站点上出现：
 
@@ -493,7 +518,7 @@ mail::queue(InvoicePaid { user, total, pdf }).await?;
 <a name="recipients"></a>
 ### 收件人
 
-`to`、`cc`和`bcc`接受`&str`、`String`、`(email, name)`对、`Address`或数组、`Vec`或它们的切片。要直接发送给您的用户，请执行一次`From<&User> for Address`，例如`src/models/user.rs`：
+`to`、`cc`和`bcc`接受`&str`、`String`、`(email, name)`对、`Address`或数组、`Vec`或它们的切片。要直接发送给你的用户，请执行一次`From<&User> for Address`，例如`src/models/user.rs`：
 
 ```rust
 use laravel::mail::Address;
@@ -540,6 +565,23 @@ mail::to(&order.user)
     .delay(10.minutes())
     .on_connection("redis")
     .on_queue("mail")
+    .await?;
+```
+
+工作进程尝试将每封排队的邮件发送三次。第二次尝试前等待 10 秒，第三次尝试前等待一分钟。如果你的邮件服务商停机时间超过该时间，邮件将变为[失败的工作](queues.md#failed-jobs)，并且客户不会收到它。若要继续尝试更长时间，请在`.env`中设置`MAIL_TRIES`和`MAIL_BACKOFF`。这些变量涵盖了所有排队的邮件，包括 Laravel 发送的密码重置和验证邮件：
+
+```ini
+MAIL_TRIES=8
+MAIL_BACKOFF=10,60,600
+```
+
+使用这些值，工作线程在每次剩余尝试之前等待 10 秒，然后一分钟，然后 10 分钟。要为一封邮件选择不同的值，请在排队时调用`tries`和`backoff`：
+
+```rust
+mail::to(&order.user)
+    .queue(OrderShipped::new(order)?)
+    .tries(5)
+    .backoff([30.seconds(), 5.minutes()])
     .await?;
 ```
 
@@ -625,7 +667,7 @@ let guide = Attachment::from_url("https://acme.test/guides/onboarding.pdf")
 
 #### 附加内存中的字节并上传
 
-当内存中已有文件内容时（例如生成的`Vec<u8>`或`String`），请使用`Attachment::from_bytes`，或使用`Attachment::from_upload`附加[上传的文件](requests.md#files)，例如已验证表单的`receipt`字段：
+当内存中已有文件内容时使用`Attachment::from_bytes`（生成的`Vec<u8>`或`String`），或使用`Attachment::from_upload`附加[上传的文件](requests.md#files)，例如已验证表单的`receipt`字段：
 
 ```rust
 let invoice = Attachment::from_bytes(pdf, format!("Invoice-{number}.pdf"));
@@ -741,6 +783,16 @@ impl Transport for PostmarkTransport {
 
 传输会收到一封 Laravel 已经渲染和验证的电子邮件。从`send`返回提供者错误，以便队列工作进程重试失败的交付。来自`ensure_successful`（除`408`、`409`或`429`之外的`4xx`回复将立即导致电子邮件失败而无需重试，因为重复请求将收到相同的拒绝。
 
+一些服务商接受带有`200`响应的请求，然后在其正文中报告他们无法发送邮件，例如收件人的地址之前已被退回。要使这些邮件失败而不重试，请返回`laravel::queue::Refused`错误。例如，如果提供者的响应有`bounced`字段，则`send`可能会在返回消息的 ID 之前检查它：
+
+```rust
+use laravel::queue::Refused;
+
+if accepted.bounced {
+    return Err(Refused::new("the recipient's address bounced").into());
+}
+```
+
 注册传输驱动程序并在`src/app.rs`中为其添加邮件程序。驱动程序工厂在邮件程序第一次发送时延迟运行（如果您将可重复使用的传输作为crate运输，请将其注册在[服务提供商](packages.md#service-providers)内）：
 
 ```rust
@@ -833,13 +885,24 @@ async fn shipping_an_order_emails_the_customer(app: Application) -> laravel::Res
 
     app.post(format!("/orders/{}/ship", order.id)).await.assert_redirect();
 
-    mail.assert_queued_where::<OrderShipped>(|queued| {
-        queued.mailable().order.id == order.id
-            && queued.has_to("taylor@laravel.com")
-    });
+    mail.assert_queued_to::<OrderShipped>(&user);
 
     Ok(())
 }
+```
+
+`assert_queued_to`检查邮件的`To`收件人。你可以传递转换为`Address`或邮箱地址的用户。如果你的应用立即发送邮件，请改用`assert_sent_to`：
+
+```rust
+mail.assert_sent_to::<OrderShipped>("taylor@laravel.com");
+```
+
+如果客户有多个订单，你可能需要检查邮件是关于哪个订单的。使用`assert_queued_where`查看同一封邮件中的收件人和订单。如果至少一封排队的邮件符合这两个条件，则断言通过：
+
+```rust
+mail.assert_queued_where::<OrderShipped>(|queued| {
+    queued.has_to(&user.email) && queued.mailable().order.id == order.id
+});
 ```
 
 `send`和`send_background`计为已发送，`queue`计为已排队：
@@ -847,6 +910,7 @@ async fn shipping_an_order_emails_the_customer(app: Application) -> laravel::Res
 | 方法 | 断言或返回 |
 | --- | --- |
 | `assert_sent::<T>()`, `assert_queued::<T>()` | 类型`T`的邮件已发送或排队至少一次 |
+| `assert_sent_to::<T>(recipient)`, `assert_queued_to::<T>(recipient)` | 收件人出现在类型为`T`的已发送或排队邮件的`To`中 |
 | `assert_sent_where::<T>(predicate)`, `assert_queued_where::<T>(predicate)` | 已发送或已排队的类型为`T`的电子邮件与谓词匹配 |
 | `assert_sent_times::<T>(count)`, `assert_queued_times::<T>(count)` | 类型为`T`的邮件已发送或排队恰好`count`次 |
 | `assert_not_sent::<T>()` | 没有发送或排队类型为`T`的邮件 |

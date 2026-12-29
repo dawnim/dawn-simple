@@ -69,21 +69,21 @@ Hello, {{.User.Name | upper}}. You have {{len .Orders}} orders.
 <img src="{{.User.AvatarURL}}" alt="{{.User.Name}}">
 ```
 
-每个视图还可以用`config`读取您的应用程序的名称、URL 和其他设置，如`{{config.App.Name}}`。
+每个视图还可以用`config`（例如`{{config.App.Name}}`）读取你的应用的名称、URL 和其他设置。
 
 <a name="escaping"></a>
 ### 转义
 
-每个值都会在其出现的位置进行转义，因此包含`<script>`标签的用户输入将显示为文本并且永远不会运行。用户键入的`javascript:`链接呈现为`#ZgotmplZ`，无处可去，并且`style`属性中的值无法添加用户选择的背景图像。布尔值显示为`true`或`false`，如`aria-expanded="{{.Open}}"`。
+每个值都会在其出现的位置进行转义，因此包含`<script>`标签的用户输入将显示为文本并且永远不会运行。用户键入的`javascript:`链接呈现为`#ZgotmplZ`，无处可去，并且`style`属性中的值无法添加用户选择的背景图像。布尔值显示为`true`或`false`:`aria-expanded="{{.Open}}"`。
 
-切片以 Go 自己的格式显示，例如`[go web]`。要将列表显示为可读文本，请用`join`：`{{.Tags | join ", "}}`连接其项目。
+切片以 Go 自己的格式显示（如`[go web]`）。要将列表显示为可读文本，请用`join`：`{{.Tags | join ", "}}`连接其项目。
 
-要按原样显示您信任的 HTML，例如您自己的 Markdown 渲染器的输出，请将其作为`template.HTML`从您的处理函数传递。要了解更多信息，请查看[通过标记](views.md#passing-markup)中的视图指南部分。
+要按原样显示你信任的 HTML（例如，你自己的 Markdown 渲染器的输出），请将其作为`template.HTML`从你的处理函数传递。要了解更多信息，请查看[通过标记](views.md#passing-markup)中的视图指南部分。
 
 <a name="missing-data"></a>
 ### 缺失数据
 
-当视图读取其数据中没有的字段（例如拼写错误的`{{.Titel}}`）时，视图将无法渲染。当它通过 nil 指针读取字段时也会失败，例如访客页面上的`{{.User.Name}}`，而其`User`为 nil。要仅在存在值时显示某些内容，请使用`with`。当值为空或nil时，它会跳过其主体，并且在主体内部，`.`是该值：
+视图读取不存在的字段（例如拼错的`{{.Titel}}`）或通过空指针访问字段（例如访客页面上`User`为 nil 时访问`{{.User.Name}}`），都会导致渲染失败。要在有值时才显示内容，可使用`with`。值为空或 nil 时，模板会跳过整个代码块。在块内，`.`代表该值：
 
 ```html
 {{with .User}}
@@ -110,7 +110,7 @@ Hello, {{.User.Name | upper}}. You have {{len .Orders}} orders.
 </script>
 ```
 
-对于保存JavaScript的属性，例如Alpine的`x-data`，将值用`json`编码为JSON。始终引用属性：
+对于包含 JavaScript 的属性（如 Alpine 的`x-data`），使用`json`将值编码为 JSON。始终引用属性：
 
 ```html
 <div x-data="{{json .Chart}}"></div>
@@ -155,7 +155,7 @@ Hello, {{.User.Name | upper}}. You have {{len .Orders}} orders.
 {{$sizes := dict "small" 12 "large" 18}}
 ```
 
-用点读取字段或映射的键。当键不是有效名称（例如`first-name`）时，或者当您想要按位置查找列表项时，请使用`index`。位置从 0 开始，`last`返回列表的最后一项。 `slice`获取列表的一部分，`len`计算其项目：
+用点读取字段或 map 的键。当某个键不是有效名称（如`first-name`）时，或者当你想要按位置查找列表项时，请使用`index`。位置从 0 开始，`last`返回列表的最后一项。`slice`获取列表的一部分，`len`计算其项目：
 
 ```html
 {{.User.Name}}
@@ -182,7 +182,7 @@ Hello, {{.User.Name | upper}}. You have {{len .Orders}} orders.
 | `x \| function` | 一个管道，传递`x`作为函数的最后一个参数：`.Name \| upper`。 |
 | `(...)` | 将一个呼叫分组到另一个呼叫中：`len (index .Orders 0).Items`。 |
 
-比较不同类型的值，例如数字`1`与文本`"1"`，渲染失败，并显示“不兼容的比较类型”。模板没有算术运算，因此将[列出函数](#working-with-lists)中的值与`sum`相加，或者在您的处理函数中计算它们。对于两个值之间的内联选择，请写一个简短的`if`，如`{{if .Active}}Active{{else}}Inactive{{end}}`所示。
+比较不同类型的值（例如，数字`1`与文本`"1"`）会导致渲染失败，并显示“比较类型不兼容”。模板没有算术，因此将[列出函数](#working-with-lists)中的值与`sum`相加，或者在处理函数中计算它们。对于两个值之间的内联选择，请写一个简短的`if`：`{{if .Active}}Active{{else}}Inactive{{end}}`。
 
 <a name="control-structures"></a>
 ## 控制结构
@@ -202,9 +202,9 @@ Hello, {{.User.Name | upper}}. You have {{len .Orders}} orders.
 {{end}}
 ```
 
-使用`not`来否定条件，如`{{if not .User.Verified}}`。
+使用`not`来否定条件：`{{if not .User.Verified}}`。
 
-要仅在一种环境中渲染某些内容，例如生产中的分析脚本，请比较应用程序的[环境](configuration.md#determining-the-current-environment)与`config`：
+要仅在一种环境中渲染某些内容（例如，生产中的分析脚本），请比较应用的[环境](configuration.md#determining-the-current-environment)与`config`：
 
 ```html
 {{if eq config.App.Env "production"}}
@@ -225,7 +225,7 @@ Hello, {{.User.Name | upper}}. You have {{len .Orders}} orders.
 | 切片或映射 | 没有物品，或者为零。 |
 | 指针或接口 | 无。 |
 
-结构体永远不会为空，甚至不会是零`time.Time`。要检查时间是否已设置，请调用其`IsZero`方法，如`{{if not .ShippedAt.IsZero}}`，或者将可为空的列存储为`*time.Time`，当列为`NULL`时，该列为nil。
+结构体永远不会为空，甚至不会是零`time.Time`。要检查时间是否已设置，请调用其`IsZero`方法（`{{if not .ShippedAt.IsZero}}`），或将可为空的列存储为`*time.Time`，当列为`NULL`时，该列为 nil。
 
 <a name="loops"></a>
 ### 循环
@@ -270,7 +270,7 @@ Hello, {{.User.Name | upper}}. You have {{len .Orders}} orders.
 {{range $i, $tag := .Tags}}{{if $i}}, {{end}}{{$tag}}{{end}}
 ```
 
-要标记第一项，请将其索引与`0`进行比较，如`<li class="{{if eq $i 0}}first{{end}}">`。
+要标记第一项，请将其索引与`0`：`<li class="{{if eq $i 0}}first{{end}}">`进行比较。
 
 <a name="setting-variables"></a>
 ### 设置变量
@@ -347,7 +347,7 @@ Hello, {{.User.Name | upper}}. You have {{len .Orders}} orders.
 {{end}}
 ```
 
-页面未定义的任何块都会保留布局的默认内容，例如上面的侧边栏。 Laravel 会解析每个视图及其包含的文件，因此`users.index`定义的`content`永远不会出现在另一个页面中。要替换一页上的侧边栏，请也定义该块：
+页面未定义的任何块都会保留布局的默认内容（如上面的侧边栏）。Laravel 将每个视图及其包含的文件一起解析，因此`users.index`定义的`content`永远不会出现在另一个页面中。要替换一页上的侧边栏，请也定义该块：
 
 ```html
 {{define "sidebar"}}<p>Filter users by role.</p>{{end}}
@@ -355,7 +355,7 @@ Hello, {{.User.Name | upper}}. You have {{len .Orders}} orders.
 
 页面的块完全替换布局的默认内容。要保留默认导航并向其添加内容，请将导航移至其自己的视图以及布局和页面中的[包括它](#including-views)。
 
-`head`按应用的标题模板渲染页面的`<title>`（如`Users · Laravel`所示），并输出页面[页面元数据](head.md)中设置的描述和社交分享标签。也可以像`{{head "Users"}}`那样把自定义标题传给`head`。`head`会在调用位置输出标签，如果在页面的`content`块中调用，就会把标签写进`<body>`。要让页面能指定标题，请将布局中的`head`调用包在独立的块中：
+`head`通过应用的标题模板（例如`Users · Laravel`）呈现页面的`<title>`，以及页面[头元数据](head.md)设置的描述和社交标签。页面也可以通过将 1 传递给`head`：`{{head "Users"}}`来设置自己的标题。`head`将其标签写入你调用的位置，因此在页面的`content`块内进行调用会将标签放入`<body>`中。要让页面设置标题，请将布局的`head`调用包装在其自己的块中：
 
 ```html
 {{block "head" .}}{{head}}{{end}}
@@ -386,12 +386,12 @@ Hello, {{.User.Name | upper}}. You have {{len .Orders}} orders.
 {{template "posts.card" (dict "Post" . "Compact" true)}}
 ```
 
-`template`采用视图中写入的视图名称，而不是数据中的值。要在运行时选择视图（例如某些计划的自己的页面），请在处理函数中选择名称。要了解如何操作，请查看视图指南的[确定视图是否存在](views.md#determining-if-a-view-exists)部分。
+`template`采用视图中写入的视图名称，而不是数据中的值。要在运行时选择视图（例如，某些计划的专用页面），请在处理函数中选择名称。要了解如何操作，请查看视图指南的[确定视图是否存在](views.md#determining-if-a-view-exists)部分。
 
 <a name="components"></a>
 ## 组件
 
-大多数应用程序在许多页面上重复小块标记，例如按钮和卡片。将每件作品作为视图写一次在`resources/views/components`中，然后将其包含在您需要的任何地方。包装其他标记的组件（例如围绕其内容的卡片）将该标记作为其值之一：
+大多数应用在许多页面上重复小块标记，例如按钮和卡片。将每件作品作为视图写一次在`resources/views/components`中，然后将其包含在你需要的任何地方。包装其他标记的组件（例如，围绕其内容的卡片）将该标记作为其值之一：
 
 ```html
 <!-- resources/views/components/card.html -->
@@ -436,12 +436,24 @@ Hello, {{.User.Name | upper}}. You have {{len .Orders}} orders.
 <button class="btn mr-2" data-order="42" disabled type="submit">Ship order</button>
 ```
 
-`merge`转义每个属性的值，就像`{{...}}`一样。值为`true`时会写入裸名称，如`disabled`中所示，而`false`则忽略该属性。
+诸如`disabled`之类的布尔属性在`true`时呈现为无值，而在`false`时则被省略。
+
+`merge`使用 Go 的`html/template`规则对每个属性值进行转义。如果你需要通过`merge`传递受信任的 URL、脚本或样式，请将其包装在处理函数中的`template.URL`、`template.JS`或`template.CSS`中：
+
+```go
+return web.View("orders.show", map[string]any{
+	"PhoneURL": template.URL("tel:+15550100"),
+})
+```
+
+```html
+{{template "components.link" (dict "Label" "Call support" "Attrs" (dict "href" .PhoneURL))}}
+```
 
 <a name="laravels-helpers"></a>
 ## Laravel 的帮手
 
-Laravel 为大多数页面共享的工作提供了每个视图功能，例如加载资源、生成 URL、渲染页面元数据、保护表单和读取会话数据。每个助手从渲染中读取它需要的内容，例如当前请求，因此您不必自己传递请求。
+Laravel 为每个视图提供大多数页面共享的工作功能，例如加载资源、生成 URL、渲染头元数据、保护表单和读取会话数据。每个助手从渲染中读取它需要的内容（例如当前请求），因此你不必自己传递请求。
 
 每个助手都在`web.View`渲染的视图中以及[`view.Render`](views.md#rendering-a-view-to-a-string)通过请求渲染的视图中工作。 [邮件查看](mail.md#mail-views)，或者任务或命令呈现的视图，没有请求。在那里，读取请求的助手渲染失败：`csrfField`、`csrfToken`、`old`、`selected`、`checked`、`error`、`errors`、`session`、`auth`、`guest`、`can`、`cannot`和`head`。其他助手仍然有效：`user`不返回任何内容，`feature`适用于应用程序范围的标志，或者当您传递范围时，`route`和`url`构建以`APP_URL`开头的 URL，而`vite`，`viteAsset`和`vendorAsset`只需要应用程序。
 
@@ -472,7 +484,7 @@ Laravel 为大多数页面共享的工作提供了每个视图功能，例如加
 
 如果路由不存在或缺少参数，则渲染失败，因此损坏的链接在测试中显示为错误，而不是网站上的死链接。要了解如何编写这些测试，请查看视图指南的[测试视图](views.md#testing-views)部分。
 
-对于没有路由名称的路径，例如`route.View`注册的页面，`url`构建完整的URL，如`{{url "/about"}}`。要链接到由[包](packages.md#assets)发送的资源，请调用`vendorAsset`，如`{{vendorAsset "inspire" "inspire.css"}}`中所示。要渲染分页器的页面链接，请包含 Laravel 的`pagination::links`视图，如`{{template "pagination::links" .Posts}}`所示。要了解更多信息，请查看分页指南的[在视图中渲染链接](pagination.md#rendering-links-in-views)部分。
+对于没有路由名称的路径（例如`route.View`注册的页面），`url`构建完整的 URL：`{{url "/about"}}`。要链接到由[扩展包](packages.md#assets)发送的资产，请调用`vendorAsset`（`{{vendorAsset "inspire" "inspire.css"}}`）。要呈现分页器的页面链接，请包含 Laravel 的`pagination::links`视图（`{{template "pagination::links" .Posts}}`）。要了解更多信息，请查看分页指南的[在视图中渲染链接](pagination.md#rendering-links-in-views)部分。
 
 <a name="head-metadata"></a>
 ### 页面元数据
@@ -486,7 +498,7 @@ Laravel 为大多数页面共享的工作提供了每个视图功能，例如加
 </head>
 ```
 
-处理函数在返回视图之前使用`head.Merge`自定义页面的元数据，如`head.Merge(r, head.Head{Title: "Users"})`中所示。要让页面从布局内部设置标题，请查看[布局](#layouts)部分。
+处理函数在返回视图之前使用`head.Merge`自定义页面的元数据：`head.Merge(r, head.Head{Title: "Users"})`。要让页面从布局内部设置标题，请查看[布局](#layouts)部分。
 
 <a name="forms-and-csrf"></a>
 ### 表单与 CSRF
@@ -526,7 +538,7 @@ Laravel 为大多数页面共享的工作提供了每个视图功能，例如加
 <textarea name="notes">{{old "notes" .Book.Notes}}</textarea>
 ```
 
-选择菜单和复选框需要多一点，因为每个选项都自行决定是否被选择。对于选择菜单，`selected`报告选项是否是字段的选择，来自用户提交的内容还是来自当前值。对于复选框和单选按钮，`checked`报告该框是否被选中，来自相同的两个来源。当值显示为相同的文本时，它们就会匹配，因此数字`3`与提交的文本`"3"`匹配，并且列表（例如帖子的标签）与其中的任何项目匹配：
+选择菜单和复选框需要多一点，因为每个选项都自行决定是否被选择。对于选择菜单，`selected`报告选项是否是字段的选择，来自用户提交的内容还是来自当前值。对于复选框和单选按钮，`checked`报告该框是否被选中，来自相同的两个来源。当它们显示为相同的文本时，值就会匹配，因此数字`3`与提交的文本`"3"`匹配，并且列表（如帖子的标签）与其任何项目匹配：
 
 ```html
 <select name="rating">
@@ -563,7 +575,7 @@ Laravel 为大多数页面共享的工作提供了每个视图功能，例如加
 {{end}}
 ```
 
-如果页面有[几种形式](validation.md#pages-with-several-forms)，其错误出现在命名包中，则最后传递包的名称，如`{{error "email" "login"}}`和`{{errors "login"}}`。要了解如何在没有重定向的情况下显示表单的错误，例如 htmx 交换到位的表单，请查看视图指南的[渲染片段](views.md#rendering-fragments)部分。
+如果页面有[几种形式](validation.md#pages-with-several-forms)，其错误出现在命名包中，则最后传递包的名称：`{{error "email" "login"}}`和`{{errors "login"}}`。要了解如何在没有重定向的情况下显示表单的错误（例如，对于 htmx 就地交换的表单），请查看视图指南的[渲染片段](views.md#rendering-fragments)部分。
 
 <a name="users-and-abilities"></a>
 ### 用户和能力
@@ -603,7 +615,7 @@ Laravel 为大多数页面共享的工作提供了每个视图功能，例如加
 <a name="feature-flags"></a>
 ### 功能标志
 
-要显示或隐藏[特征标志](feature-flags.md)后面的部分页面，请使用标记的存储名称调用`feature`。它检查登录用户的标志（或全局检查应用程序范围的标志），在不活动时返回其类型的零值（例如`false`或`""`）或在活动时返回标志的值。对于作用于另一个模型（例如团队）的标志，请将作用域作为第二个参数传递：
+要显示或隐藏[特征标志](feature-flags.md)后面的部分页面，请使用标记的存储名称调用`feature`。它检查登录用户的标志（或全局检查应用范围的标志），在不活动时返回其类型的零值（`false`或`""`）或在活动时返回标志的值。对于作用于另一个模型（例如团队）的标志，请将作用域作为第二个参数传递：
 
 ```html
 {{if feature "new_api"}}
@@ -624,7 +636,7 @@ Laravel 为大多数页面共享的工作提供了每个视图功能，例如加
 {{with session "status"}}<div class="alert">{{.}}</div>{{end}}
 ```
 
-`shared`读取中间件与每个视图共享的值，例如用户所在的团队，如`{{with shared "team"}}{{.Name}}{{end}}`中所示。要了解如何分享，请查看[与所有视图共享数据](views.md#sharing-data-with-all-views)上的视图指南部分。
+`shared`读取中间件与每个视图（例如用户工作的团队）共享的值：`{{with shared "team"}}{{.Name}}{{end}}`。要了解如何分享，请查看[与所有视图共享数据](views.md#sharing-data-with-all-views)上的视图指南部分。
 
 `csrfField`、`csrfToken`、`old`、`selected`、`checked`、`error`和`session`需要一个会话。在`web`中间件组之外的路由上，它们不渲染或返回任何内容。
 
@@ -660,7 +672,7 @@ Laravel 为大多数页面共享的工作提供了每个视图功能，例如加
 <a name="working-with-lists"></a>
 ### 使用列表
 
-页面通常需要一个与处理函数加载的形状不同的列表，例如按状态分组的订单。 Laravel 将这些列表函数添加到每个视图中：
+页面通常需要一个与处理函数加载的形状不同的列表（例如，按状态分组的订单）。Laravel 将这些列表功能添加到每个视图中：
 
 | 功能 | 结果 |
 | --- | --- |
@@ -675,7 +687,7 @@ Laravel 为大多数页面共享的工作提供了每个视图功能，例如加
 | `sum`, `min`, `max` | 数字或字段的总数、最小或最大：`{{sum "Total" .Orders}}`。 |
 | `seq` | 从1到最后一个，或者从第一个到最后一个的数字：`{{range seq 1 5}}`。 |
 
-字段可以命名嵌套字段，例如`Author.Name`，或者映射的键。保留为[`numeric.Decimal`](database.md#dates-times-and-decimals)的金钱适用于每个功能，因此`sum`精确地添加金额，`sort`、`min`和`max`将它们作为数字进行比较。空列表的`min`和`max`不返回任何内容，因此将它们与`default`或`with`配对。
+字段可以命名嵌套字段（如`Author.Name`）或映射的键。保留为[`numeric.Decimal`](database.md#dates-times-and-decimals)的金钱适用于每个功能，因此`sum`精确地添加金额，`sort`、`min`和`max`将它们作为数字进行比较。空列表的`min`和`max`不返回任何内容，因此将它们与`default`或`with`配对。
 
 例如，此订单页面按状态对订单进行分组并显示每个组的总计：
 
@@ -692,7 +704,7 @@ Laravel 为大多数页面共享的工作提供了每个视图功能，例如加
 <a name="functions-of-your-own"></a>
 ### 自定义函数
 
-当内置功能不能满足您的需要时，例如为客户命名订单状态，请在`bootstrap/app.go`中的`ViewFuncs`选项中添加您自己的功能。每个函数都是一个普通的 Go 函数。 `ViewFuncs`接收`ctx`，即每个渲染的上下文，因此需要请求的函数或应用程序从`ctx`读取它，就像 Laravel 的助手所做的那样：
+当内置功能不能满足你的需要时（例如为客户命名订单状态），请在`bootstrap/app.go`中的`ViewFuncs`选项中添加你自己的功能。每个函数都是普通的 Go 函数。`ViewFuncs`接收`ctx`，即每个渲染的上下文，因此需要请求的函数或应用从`ctx`读取它，就像 Laravel 的助手所做的那样：
 
 ```go
 // bootstrap/app.go
@@ -713,7 +725,7 @@ ViewFuncs: func(ctx context.Context) template.FuncMap {
 
 `daysLeft`用`date.Now(ctx)`从应用程序的时钟读取时间，因此测试中的[时间旅行](testing.md#time-travel)也会移动它。
 
-`str`、`number`和`date`包的功能比每个视图都多，例如`str.Limit`用于缩短描述，`number.Cents`用于显示金额。您也可以将其中任何一个添加到`ViewFuncs`中。泛型函数需要将其类型放在括号中，如`number.Cents[int64]`：
+`str`、`number`和`date`包的功能比每个视图都多，例如`str.Limit`用于缩短描述，`number.Cents`用于显示金额。你也可以将其中任何一个添加到`ViewFuncs`中。泛型函数需要将其类型放在括号中 (`number.Cents[int64]`)：
 
 ```go
 ViewFuncs: func(ctx context.Context) template.FuncMap {
@@ -731,7 +743,7 @@ ViewFuncs: func(ctx context.Context) template.FuncMap {
 <td>{{cents .TotalCents "USD"}}</td>
 ```
 
-要查找您可以添加的其他功能，例如`str.Excerpt`、`number.FileSize`和`date.ForHumans`，请查看[字符串和数字指南](strings.md)和[日期和时间指南](time.md)。
+要查找你可以添加的其他功能（包括`str.Excerpt`、`number.FileSize`和`date.ForHumans`），请查看[字符串和数字指南](strings.md)和[日期和时间指南](time.md)。
 
 视图将每个值按原样传递给函数，而不进行转换。因此，采用`string`的函数在命名字符串类型（例如`type Status string`）上失败，并且渲染停止并出现错误“值类型错误；预期字符串”。要接受此类值，请采用`any`并使用`fmt.Sprint`格式化该值，或采用您自己的类型：
 
@@ -759,7 +771,7 @@ ViewFuncs: func(ctx context.Context) template.FuncMap {
 
 Laravel 在应用程序启动时解析每个视图。不解析的视图或调用无人定义的函数的视图会停止应用程序，并出现命名文件的错误。
 
-拼写错误的字段或视图名称（例如`{{.Titel}}`）可以正常解析，并且仅在该行渲染时才会失败。然后请求会得到`500`响应，并且错误会命名视图和行。很少运行的分支中的错误，例如`{{if .Refunded}}`内部的错误，可能需要很长时间才能出现。为了尽早发现它，给每个视图一个[测试](views.md#testing-views)来渲染它的每个分支。
+拼写错误的字段或视图名称 (`{{.Titel}}`) 可以正常解析，并且仅在该行渲染时才会失败。然后请求会得到`500`响应，并且错误会命名视图和行。很少运行的分支中的错误（例如，`{{if .Refunded}}`内部）可能要等待很长时间才能出现。为了尽早发现它，给每个视图一个[测试](views.md#testing-views)来渲染它的每个分支。
 
 当视图没有显示您期望的内容时，请查看它所具有的数据。 `dump`在`<pre>`元素内以Go语法呈现一个值，并将每个字段放在自己的一行上。对于指针，`dump`显示它指向的值，因此可为空的列读取`&"Pays by ACH"`，而`{{dump user}}`显示登录用户的字段：
 

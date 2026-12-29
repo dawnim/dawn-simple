@@ -73,7 +73,7 @@ Hello, {{ name|upper }}. You have {{ orders|length }} orders.
 > [!WARNING]
 > 仅在您信任的 HTML 上使用`safe`，因为未转义的用户输入可以将脚本注入您的页面。当您的处理函数构建可信 HTML 时，最好使用[`with_html`](views.md#passing-markup)传递它。
 
-以调试表示形式列出并映射输出，例如`["a", "b"]`。要将列表格式化为可读文本，请将其与`join`过滤器连接：`{{ tags|join(", ") }}`。
+以调试表示形式列出并映射输出（`["a", "b"]`）。要将列表格式化为可读文本，请将其与`join`过滤器连接：`{{ tags|join(", ") }}`。
 
 <a name="missing-data"></a>
 ### 缺失数据
@@ -99,7 +99,7 @@ Hello, {{ name|upper }}. You have {{ orders|length }} orders.
 <a name="passing-data-to-scripts"></a>
 ### 将数据传递给脚本
 
-有时，客户端 JavaScript 需要来自处理函数的数据，例如图表的数据点。使用`js`过滤器在`<script>`标签和引用的HTML属性（例如Alpine的`x-data`）内安全地序列化值。始终引用属性：
+有时客户端 JavaScript 需要来自处理函数的数据，例如图表的数据点。使用`js`过滤器在`<script>`标签和引用的 HTML 属性内安全地序列化值（如 Alpine 的`x-data`）。始终引用属性：
 
 ```html
 <div x-data="{ points: {{ points|js }} }"></div>
@@ -110,7 +110,7 @@ Hello, {{ name|upper }}. You have {{ orders|length }} orders.
 ```
 
 > [!WARNING]
-> 切勿在双引号 HTML 属性内使用`tojson`。由于`tojson`不会转义双引号，因此用户数据可能会超出该属性。使用`js`，或将`tojson`用单引号括起来，例如`data-points='{{ points|tojson }}'`。
+> 切勿在双引号 HTML 属性内使用`tojson`。由于`tojson`不会转义双引号，因此用户数据可能会超出该属性。使用`js`，或将`tojson`用单引号括起来（`data-points='{{ points|tojson }}'`）。
 
 <a name="raw-blocks"></a>
 ### 原始块
@@ -169,8 +169,8 @@ Hello, {{ name|upper }}. You have {{ orders|length }} orders.
 | `in` | 列表、字符串或映射中的成员资格：`"admin" in roles`。 |
 | `~` | 字符串连接：`"Order #" ~ order.id`。 |
 | `x if condition else y` | 内联条件：`{{ "Active" if user.active else "Inactive" }}`。 |
-| `x is test` | 一个[价值测试](#checking-values)，比如`count is odd`。 |
-| `x\|filter` | 一个[过滤器](#filters)，比如`name\|upper`。 |
+| `x is test` | A [价值测试](#checking-values) (`count is odd`). |
+| `x\|filter` | A [过滤器](#filters) (`name\|upper`). |
 
 <a name="control-structures"></a>
 ## 控制结构
@@ -190,12 +190,12 @@ Hello, {{ name|upper }}. You have {{ orders|length }} orders.
 {% endif %}
 ```
 
-用`not`来否定条件，如`{% if not user.verified %}`。
+使用`not`来否定条件（`{% if not user.verified %}`）。
 
 <a name="checking-values"></a>
 ### 检查值
 
-要测试条件中的值，例如检查数字是否为奇数，请在测试名称后写入`is`（或`is not`）：
+要测试条件中的值（例如，检查数字是否为奇数），请在测试名称后写入`is`（或`is not`）：
 
 ```html
 {% if user is defined %} ... {% endif %}
@@ -264,7 +264,7 @@ Hello, {{ name|upper }}. You have {{ orders|length }} orders.
 | `loop.first`, `loop.last` | 这是第一次还是最后一次迭代。 |
 | `loop.length` | 循环中的项目总数。 |
 | `loop.previtem`, `loop.nextitem` | 上一个和下一个项目（边界处未定义）。 |
-| `loop.cycle(..)` | 循环遍历其参数，例如`loop.cycle("odd", "even")`。 |
+| `loop.cycle(..)` | 循环遍历其参数（`loop.cycle("odd", "even")`）。|
 | `loop.changed(..)` | 自上次迭代以来其参数是否发生变化，对于组标题有用。 |
 
 <a name="setting-variables"></a>
@@ -345,7 +345,7 @@ Paid: {{ totals.paid }}
 {% endblock %}
 ```
 
-子视图不覆盖的任何块都会保留布局的默认内容（例如上面的`sidebar`）。要保留布局的内容并附加到其上，请在子块内调用`{{ super() }}`：
+子视图不覆盖的任何块都会保留布局的默认内容（上面的`sidebar`）。要保留布局的内容并附加到其上，请在子块内调用`{{ super() }}`：
 
 ```html
 {% block sidebar %}
@@ -374,7 +374,7 @@ Paid: {{ totals.paid }}
 {% endwith %}
 ```
 
-如果文件不存在，要静默跳过包含，请添加`ignore missing`，如`{% include "partials.promo" ignore missing %}`。
+如果文件不存在，要静默跳过包含，请添加`ignore missing`：`{% include "partials.promo" ignore missing %}`。
 
 <a name="components-with-macros"></a>
 ## 使用宏定义组件
@@ -452,7 +452,7 @@ Paid: {{ totals.paid }}
 </button>
 ```
 
-`attributes`自动转义字符串和数字。布尔值`true`呈现一个裸属性，例如`disabled`，而`false`、`none`或缺失值则省略该属性。 `class`接受列表和条件映射，例如`["btn", {"active": is_active}]`。
+`attributes`自动转义字符串和数字。布尔值`true`呈现像`disabled`这样的裸属性，而`false`、`none`或缺失值则省略该属性。`class`接受列表和条件映射（`["btn", {"active": is_active}]`）。
 
 对于名称不是有效标识符的默认属性（例如`aria-label`），将映射作为第一个参数传递给`merge`：`.merge({"aria-label": label}, class="icon")`。属性还提供了这些方法：
 
@@ -492,6 +492,23 @@ Paid: {{ totals.paid }}
 
 当 Vite 的开发服务器在调试模式下运行时，当您的Rust应用程序使用新代码重新启动时，浏览器也会自动重新加载。
 
+<a name="serving-assets-from-a-cdn"></a>
+#### 通过 CDN 提供静态资源
+
+要从 CDN 为你的 Vite 构建提供服务，请在运行`npm run build`的位置和运行应用的位置设置`ASSET_URL`：
+
+```ini
+ASSET_URL=https://cdn.example.com
+```
+
+然后将`public/build`作为`/build`上传到 CDN，并将清单也保留在你的服务器上。你的页面从 CDN 加载每个文件：
+
+```text
+https://cdn.example.com/build/assets/app-4f2a.js
+```
+
+CDN 必须允许来自你的应用的跨源请求，否则浏览器将无法运行你的脚本。
+
 <a name="content-security-policy-nonces"></a>
 #### 内容安全策略随机数
 
@@ -516,7 +533,7 @@ pub async fn csp_headers(request: Request, next: Next) -> Response {
 }
 ```
 
-设置后，`vite(...)`和`vite_react_refresh()`发出的每个`<script>`和`<link>`标签都包含`nonce="..."`。对于模板中的内联脚本，例如在页面绘制之前应用访问者主题，请调用`csp_nonce()`：
+设置后，`vite(...)`和`vite_react_refresh()`发出的每个`<script>`和`<link>`标签都包含`nonce="..."`。Laravel 的内置错误页面也在其内联样式和脚本上携带随机数，因此它们在相同的策略下呈现。对于模板中的内联脚本，例如在页面绘制之前应用访问者主题，请调用`csp_nonce()`：
 
 ```html
 <script nonce="{{ csp_nonce() }}">
@@ -548,7 +565,7 @@ export default defineConfig({
 });
 ```
 
-在下一个`npm run build`之后，`vite(...)`发出的每个标签都带有其文件的`integrity`属性，例如`<script type="module" src="/build/assets/app-4f2a.js" integrity="sha384-..."></script>`。当 Vite 的开发服务器运行时，Laravel 省略了`integrity`，因为文件会随着保存而改变。
+在下一个`npm run build`之后，`vite(...)`发出的每个标签都带有其文件的`integrity`属性（例如，`<script type="module" src="/build/assets/app-4f2a.js" integrity="sha384-..."></script>`）。当 Vite 的开发服务器运行时，Laravel 省略`integrity`，因为文件会在你保存时发生变化。
 
 <a name="urls"></a>
 ### 网址
@@ -559,13 +576,13 @@ export default defineConfig({
 <a href="{{ url("/about") }}">About us</a>
 ```
 
-`route`函数通过命名`route:list`打印的处理函数路径来为您的路由之一生成 URL。后面的段就足够了，例如`posts::show`对应`app::http::handlers::posts::show`：
+`route`函数通过命名`route:list`打印的处理函数路径来为你的路由之一生成 URL。后面的段就足够了（`posts::show`对`app::http::handlers::posts::show`）：
 
 ```html
 <a href="{{ route("posts::show", post) }}">{{ post.title }}</a>
 ```
 
-位置参数按顺序填充路由`{placeholders}`，匹配[`laravel::url::route`](urls.md#route-parameters)。传递映射或模型会用其`id`或占位符中命名的列（例如`{post:slug}`中的`slug`）填充占位符。关键字参数按名称填充占位符或附加到查询字符串：
+位置参数按顺序填充路由`{placeholders}`，匹配[`laravel::url::route`](urls.md#route-parameters)。传递 map 或模型会用其`id`或占位符中指定的列（`{post:slug}`中的`slug`）填充占位符。关键字参数按名称填充占位符或附加到查询字符串：
 
 ```html
 {{ route("posts::index") }}                  {# http://localhost/posts #}
@@ -576,7 +593,7 @@ export default defineConfig({
 
 如果多个处理函数以您提供的路径结尾，则渲染将失败并显示错误，列出匹配项，以便您可以包含更多模块路径。
 
-要链接到[包](packages.md#assets)发送的资源，请调用`vendor_asset`，例如`{{ vendor_asset("inspire", "inspire.css") }}`。
+要链接到[扩展包](packages.md#assets)发送的资产，请调用`vendor_asset`：`{{ vendor_asset("inspire", "inspire.css") }}`。
 
 > [!WARNING]
 > 由于Rust编译器不会检查模板字符串，因此重命名处理函数或模块会破坏任何为其命名的模板。编写 HTTP 测试来呈现视图以尽早捕获损坏的路由名称。
@@ -706,7 +723,7 @@ export default defineConfig({
 | `for_humans` | 格式化相对时间，如`3 minutes ago`或`in 2 hours`，从[`laravel::now()`](time.md#the-current-time)开始测量。 |
 | `compact_for_humans` | 缩写相对时间的单位：`{{ post.created_at\|compact_for_humans }}`表示`3m ago`而不是`3 minutes ago`。 |
 
-这些过滤器接受模型序列化的 ISO 日期和时间戳字符串，例如`2026-10-05T14:30:00Z`和`2026-10-05`。
+这些过滤器接受模型序列化的 ISO 日期和时间戳字符串（例如`2026-10-05T14:30:00Z`和`2026-10-05`）。
 
 | 映射 | 描述 |
 | --- | --- |
@@ -776,7 +793,7 @@ Application::configure()
 <a name="debugging-templates"></a>
 ## 调试模板
 
-无法呈现的模板（例如引用拼写错误的变量的模板）会产生服务器错误。在[调试模式](errors.md#debug-mode)中，错误页面突出显示模板的文件、行和周围源。
+无法呈现的模板（例如，引用拼写错误的变量的模板）会产生服务器错误。在[调试模式](errors.md#debug-mode)中，错误页面突出显示模板的文件、行和周围源。
 
 要检查模板中当前可用的每个变量，请输出`debug()`：
 

@@ -28,6 +28,7 @@
 - [历史加密](#history-encryption)
 - [静态资源版本管理](#asset-versioning)
 - [服务端渲染](#server-side-rendering)
+- [在开发者工具中检查请求](#inspecting-requests-with-devtools)
 - [测试页面](#testing-pages)
     - [范围断言](#scoping-assertions)
     - [测试部分重新加载](#testing-partial-reloads)
@@ -35,7 +36,7 @@
 <a name="introduction"></a>
 ## 简介
 
-构建单页应用程序通常意味着维护两个独立的应用程序：服务器上的 JSON API 和管理路由和数据获取的前端客户端。 [Inertia](https://inertiajs.com)让您跳过API。您可以像定义服务器渲染视图一样定义路由和处理函数，每个处理函数都会使用其所需的 props 渲染 React、Vue 或 Svelte 页面组件。
+构建单页应用通常意味着维护两个独立的应用：服务器上的 JSON API 和管理路由和数据获取的前端客户端。[Inertia](https://laravel.com/inertia)让你跳过 API。你可以像定义服务器渲染视图一样定义路由和处理函数，每个处理函数都会使用其所需的 props 渲染 React、Vue 或 Svelte 页面组件。
 
 例如，`src/http/handlers/posts.rs`中的处理函数加载帖子并将其传递给`Posts/Show`组件：
 
@@ -71,7 +72,7 @@ export default function Show({ post }: { post: Post }) {
 Inertia支持是通过`inertia`Cargo功能内置到 Laravel 中的，默认情况下启用。新的 Laravel 应用程序预配置了 React、TypeScript、Tailwind 和 Vite Plus，并为您注册了Inertia中间件，以便您可以立即启动[渲染页面](#rendering-pages)。
 
 > [!NOTE]
-> 本指南介绍了 Inertia 如何与 Laravel 集成及其最常见的功能。有关持久布局、手动访问、滚动管理和 Vue 或 Svelte 适配器等客户端功能的完整详细信息，请查看[Inertia文档](https://inertiajs.com/docs/v3)。
+> 本指南介绍了 Inertia 如何与 Laravel 集成及其最常见的功能。有关客户端功能的完整详细信息，例如持久布局、手动访问、滚动管理和 Vue 或 Svelte 适配器，请查看[Inertia 文档](https://laravel.com/inertia/docs)。
 
 <a name="the-inertia-middleware"></a>
 ## Inertia中间件
@@ -109,7 +110,7 @@ impl inertia::Middleware for HandleInertiaRequests {
 })
 ```
 
-Inertia仅适用于运行`HandleInertiaRequests`的路由。在`web`组之外的路由上调用`inertia::render`，例如`api`路由，将返回服务器错误。
+Inertia 仅适用于运行`HandleInertiaRequests`的路由。在`web`组之外的路由上调用`inertia::render`（例如`api`路由）会返回服务器错误。
 
 <a name="the-root-view"></a>
 ## 根视图
@@ -298,7 +299,7 @@ posts => inertia::defer(async move || {
 <a name="load-when-visible"></a>
 ### 可见时加载
 
-有时，不需要加载页面下方的部分，例如评论或相关项目，除非用户实际滚动到它。将服务器上的`inertia::optional`与前端上的Inertia的`<WhenVisible>`组件配对：
+有时，不需要加载页面下方的部分（例如评论或相关项目），除非用户实际滚动到它。将服务器上的`inertia::optional`与前端上的 Inertia 的`<WhenVisible>`组件配对：
 
 ```rust
 use laravel::inertia::{self, Page, props};
@@ -340,19 +341,19 @@ export default function Show({ post, comments }: { post: Post; comments?: Commen
 }
 ```
 
-您可以传递一个像素`buffer`属性，例如`buffer={500}`，在用户一直滚动到元素之前开始加载数据。
+你可以传递一个像素`buffer`属性（例如`buffer={500}`）以在用户一直滚动到元素之前开始加载数据。
 
 <a name="lazy-deferred-and-other-props"></a>
 ### 惰性属性及其他属性
 
-除了延迟的 props 之外，Inertia还提供 prop helpers 来控制每个 prop 的评估时间以及客户端在部分重新加载期间如何更新它（例如当用户更改过滤器时的`router.reload({ only: ['posts'] })`）：
+除了延迟的 props 之外，Inertia 还提供了 prop helpers，用于控制何时评估每个 props 以及客户端在部分重新加载期间如何更新它（例如，`router.reload({ only: ['posts'] })`当用户更改过滤器时）：
 
 | 属性 | 行为 |
 | --- | --- |
 | `inertia::lazy(async \|\| { .. })` | 仅当 prop 包含在响应中时才进行评估。 |
 | `inertia::optional(..)` | 仅在部分重新加载明确请求时发送。 |
 | `inertia::always(value)` | 包含在每个响应中，甚至是未要求的部分重新加载。 |
-| `inertia::merge(value)` | 附加到客户端上现有的 prop 值，例如在“加载更多”列表中。 |
+| `inertia::merge(value)` | 附加到客户端上现有的 prop 值，对于“加载更多”列表很有用。|
 | `inertia::once(..)` | 解决一次并缓存在客户端。连锁`.until(7.days())`在一段时间后使其过期，或`.fresh_if(cond)`强制有条件刷新。 |
 | `inertia::scroll_with(async \|\| { .. })` | 为Inertia的`<InfiniteScroll>`组件包裹一个[分页器](pagination.md#infinite-scroll)（`inertia::scroll(paginator)`包裹您已经获取的组件）。 |
 
@@ -383,7 +384,7 @@ impl inertia::Middleware for HandleInertiaRequests {
 }
 ```
 
-`share`在处理函数之前运行每个请求。如果共享属性的计算成本很高，或者可能会被处理函数修改（例如存储在会话中的购物车计数），请将其包装在[`inertia::lazy`](#lazy-deferred-and-other-props)中，以便Inertia在处理函数返回后渲染页面时对其进行评估。因为惰性回调无法借用`request`，所以克隆`Session`句柄（共享请求的会话数据）并将其移动到闭包中：
+`share`在处理函数之前运行每个请求。如果共享道具的计算成本很高，或者可能会被处理函数修改（例如，存储在会话中的购物车计数），请将其包装在[`inertia::lazy`](#lazy-deferred-and-other-props)中，以便 Inertia 在处理函数返回后渲染页面时对其进行评估。因为惰性回调无法借用`request`，所以克隆`Session`句柄（共享请求的会话数据）并将其移动到闭包中：
 
 ```rust
 async fn share(&self, request: &Request) -> laravel::Result<Props> {
@@ -420,7 +421,7 @@ export default function Navigation() {
 }
 ```
 
-当链接使用`GET`以外的方法（如`POST`或`DELETE`）时，传递`as="button"`，以便Inertia渲染`<button>`元素而不是锚标记。
+当链接使用`GET`以外的方法（例如`POST`或`DELETE`）时，传递`as="button"`，以便 Inertia 渲染`<button>`元素而不是锚标记。
 
 <a name="prefetching"></a>
 ### 预取
@@ -480,7 +481,7 @@ export default function CreatePost() {
 }
 ```
 
-当您需要对表单状态进行编程控制时，例如动态修改字段或提交后重置值，请改用`useForm`钩子：
+当你需要对表单状态进行编程控制（动态修改字段或提交后重置值）时，请使用`useForm`钩子：
 
 ```tsx
 import { useForm } from "@inertiajs/react";
@@ -553,7 +554,7 @@ pub async fn store(
 如果验证失败，Laravel 会自动重定向回来并在页面上填充`errors`，以便`<Form>`和`useForm`立即显示每个字段的错误，同时保持用户输入完整。
 
 > [!NOTE]
-> 要了解有关文件上传、重置字段、脏状态和其他客户端表单选项的更多信息，请查看[Inertia 表单文档](https://inertiajs.com/docs/v3/the-basics/forms)。
+> 要了解有关文件上传、重置字段、脏状态和其他客户端表单选项的更多信息，请查看[Inertia 表格文档](https://laravel.com/inertia/docs/forms)。
 
 <a name="validation-errors"></a>
 ### 验证错误
@@ -810,7 +811,7 @@ impl inertia::Middleware for HandleInertiaRequests {
 <a name="rendering-an-error-as-a-page"></a>
 ### 将错误呈现为页面
 
-要使用专用的Inertia页面呈现特定的错误类型，例如带有更新账单详细信息链接的拒绝卡页面，请在`src/app.rs`中注册错误[渲染器](errors.md#rendering-errors)并通过`request.inertia()`呈现页面：
+要使用专用的 Inertia 页面（例如，带有更新账单详细信息的链接的拒绝卡页面）呈现特定的错误类型，请在`src/app.rs`中注册错误[渲染器](errors.md#rendering-errors)并通过`request.inertia()`呈现页面：
 
 ```rust
 use laravel::inertia::props;
@@ -851,31 +852,34 @@ Application::configure()
 <a name="expired-pages"></a>
 ### 页面过期
 
-失败[CSRF保护](csrf.md#how-laravel-protects-your-application)的请求会收到`419 Page Expired`响应。 HTTPS 上的现代浏览器可以通过源验证，但在普通 HTTP 或更旧的浏览器上，如果用户的会话在表单打开时过期，则会收到`419`。因为CSRF保护在`HandleInertiaRequests`之前运行，Laravel 渲染内置的`419`页面，并且Inertia的客户端在表单上以模式显示它。
+请求未通过 [CSRF 防护](csrf.md#how-laravel-protects-your-application)时，会收到 `403` 错误 `TokenMismatch`。现代浏览器通过 HTTPS 访问时可通过来源校验，但在普通 HTTP 或旧版浏览器中，如果用户打开表单后会话过期，就会出现令牌不匹配。由于 CSRF 检查先于 `HandleInertiaRequests` 执行，Laravel 会渲染内置的 `403` 页面，Inertia 客户端会将它显示在表单上方的弹窗中。
 
-为了获得更流畅的体验，请通过在`src/app.rs`中注册[响应者](errors.md#adjusting-every-error-response)将用户重定向回其表单并发出通知：
+为了获得更流畅的体验，请通过在`src/app.rs`中为`TokenMismatch`注册[渲染器](errors.md#rendering-errors)，将用户重定向回其表单并发出通知：
 
 ```rust
+use laravel::http::middleware::TokenMismatch;
 use laravel::prelude::*;
 
 Application::configure()
     .with_errors(|errors, _| {
-        errors.respond(|response, _error, request| {
-            if response.status() == 419 && request.header("X-Inertia").is_some() {
-                return Redirect::back()
-                    .status(303)
-                    .with("status", "The page expired. Please try again.")
-                    .into_response();
+        errors.render(|_: &TokenMismatch, request, _| {
+            if request.header("X-Inertia").is_some() {
+                return Some(
+                    Redirect::back()
+                        .status(303)
+                        .with("status", "The page expired. Please try again."),
+                );
             }
 
-            response
+            None
         });
     })
 ```
 
-保留`X-Inertia`头检查和`303`状态码：
+保留此渲染器的所有三个部分：
 
-- 选中`X-Inertia`会将重定向限制为Inertia次访问，因此 JSON 客户端仍会收到`419`个 JSON 响应，并且跨站点表单提交仍会收到错误页面。
+- 匹配`TokenMismatch`仅针对 CSRF 令牌失败，因此其他`403`响应（例如授权拒绝）仍然照常呈现。
+- 选中`X-Inertia`会将重定向限制为 Inertia 次访问，因此 JSON 客户端仍会收到`403`个 JSON 响应，并且跨站点表单提交仍会收到错误页面。
 - 返回`303`指示浏览器遵循带有`GET`请求的重定向。由于`HandleInertiaRequests`还没有运行，Laravel 还没有将`PUT`、`PATCH`、`DELETE`请求的`302`转换为`303`，`302`会重复原来的请求方法。
 
 由于`HandleInertiaRequests`尚未运行，所以使用`Redirect::with`将通知存储为[会话一次性会话数据](session.md#flash-data)。要显示通知，请阅读`HandleInertiaRequests::share`中会话中的`status`。目标页面收到的通知为`props.status`，而不是在其`flash`字段中：
@@ -886,6 +890,19 @@ async fn share(&self, request: &Request) -> laravel::Result<Props> {
         status => request.session()?.get::<String>("status"),
     })
 }
+```
+
+如果你希望在前端处理过期表单而不从未保存的输入重定向，请在`resources/js/app.tsx`中侦听 Inertia 的`httpException`事件，并检查 Laravel 在令牌不匹配时发送的`X-CSRF-Error`消息头：
+
+```tsx
+import { router } from "@inertiajs/react";
+
+router.on("httpException", (event) => {
+    if (event.detail.response.headers["x-csrf-error"] === "token-mismatch") {
+        event.preventDefault();
+        // Show a notice or dialog prompting the user to refresh...
+    }
+});
 ```
 
 <a name="history-encryption"></a>
@@ -948,6 +965,19 @@ INERTIA_SSR=true
 > [!NOTE]
 > 如果您部署到[Laravel Cloud](https://laravel.com/cloud)，云端可以自动为您构建并运行您的InertiaSSR服务器，无需额外的服务器管理。
 
+<a name="inspecting-requests-with-devtools"></a>
+## 在开发者工具中检查请求
+
+使用[Inertia 开发工具扩展](https://laravel.com/inertia/docs/devtools)可以查看参观的道具、状态以及匹配的路由。要开始录音，请在`.env`中设置`INERTIA_DEVTOOLS_ENABLED=true`并重新启动应用。在`localhost`或`127.0.0.1`上打开应用，然后在浏览器的开发者工具中选择**Inertia**选项卡。
+
+Laravel 仅在`APP_ENV=local`与浏览器环回连接时记录。它将最近的条目保留在内存中，并且不记录请求正文或凭证消息头。对于访问分组等客户端详细信息，运行 Vite 开发服务器。
+
+如果你通过其他主机（例如隧道或远程开发环境）访问本地应用，请在`INERTIA_DEVTOOLS_HOSTS`中列出该主机，并以逗号分隔。诸如`*.example.com`之类的名称与`example.com`的每个子域相匹配。Laravel 然后在`APP_ENV=local`时记录从任何地址向这些主机发出的请求：
+
+```ini
+INERTIA_DEVTOOLS_HOSTS=*.ngrok.app
+```
+
 <a name="testing-pages"></a>
 ## 测试页面
 
@@ -976,7 +1006,7 @@ async fn the_user_page_shows_the_user(app: Application) {
 | `has(path)`, `missing(path)` | 一个属性存在或不存在。 |
 | `has_any(&[..])` | 至少存在一个列出的属性。 |
 | `equals(path, value)` | prop 的值（无论键顺序如何，对象都会匹配）。 |
-| `satisfies(path, \|value: T\| ..)` | 一个 prop 反序列化为`T`并满足闭包，例如`\|views: u64\| views > 10`。 |
+| `satisfies(path, \|value: T\| ..)` | 一个 prop 反序列化为`T`并满足闭包（例如，`\|views: u64\| views > 10`）。|
 | `contains(path, item)` | 列表项或对象值完全等于`item`。对于部分检查，请使用`satisfies`。 |
 | `has_count(path, count)`, `has_count_in(path, 1..=3)` | 列表或对象 prop 包含多少个项目。 |
 | `deferred(group, &[..])` | 这些属性在一组中被推迟。 |

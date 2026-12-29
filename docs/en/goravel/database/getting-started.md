@@ -2,7 +2,7 @@
 
 ## Introduction
 
-Almost all applications need to interact with databases, so Goravel provides a very simple and easy-to-use database interaction. Developers can use native SQL, query builder, and [Orm](../orm/getting-started) to interact with databases. Currently, Goravel provides official support for the following four databases:
+Almost all applications need to interact with databases, so Goravel provides a very simple and easy-to-use database interaction. Developers can use native SQL, query builder, and [Orm](../orm/getting-started.md) to interact with databases. Currently, Goravel provides official support for the following four databases:
 
 | Database   | Driver                                                               |
 | ---------- | -------------------------------------------------------------------- |
@@ -13,7 +13,7 @@ Almost all applications need to interact with databases, so Goravel provides a v
 
 ## Configuration
 
-The database configuration file is `config/database.go`. You can configure all database connections in this file and specify the default database connection. Most of the configuration in this file is based on the project's environment variables.
+The database configuration file is `config/database.go`. You can configure all database connections in this file and specify the default database connection. Most of the configuration in this file is based on the project's environment variables. This section covers the connection pool, the prepared statement cache and read-write splitting.
 
 ### Connection Pool
 
@@ -25,6 +25,33 @@ You can configure the database connection pool in the configuration file to impr
 | pool.max_open_conns    | Maximum connections          |
 | pool.conn_max_idletime | Connection maximum idle time |
 | pool.conn_max_lifetime | Connection maximum lifetime  |
+
+### Prepared Statements
+
+Goravel can cache prepared statements for the ORM, its query builder and schema operations. The cache is off by default. Turn it on when the same SQL text runs many times and the driver or proxy supports prepared statements across queries.
+
+```go
+"prepare_stmt": map[string]any{
+  // Caches prepared statements per connection.
+  "enabled": config.Env("DB_PREPARE_STMT", false),
+  // Maximum statements kept per connection.
+  "max_size": config.Env("DB_PREPARE_STMT_MAX_SIZE", 1000),
+  // Time a cached statement is kept, in seconds.
+  "ttl": config.Env("DB_PREPARE_STMT_TTL", 3600),
+},
+```
+
+| Configuration Key     | Description                              | Default | Unit    |
+| --------------------- | ---------------------------------------- | ------- | ------- |
+| prepare_stmt.enabled  | Cache prepared statements per connection | false   | -       |
+| prepare_stmt.max_size | Maximum statements cached per connection | 1000    | count   |
+| prepare_stmt.ttl      | Time a cached statement is kept          | 3600    | seconds |
+
+`max_size` and `ttl` apply only when `enabled` is `true`. A change takes effect after the application restarts.
+
+The cache applies to `facades.Orm()` and `facades.Schema()`. `facades.DB()` runs through SQLx on the raw pool and does not use it.
+
+Keep the cache off when the driver or a proxy, such as PgBouncer in transaction pooling mode, does not support prepared statements across queries. After a migration changes a table, PostgreSQL can fail with `cached plan must not change result type` until the statement expires or the application restarts.
 
 ### Read-Write Splitting
 
@@ -54,6 +81,49 @@ import "github.com/goravel/framework/contracts/database"
 ```
 
 We have added two keys, `read` and `write`, in the database configuration. `192.168.1.1` will be used as the "read" connection host, and `192.168.1.2` will be used as the "write" connection host. These two connections will share the configurations in the `mysql` array, such as the database prefix and character encoding. If there are multiple values in the `read` or `write` arrays, Goravel will randomly select the database host for each connection.
+
+### Connecting To A Hosted Database
+
+A hosted database usually gives you a single connection string, and it often accepts only TLS connections. Set the `dsn` key to connect with that string. When `dsn` is not empty, Goravel connects with it as written, whichever database driver you use, and does not read `host`, `port`, `database`, `username` or `password`:
+
+```go
+// config/database.go
+"dsn": config.Env("DB_DSN", ""),
+```
+
+```ini
+DB_DSN=<the connection string from your database provider>
+```
+
+The format of the string depends on the driver, so use the one your provider documents for your database type. When `DB_DSN` is empty, Goravel falls back to the `host`, `port`, `database`, `username` and `password` keys.
+
+#### PostgreSQL
+
+The generated `config/database.go` sets `sslmode` to `disable` for the `postgres` connection, so a PostgreSQL database that accepts only TLS refuses the connection. Either put `sslmode` in the `dsn` string, or read it from an environment variable:
+
+```go
+// config/database.go
+"sslmode": config.Env("DB_SSLMODE", "disable"),
+```
+
+```ini
+DB_HOST=db.prisma.io
+DB_PORT=5432
+DB_DATABASE=postgres
+DB_USERNAME=
+DB_PASSWORD=
+DB_SSLMODE=require
+```
+
+```ini
+DB_DSN=postgres://username:password@pooled.db.prisma.io:5432/postgres?sslmode=require
+```
+
+::: warning Connection poolers
+Without `dsn`, Goravel adds `timezone` and `search_path` to every PostgreSQL connection. A connection pooler that does not accept `search_path` as a connection parameter refuses the connection, so set `dsn` when you connect through one.
+:::
+
+The hosts in these examples belong to a [Prisma Postgres](https://www.prisma.io/postgres) database: `db.prisma.io` is its direct host and `pooled.db.prisma.io` is its pooled host.
 
 ## Running Native SQL Queries
 
@@ -163,15 +233,15 @@ Goravel provides several Artisan commands to help you understand the structure o
 You can use the `db:show` command to view all tables in the database.
 
 ```bash
-./artisan db:show
-./artisan db:show --database=postgres
+go run . artisan db:show
+go run . artisan db:show --database=postgres
 ```
 
 You can also use the `db:table` command to view the structure of a specific table.
 
 ```bash
-./artisan db:table
-./artisan db:table --database=postgres
+go run . artisan db:table
+go run . artisan db:table --database=postgres
 ```
 
 ### Table Overview
@@ -179,6 +249,6 @@ You can also use the `db:table` command to view the structure of a specific tabl
 If you want to get an overview of a single table in the database, you can execute the `db:table` Artisan command. This command provides an overview of a database table, including its columns, types, attributes, keys, and indexes:
 
 ```bash
-./artisan db:table users
-./artisan db:table users --database=postgres
+go run . artisan db:table users
+go run . artisan db:table users --database=postgres
 ```

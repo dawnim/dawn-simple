@@ -24,14 +24,14 @@
 
 中间件用于检查和过滤进入应用的 HTTP 请求。例如，Laravel 内置的认证中间件会检查用户是否已登录。未登录时，它将用户重定向到登录页；已登录时，请求继续交给处理函数。
 
-您可以为除身份验证之外的各种任务编写自己的中间件。例如，一个中间件可能会检查用户是否有付费订阅，而另一个中间件可能会向每个响应添加标头。 Laravel 包含几个自己的中间件，例如启动会话并保护表单免受跨站点请求伪造的中间件。您自己的中间件通常位于其所属功能的包中，例如检查订阅的中间件的`billing`包。
+你可以为除身份认证之外的各种任务编写自己的中间件。例如，一个中间件可能会检查用户是否有付费订阅，而另一个中间件可能会向每个响应添加消息头。Laravel 包含几个自己的中间件，包括启动会话并保护你的表单免受跨站点请求模拟的中间件。你自己的中间件通常位于它们所属功能的包中，例如用于订阅检查的`billing`包。
 
 Laravel 还限制每个请求的正文的大小以及每个请求可能花费的时间。您可以在路由上设置这些限制，而不是使用中间件。要了解更多信息，请查看路由指南的[请求限制](routing.md#request-limits)和[超时](routing.md#timeouts)部分。
 
 <a name="defining-middleware"></a>
 ## 定义中间件
 
-中间件是具有`Handle`方法的类型。 `Handle`接收请求，`next`是一个将请求传递给应用程序其余部分的函数，并返回响应。因为每个中间件都存在于其功能包中，所以使用它的路由读起来很好，如`billing.Subscribed{}`中所示。例如，此中间件将未订阅的用户发送到定价页面：
+中间件是具有`Handle`方法的类型。`Handle`接收请求，`next`是一个将请求传递给应用其余部分的函数，并返回响应。因为每个中间件都存在于其功能包中，所以使用它的路由清楚地写着：`billing.Subscribed{}`。例如，此中间件将未订阅的用户发送到定价页面：
 
 ```go
 package billing
@@ -63,10 +63,10 @@ func (Subscribed) Handle(r *web.Request, next web.Next) *web.Response {
 
 如果用户没有订阅，中间件会进行重定向应答，并且不会调用`next`，因此处理函数不会运行。如果查找失败，`web.Fail(err)`会将错误转换为[错误响应](errors.md)，就像在处理函数中一样。否则，`next(r)`将请求更深入地传递到您的应用程序中，并且中间件返回返回的响应。
 
-中间件从`r`读取它需要的内容，就像处理函数一样：标头和输入、带有`r.PathValue`的路由参数、带有`r.User`的登录用户以及带有`services.From(r)`的应用程序的[服务](services.md)。请记住，`Subscribed`读取登录用户，因此它必须在`auth.Authenticate`后面的路由上运行。要将值传递给处理函数（例如子域名命名的帐户），请将该值放入请求的上下文中。要了解如何操作，请查看上下文指南的[添加自定义值](context.md#adding-values-of-your-own)部分。
+中间件从`r`读取它需要的内容，就像处理函数一样：消息头和输入、带有`r.PathValue`的路由参数、带有`r.User`的登录用户以及带有`services.From(r)`的应用的[服务](services.md)。请记住，`Subscribed`读取登录用户，因此它必须在`auth.Authenticate`后面的路由上运行。要将值传递给处理函数（例如子域名命名的账户），请将值放入请求的上下文中。要了解如何操作，请查看上下文指南的[增加自己的价值](context.md#adding-values-of-your-own)部分。
 
 > [!NOTE]
-> 这个示例只读取用户。调用`r.Bind`等方法读取输入时会消耗请求体，而全局中间件此时还拿不到路由配置的请求大小限制。安全读取和转换输入的方法见请求指南的[中间件输入](requests.md#input-in-middleware)。
+> 此示例仅读取用户。读取主体输入（例如，使用`r.Bind`）读取请求的主体，并且全局中间件在 Laravel 读取路由的请求限制之前运行。要了解如何安全地读取和转换输入，请查看请求指南的[中间件输入](requests.md#input-in-middleware)部分。
 
 有些中间件足够短，以至于它们自己的类型会很混乱。你可以把这样的中间件写成一个函数，然后用`web.MiddlewareFunc`进行转换。例如，此中间件要求搜索引擎不要索引预览页面：
 
@@ -108,7 +108,23 @@ func (Timing) Handle(r *web.Request, next web.Next) *web.Response {
 
 `next`始终返回响应，即使处理函数失败。此时，Laravel 已经将处理函数的错误转换为错误页面，因此您的中间件会在`res.Status`中看到诸如`404`或`500`之类的状态，并且它添加的标头也会到达错误页面。
 
-要在发送响应后执行某些操作，例如删除临时文件，请向`r.OnFinish`注册一个函数。要了解更多信息，请查看上下文指南的[响应后运行工作](context.md#running-work-after-the-response)部分。
+当中间件需要替换响应的正文而不删除其状态代码或消息头（例如`Retry-After`和`Set-Cookie`）时，请调用`WithBody`。它会删除旧主体的陈旧消息头（例如`Content-Length`、`Content-Type`和`ETag`）并应用新主体的消息头：
+
+```go
+func wrapNotFound(r *web.Request, next web.Next) *web.Response {
+	res := next(r)
+	if res.Status != http.StatusNotFound {
+		return res
+	}
+
+	return res.WithBody(web.JSON(map[string]any{"error": "Not found"})).
+		WithHeader("Content-Type", "application/problem+json")
+}
+```
+
+要检查或重新格式化中间件内 Laravel 的错误处理函数生成的响应，请调用`res.Cause()`。要了解有关自定义错误响应的更多信息，请查看[错误处理指南](errors.md#formatting-json-error-responses)。
+
+要在发送响应后执行某些操作（例如删除临时文件），请向`r.AfterResponse`注册一个函数。要了解更多信息，请查看上下文指南的[响应后运行工作](context.md#running-work-after-the-response)部分。
 
 <a name="registering-middleware"></a>
 ## 注册中间件
@@ -219,7 +235,7 @@ account.Get("/invoices", invoices.Index)
 account.Get("/billing", subscriptions.Edit).Without(billing.Subscribed{})
 ```
 
-`Without`还会从`web`和`api`组中删除中间件。例如，Stripe 无法通过其 webhook 请求发送 CSRF 令牌，因此您的 webhook 路由需要跳过`web`组的[跨站请求伪造保护](csrf.md#excluding-uris-from-protection)。如果多个路由需要相同的例外，例如您的所有 webhook，请改为在路由器上调用`Without`。您在路由器上注册的每个路由返回的都会跳过中间件：
+`Without`还会从`web`和`api`组中删除中间件。例如，Stripe 无法通过其 webhook 请求发送 CSRF 令牌，因此你的 webhook 路由需要跳过`web`组的[跨站请求模拟保护](csrf.md#excluding-uris-from-protection)。如果多个路由需要相同的例外（如所有 webhook），请在路由器上调用`Without`。你在路由器上注册的每个路由返回的都会跳过中间件：
 
 ```go
 import "go.laravel.com/middleware"
@@ -230,7 +246,7 @@ hooks.Post("/stripe", webhooks.Stripe)
 hooks.Post("/github", webhooks.GitHub)
 ```
 
-`Without`按类型匹配中间件，因此`Without(billing.Plan{})`排除[`billing.Plan`](#middleware-with-settings)，无论其`Name`是什么。要排除您编写为函数的中间件，请再次转换相同的函数，如`Without(web.MiddlewareFunc(noIndex))`。
+`Without`按类型匹配中间件，因此`Without(billing.Plan{})`排除[`billing.Plan`](#middleware-with-settings)，无论其`Name`是什么。要排除你编写为函数的中间件，请再次转换相同的函数：`Without(web.MiddlewareFunc(noIndex))`。
 
 `Without`不能排除全局中间件，因为全局中间件在 Laravel 匹配路由之前运行。要更改全局中间件，[更换或移除](#customizing-the-defaults)它。
 
@@ -291,7 +307,7 @@ func (m Plan) Handle(r *web.Request, next web.Next) *web.Response {
 }
 ```
 
-要在路由上使用`Plan`，请将其`Name`设置为该路由所需的计划，例如`billing.Plan{Name: "team"}`。 `Plan`读取登录用户，所以将其列在`auth.Authenticate`之后。在此示例中，团队计划上的用户可以看到团队的成员，但只有企业计划上的用户可以看到其审核日志：
+要在路由上使用`Plan`，请将其`Name`设置为该路由所需的计划，例如`billing.Plan{Name: "team"}`。`Plan`读取登录用户，所以将其列在`auth.Authenticate`之后。在此示例中，团队计划上的用户可以看到团队的成员，但只有企业计划上的用户可以看到其审核日志：
 
 ```go
 import "go.laravel.com/auth"
@@ -320,7 +336,7 @@ team.Get("/team/audit-log", auditlog.Index).Middleware(billing.Plan{Name: "enter
 | `StartSession` | `web` | 请求前加载[会话](session.md)，请求后保存。 |
 | `ValidateCSRFToken` | `web` | 拒绝改变状态的跨站点请求，如[跨站请求伪造保护](csrf.md)所解释的。 |
 
-`api`组为空。新应用程序还将两个中间件附加到`bootstrap/app.go`中的`web`组。 [`auth.Session`](authentication.md#the-session-middleware)找到登录用户，[`inertia.Middleware`](inertia.md#the-inertia-middleware)渲染你的Inertia页面。
+新应用还将两个中间件附加到`bootstrap/app.go`中的`web`组。[`auth.Session`](authentication.md#the-session-middleware)找到登录用户，[`inertia.Middleware`](inertia.md#the-inertia-middleware)呈现你的 Inertia 页面。
 
 <a name="customizing-the-defaults"></a>
 ### 自定义默认值
@@ -355,21 +371,32 @@ Middleware: func(m *laravel.Middleware, cfg *config.Config) {
 
 ```go
 Middleware: func(m *laravel.Middleware, cfg *config.Config) {
-	m.Proxies = []string{"10.0.0.0/8"}
+	m.TrustedProxies = []string{"10.0.0.0/8"}
 },
 ```
 
-如果您不知道负载均衡器的地址，例如在地址发生变化的云负载均衡器后面，您可以用`"*"`信任每个代理。那么访问者的IP地址就是`X-Forwarded-For`中的第一个IP地址。
+如果你不知道负载均衡器的地址（例如，在地址发生变化的云负载均衡器后面），你可以信任使用`"*"`调用你的应用的代理。那么，访问者的 IP 地址就是`X-Forwarded-For`中最后一个不属于该代理的 IP 地址。Laravel 忽略前面的地址，因为访问者可能已经发送了它们。
 
-在[Laravel Cloud](https://laravel.com/cloud)上，您无需配置任何内容。除非您自己列出代理，否则 Laravel 信任那里的每个代理。
+在[Laravel Cloud](https://laravel.com/cloud)上，你无需配置任何内容。除非你自己列出代理，否则 Laravel 会信任在那里调用你的应用的代理，就像`"*"`一样。
+
+默认情况下，Laravel 相信可信代理发送的每个`X-Forwarded-*`消息头，包括`X-Forwarded-Host`，它会替换请求的主机。有些代理自行设置`X-Forwarded-For`，但会按照访问者发送的内容准确地传递`X-Forwarded-Host`，因此访问者可以在你的应用生成的 URL 中选择主机。如果你的代理这样做，请在`m.TrustedHeaders`中列出它设置的消息头：
+
+```go
+Middleware: func(m *laravel.Middleware, cfg *config.Config) {
+	m.TrustedProxies = []string{"10.0.0.0/8"}
+	m.TrustedHeaders = []string{"X-Forwarded-For", "X-Forwarded-Proto"}
+},
+```
+
+Laravel 删除每个请求中遗漏的转发消息头。在此示例中，`r.IP()`仍然返回访问者的地址，而`r.Host`保留你的代理在`Host`消息头中发送的主机。
 
 > [!WARNING]
-> 仅当您的负载均衡器替换访问者发送的任何`X-Forwarded-For`标头时才信任`"*"`。否则，第一个地址就是访问者声称的地址，访问者可以选择[速率限制](rate-limiting.md)计数的地址。
+> 如果请求通过多个代理，例如负载均衡器前面的 CDN，`"*"`会报告 CDN 的地址。相反，列出每个代理的网络，因此 Laravel 跳过所有代理并找到访问者。
 
 <a name="trusting-hosts"></a>
 ### 信任主机
 
-Laravel 根据请求的主机名生成密码重置链接等绝对 URL，伪造的`Host`请求头可能让这些链接指向其他网站。生产环境只响应`APP_URL`中配置的主机及其子域名的请求，其他主机名会收到`400 Bad Request`。在`local`和`testing`环境中，Laravel 不检查主机名，开发时可以使用任意地址。
+Laravel 从请求的主机构建绝对 URL（如密码重置链接），因此模拟的`Host`消息头可以将这些链接指向另一个站点。在生产中，Laravel 仅应答对你`APP_URL`及其子域中的主机的请求，其他主机得到`400 Bad Request`。在`local`和`testing`环境中，Laravel 不检查主机，因此你可以在任何地址上开发。
 
 如果您的应用程序还为其他主机提供服务，请将`TrustHosts`替换为列出它们的主机。该列表取代了默认列表，因此也包括您的`APP_URL`的主机。 `*.example.com`表示`example.com`的每个子域，但不是`example.com`本身：
 
@@ -444,12 +471,12 @@ route.Get("/plans", plans.Index).Middleware(middleware.CacheHeaders{
 })
 ```
 
-`Public`让共享缓存（例如 CDN）存储响应，`Private`只让访问者的浏览器存储响应。 `MaxAge`是响应保持新鲜的时间。其他字段，例如`NoStore`和`SharedMaxAge`，设置其余的`Cache-Control`指令。
+`Public`允许 CDN 等共享缓存存储响应，`Private`只允许访问者的浏览器存储响应。`MaxAge`是响应保持新鲜的时间。其他字段（`NoStore`、`SharedMaxAge`等）设置其余`Cache-Control`指令。
 
 使用`ETag`，已经具有当前版本响应的浏览器将获得空的`304 Not Modified`而不是正文。您的处理函数仍在运行，因此 ETag 可以节省带宽，但不会节省构建响应的工作。
 
 > [!WARNING]
-> `web`组会在响应中设置会话 Cookie 等 Cookie；共享缓存不应保存这种响应。请仅在`web`组以外的路由上使用`Public`，例如 API 路由。凡是包含当前登录用户信息的响应，都不要使用它。
+> `web`组会在响应中设置 Cookie（例如会话 Cookie），共享缓存不应保存此类响应。仅在`web`组以外的路由（例如 API 路由）上使用`Public`，且凡是包含当前登录用户信息的响应都不能使用它。
 
 <a name="standard-middleware"></a>
 ## 标准中间件
@@ -475,7 +502,7 @@ Middleware: func(m *laravel.Middleware, cfg *config.Config) {
 },
 ```
 
-Laravel 通过您包装的函数来区分包装的中间件。对于[排除](#excluding-middleware)或[删除](#customizing-the-defaults)包装的中间件，再次包装相同的函数，如`Without(web.WrapMiddleware(headers.Handler))`。
+Laravel 通过你包装的函数来区分包装的中间件。对于[排除](#excluding-middleware)或[删除](#customizing-the-defaults)一个封装的中间件，再次封装相同的函数：`Without(web.WrapMiddleware(headers.Handler))`。
 
 > [!NOTE]
 > 包装的中间件可以更改处理函数在内存中构建的响应正文，并且可以更改文件或流式响应的标头。

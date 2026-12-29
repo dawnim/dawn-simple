@@ -6,7 +6,8 @@
     - [SQLite](#sqlite)
     - [定义更多连接](#defining-more-connections)
     - [时间精度](#time-precision)
-    - [驱动程序选项](#typed-options-and-session-policy)
+    - [连接选项与会话初始化](#typed-options-and-session-policy)
+    - [短期密码](#short-lived-passwords)
 - [运行查询](#raw-queries)
     - [执行 SELECT 查询](#running-a-select-query)
     - [运行插入、更新和删除语句](#running-insert-update-and-delete-statements)
@@ -14,14 +15,18 @@
     - [将行映射到结构](#mapping-rows-to-structs)
     - [返回插入的 ID 和行](#typed-and-bulk-returning-writes)
     - [JSON 列](#json-collections-and-identifiers)
-    - [枚举、UUID 和 IP 地址](#enums-and-ip-addresses)
+    - [UUID 和 ULID](#uuids-and-ulids)
+    - [枚举](#enums)
+    - [IP 地址](#ip-addresses)
     - [日期和时间戳](#dates-and-timestamps)
     - [小数](#decimals)
+    - [自定义数据库类型](#custom-database-types)
     - [流式传输结果](#scalars-streaming-and-multiple-results)
     - [处理错误](#metadata-errors-and-escaping)
 - [事务](#transactions)
     - [处理死锁](#retrying-concurrency-failures)
     - [提交后工作](#after-commit-work-from-business-logic)
+    - [监控事务](#observing-a-transaction)
     - [自己管理事务](#managing-a-transaction-yourself)
 - [使用多个连接](#driver-neutral-connections)
     - [作用域内的默认连接](#scoped-default-connections)
@@ -29,13 +34,12 @@
 - [读写连接](#read-and-write-connections)
     - [防止跨请求的过时读取](#preventing-stale-database-reads)
 - [监听查询](#query-diagnostics)
-- [直接使用 SQLx](#native-sqlx-access)
 - [测试](#testing)
 
 <a name="introduction"></a>
 ## 简介
 
-几乎每个现代 Web 应用程序都与数据库交互。 Laravel 构建于[SQLx](https://github.com/launchbadge/sqlx)之上，为 PostgreSQL、MySQL、MariaDB 和 SQLite 提供第一方支持，无论您是通过`db::query!`、链式[查询生成器](queries.md)还是[模型](models.md)使用原始 SQL。
+几乎每个现代 Web 应用都与数据库交互。Laravel 为 PostgreSQL、MySQL、MariaDB 和 SQLite 提供第一方支持，无论你是通过`db::query!`、流利的[query builder](queries.md)还是[模型](models.md)使用原始 SQL。
 
 大多数应用程序的查询将通过模型和查询生成器。本指南将逐步介绍配置数据库连接、使用事务和只读副本，以及在 SQL 本身最清晰的查询时编写原始 SQL。创建和修改表参见[数据库迁移](migrations.md)。
 
@@ -87,6 +91,12 @@ DATABASE_URL=sqlite://storage/app/database.sqlite?mode=rwc
 DATABASE_URL=sqlite://storage/app/database.sqlite?mode=rwc&journal_mode=wal&synchronous=normal
 ```
 
+要通过特定的[SQLite 虚拟文件系统](https://www.sqlite.org/vfs.html)打开文件，则将其命名为`vfs`。VFS 可能是 SQLite 包含的一个，例如`unix-dotfile`，或者你的应用在连接之前注册的一个：
+
+```ini
+DATABASE_URL=sqlite://storage/app/database.sqlite?mode=rwc&vfs=unix-dotfile
+```
+
 <a name="defining-more-connections"></a>
 ### 定义更多连接
 
@@ -102,7 +112,7 @@ fn database(env: &Env) -> Database {
 
     database.add_connection(
         "reporting",
-        ConnectionConfig::new(env.get("REPORTING_DATABASE_URL").unwrap_or_default())
+        ConnectionConfig::new(env.get::<String>("REPORTING_DATABASE_URL").unwrap_or_default())
             .max_connections(20),
     );
 
@@ -116,7 +126,7 @@ fn database(env: &Env) -> Database {
 DB_MAX_CONNECTIONS=20
 ```
 
-对于其他连接，将`max_connections`链接到`ConnectionConfig`上，如上面`reporting`所示。查询最多等待 30 秒以从池中获取连接，然后返回错误。要调整池超时，请在`ConnectionConfig`上调用`acquire_timeout`、`idle_timeout`或`max_lifetime`，例如`.acquire_timeout(5.seconds())`。
+对于其他连接，将`max_connections`链接到`ConnectionConfig`上，如上面`reporting`所示。查询最多等待 30 秒以从池中获取连接，然后返回错误。要调整池超时，请在`ConnectionConfig`上调用`acquire_timeout`、`idle_timeout`或`max_lifetime`（例如，`.acquire_timeout(5.seconds())`）。
 
 Laravel 在第一个查询时延迟打开连接池，因此无法访问的数据库不会阻止您的应用程序启动，除非您自己的启动钩子查询它。
 
@@ -148,27 +158,20 @@ database.add_connection(
 > 如果您在已运行迁移的应用程序中更改`DB_TIME_PRECISION`，请编写新的迁移以使用`.precision(n).change()`更新现有时间列。
 
 <a name="typed-options-and-session-policy"></a>
-### 驱动程序选项
+### 连接选项与会话初始化
 
-对于 TLS、Unix 套接字或其他不适合 URL 的设置，请从驱动程序的 SQLx 选项中在`src/config/database.rs`中构建连接。 `initialize`池每次打开新连接时运行SQL：
+通过 URL 查询参数配置 TLS、超时或特定于驱动的设置（例如 MySQL 上的`sslmode=require`、PostgreSQL、`ssl-mode=REQUIRED`，或 SQLite 上的`journal_mode=wal`和`busy_timeout=5000`）。当池每次打开新的物理连接都需要运行 SQL 语句时，在`src/config/database.rs`中调用`initialize`：
 
 ```rust
 use laravel::config::database::{ConnectionConfig, Database};
 use laravel::config::{self, Env};
-use laravel::db::sqlx::postgres::{PgConnectOptions, PgSslMode};
 
 #[config::section]
 fn database(env: &Env) -> Database {
     let mut database = Database::from_env(env);
 
-    let postgres = ConnectionConfig::postgres(
-        PgConnectOptions::new()
-            .host("db.internal")
-            .username("app")
-            .database("app")
-            .ssl_mode(PgSslMode::Require),
-    )
-    .initialize("SET search_path TO app, public");
+    let postgres = ConnectionConfig::new(env.require::<String>("DATABASE_URL"))
+        .initialize("SET search_path TO app, public");
 
     database.add_connection("postgres", postgres);
 
@@ -176,7 +179,55 @@ fn database(env: &Env) -> Database {
 }
 ```
 
-`ConnectionConfig::mysql`、`ConnectionConfig::mariadb`和`ConnectionConfig::sqlite`接受相同的构建器选项。当使用驱动程序选项替换默认连接时，如果您需要自定义池大小或时间精度，请直接将`max_connections`或`time_precision`链接到`ConnectionConfig`上。
+在代码中替换默认连接时，如果需要非默认值，请在`ConnectionConfig`上设置`max_connections`或`time_precision`等字段。
+
+PostgreSQL 保留其默认的`plan_cache_mode`（`auto`），它在准备语句的前五次运行中使用自定义计划，并在 PostgreSQL 估计它同样便宜时切换到通用计划。该默认值适用于大多数应用。如果对严重倾斜的列、部分索引或`LIKE`前缀的查询在重复执行后性能下降，你可以使用`initialize("SET plan_cache_mode = 'force_custom_plan'")`强制每个连接执行自定义计划。当通过 PgBouncer 等事务模式池进行连接时，将`statement_cache_capacity=0`添加到连接 URL（或在`PostgresOptions`上调用`.statement_cache_capacity(0)`），以便 Laravel 使用未命名语句。
+
+<a name="short-lived-passwords"></a>
+### 短期密码
+
+有些数据库使用过期密码登录，例如 Amazon RDS 或 Aurora 的密码为[IAM 身份认证令牌](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/UsingWithRDS.IAMDBAuth.html)，有效期为 15 分钟，或者密码管理器轮换的密码。不要将密码放入`DATABASE_URL`，而是将连接指定为`password_provider`。池每次打开物理连接时都会调用它，并使用连接登录的主机、端口和用户，并使用它返回的密码登录：
+
+```rust
+use laravel::config::database::{ConnectionConfig, Database};
+use laravel::config::{self, Env};
+
+#[config::section]
+fn database(env: &Env) -> Database {
+    let mut database = Database::from_env(env);
+
+    let postgres = ConnectionConfig::new(env.require::<String>("DATABASE_URL"))
+        .password_provider(|request| async move {
+            // Retrieve the password from AWS RDS IAM auth, a secrets manager, etc...
+            let password = fetch_password(
+                &request.host,
+                request.port,
+                &request.username,
+            )
+            .await?;
+
+            Ok(password)
+        });
+
+    database.add_connection("postgres", postgres).apply_env(env);
+
+    database
+}
+```
+
+该提供者仅在连接打开时运行，因此已登录的连接在密码过期后仍可继续工作。连接的`max_lifetime`，默认 30 分钟，仍然照常替换连接，每次替换都要求输入新密码。提供者在连接的`acquire_timeout`内运行，当它返回错误时，获取连接会因该错误而失败。每个读取器和写入器主机都会收到自己的请求，因此为一台主机签名的令牌不会用于另一台主机。模式转储和加载还将提供者的密码传递给`pg_dump`、`psql`、`mysqldump`和`mysql`。SQLite 连接没有密码并拒绝提供者。
+
+对于 RDS 和 Aurora IAM 身份认证，请在服务商内部签署令牌（例如使用`aws-sdk-rds`），将密码保留在`DATABASE_URL`之外，并要求 TLS：
+
+```ini
+DATABASE_URL=postgres://app@my-db.abc123.us-east-1.rds.amazonaws.com/app?sslmode=verify-full&sslrootcert=/etc/ssl/rds-global-bundle.pem
+```
+
+对于 MySQL 或 Aurora MySQL IAM 身份认证，请在连接 URL 中添加`enable_cleartext_plugin=true`以及加密连接的 TLS 模式（`ssl-mode=require`、`verify-ca`或`verify-full`），或在`MySqlOptions`上调用`.enable_cleartext_plugin(true)`：
+
+```ini
+DATABASE_URL=mysql://app@my-db.abc123.us-east-1.rds.amazonaws.com/app?ssl-mode=verify-full&ssl-ca=/etc/ssl/rds-global-bundle.pem&enable_cleartext_plugin=true
+```
 
 <a name="raw-queries"></a>
 ## 运行查询
@@ -220,7 +271,7 @@ for user in users {
 }
 ```
 
-大多数时候，您需要将行作为结构体，如[将行映射到结构](#mapping-rows-to-structs)所示。当查询返回单个值时，例如计数，`scalar`直接返回。当没有行时返回`None`：
+大多数时候，你需要将行作为结构体，如[将行映射到结构](#mapping-rows-to-structs)所示。当查询返回单个值（如计数）时，`scalar`直接返回它。当没有行时返回`None`：
 
 ```rust
 let count = db::query!("SELECT COUNT(*) FROM users").scalar::<i64>().await?.unwrap_or(0);
@@ -265,7 +316,7 @@ let updated = db::query!("UPDATE users SET votes = 100 WHERE name = {name}")
 let deleted = db::query!("DELETE FROM users WHERE votes < 10").delete().await?;
 ```
 
-要取回新行的 ID，请参见[返回插入的 ID 和行](#typed-and-bulk-returning-writes)。对于不返回任何内容的语句，例如`DROP TABLE`，请使用`statement`：
+要取回新行的 ID，请参见[返回插入的 ID 和行](#typed-and-bulk-returning-writes)。对于不返回任何内容的语句（如`DROP TABLE`），请使用`statement`：
 
 ```rust
 db::query!("DROP TABLE users").statement().await?;
@@ -285,7 +336,7 @@ db::query!(
 <a name="captured-bindings"></a>
 ### 绑定值
 
-捕获可以命名变量或字段，例如`{email}`、`{user.id}`或`{form.address.city}`。宏借用了每一个变量，因此您以后可以继续使用变量。它只接受名称和字段，因此首先将其他任何内容（例如方法调用）计算到变量中。
+捕获可以命名变量或字段（`{email}`、`{user.id}`或`{form.address.city}`）。宏借用了每一个变量，因此你以后可以继续使用变量。它只接受名称和字段，因此首先将其他任何内容（例如方法调用）计算到变量中。
 
 要与列表匹配，请用`{...name}`展开`Vec`、数组或切片。它为每一项绑定一个参数：
 
@@ -300,6 +351,19 @@ let users = db::query!("SELECT * FROM users WHERE role IN ({...roles})")
 ```
 
 空列表会在不运行查询的情况下返回错误，因此当列表来自输入时，请先检查是否有错误。将捕获放在 SQL 引号和注释之外，并写入文字大括号`{{`或`}}`。
+
+> [!NOTE]
+> 在 PostgreSQL、字符串、`Ulid`、JSON 和`Vector`绑定上，将其 SQL 类型留给 PostgreSQL 来推断，以便本机枚举、`citext`和`char(n)`索引无需强制转换即可工作。当原始 SQL 表达式给出 PostgreSQL 没有列或运算符来推断类型时，例如`concat('%', {search}, '%')`或`({status} IS NULL OR status = {status})`，请在 SQL 中转换占位符：
+>
+> ```rust
+> let search = "taylor";
+>
+> let users = db::query!(
+>     "SELECT * FROM users WHERE name ILIKE concat('%', {search}::text, '%')"
+> )
+> .select()
+> .await?;
+> ```
 
 <a name="bulk-row-expansion"></a>
 #### 插入多行
@@ -394,13 +458,13 @@ struct Subscriber {
 对于自定义转换，例如将文本列中的 IANA 时区名称解析为`TimeZone`，请实现`db::Decode`。 `index`是该列在行中从零开始的位置，您可以将其传递给`row.try_get`来读取底层数据库值：
 
 ```rust
-use laravel::db::{AnyRow, Decode};
+use laravel::db::{Decode, Row};
 use laravel::time::tz::TimeZone;
 
 struct UserTimeZone(TimeZone);
 
 impl Decode for UserTimeZone {
-    fn decode(row: &AnyRow, index: usize) -> laravel::Result<Self> {
+    fn decode(row: &Row, index: usize) -> laravel::Result<Self> {
         let name: String = row.try_get(index)?;
 
         Ok(Self(TimeZone::get(&name)?))
@@ -445,7 +509,7 @@ let user = db::query!("UPDATE users SET name = {name} WHERE id = {id} RETURNING 
 | `UPDATE` | `update_returning_as` | `update_returning_all_as` |
 | `DELETE` | `delete_returning_as` | `delete_returning_all_as` |
 
-每种方法还有一个不带`_as`后缀的原始变体，例如`insert_returning`或`update_returning_all`，它返回`AnyRow`个值，您可以用`try_get`读取：
+每种方法还有一个不带`_as`后缀（`insert_returning`或`update_returning_all`）的原始变体，它返回`Row`值，你可以用`try_get`读取：
 
 ```rust
 if let Some(row) = db::query!(
@@ -493,8 +557,25 @@ let preferences: Preferences = row.try_get("preferences")?;
 
 捕获为`{roles}`的`Vec`或其他集合绑定为单个 JSON 值，而`{...roles}`将其扩展为每个项目的一个参数。 PostgreSQL 和 MySQL 将 JSON 存储在本机 JSON 列中，而 SQLite 将其存储为文本。
 
-<a name="enums-and-ip-addresses"></a>
-### 枚举、UUID 和 IP 地址
+<a name="uuids-and-ulids"></a>
+### UUID 和 ULID
+
+对于 UUID 和 ULID，使用`laravel::str::Uuid`和`laravel::str::Ulid`。`Uuid`绑定为 PostgreSQL 上的本机 UUID 以及其他数据库上的文本，而`Ulid`始终绑定为文本：
+
+```rust
+use laravel::db;
+use laravel::str::{self, Ulid, Uuid};
+
+let id: Uuid = str::uuid();
+let trace_id: Ulid = str::ulid();
+
+db::query!("INSERT INTO logins (id, trace_id) VALUES ({id}, {trace_id})")
+    .insert()
+    .await?;
+```
+
+<a name="enums"></a>
+### 枚举
 
 要将没有字段的枚举存储为文本，请派生`Enum`，并由[预导入模块](prelude.md)导入。它使用与Serde相同的名称，因此`#[serde(rename_all)]`和`#[serde(rename)]`决定存储的内容：
 
@@ -518,7 +599,7 @@ db::query!("UPDATE posts SET status = {status} WHERE id = {id}")
     .await?;
 ```
 
-这存储`pending_review`。读取与任何变体都不匹配的字符串会返回错误。对于其变体保存数据的枚举，请改为派生`db::Json`并将其存储在 JSON 列中，例如`table.json("payment_method")`或`table.jsonb("payment_method")`：
+这存储`pending_review`。读取与任何变体都不匹配的字符串会返回错误。对于其变体保存数据的枚举，派生`db::Json`并将其存储在 JSON 列（`table.json("payment_method")`或`table.jsonb("payment_method")`）中：
 
 ```rust
 use laravel::db;
@@ -538,23 +619,21 @@ db::query!("UPDATE orders SET payment_method = {method} WHERE id = {id}")
     .await?;
 ```
 
-对于UUID和ULID，使用`laravel::str::Uuid`和`laravel::str::Ulid`。 `Uuid` 在 PostgreSQL 上绑定为本机 UUID，在其他数据库上绑定为文本，而`Ulid` 始终绑定为文本。 `IpAddr`也绑定为文本，因此将其存储在文本列中，就像模式构建器的`ip_address`列所做的那样：
+<a name="ip-addresses"></a>
+### IP 地址
+
+使用`std::net::IpAddr`（或`Ipv4Addr`和`Ipv6Addr`）读写`ip_address`列，无论你的数据库将它们存储为 PostgreSQL 的本机`inet`类型还是文本：
 
 ```rust
 use std::net::IpAddr;
 
 use laravel::db;
-use laravel::str::{self, Ulid, Uuid};
 
-let id: Uuid = str::uuid();
-let trace_id: Ulid = str::ulid();
 let ip_address: IpAddr = "203.0.113.7".parse()?;
 
-db::query!(
-    "INSERT INTO logins (id, trace_id, ip_address) VALUES ({id}, {trace_id}, {ip_address})"
-)
-.insert()
-.await?;
+db::query!("INSERT INTO logins (ip_address) VALUES ({ip_address})")
+    .insert()
+    .await?;
 ```
 
 <a name="dates-and-timestamps"></a>
@@ -624,6 +703,93 @@ let total: Decimal = order.try_get("total")?;
 
 `Decimal`在 PostgreSQL 上映射到`NUMERIC`，在 MySQL 上映射到`DECIMAL`，在 SQLite 上映射到`NUMERIC`或文本。从字符串而不是浮点数中解析小数，以便保留每个数字。由于 SQLite 没有原生精确小数类型，并将小数`NUMERIC`值存储为浮点数（大约 15 位精度），因此将更高精度的小数存储在 SQLite 上的文本列中。
 
+<a name="custom-database-types"></a>
+### 自定义数据库类型
+
+你的数据库可能具有 Laravel 未提供 Rust 类型的列类型，特别是当你使用 PostgreSQL 扩展时。例如 PostgreSQL 的`ltree`扩展将类别在树中的位置存储为路径，例如`books.science`，并且可以通过单个条件找到`books`以下的所有内容。你可以通过为其定义 Rust 类型，在查询和模型中使用这样的列。
+
+首先，在迁移中创建列。`raw_column`方法接受列的类型为 SQL：
+
+```rust
+tx.query("CREATE EXTENSION IF NOT EXISTS ltree").statement().await?;
+
+tx.schema()
+    .create("categories", |table| {
+        table.id();
+        table.string("name");
+        table.raw_column("path", "ltree").unique();
+    })
+    .await?;
+```
+
+接下来，定义 Rust 类型并执行`db::Decode`来读取它。`row.raw`方法返回列的`bytes`以及该列的`type_name`，以便你可以拒绝其他类型的列。PostgreSQL 以自己的二进制格式发送每种类型。`ltree` 作为版本号到达，版本号始终为`1`，后跟路径的文本：
+
+```rust
+use laravel::db::{Decode, Row, Value};
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct CategoryPath(pub String);
+
+impl Decode for CategoryPath {
+    fn decode(row: &Row, index: usize) -> laravel::Result<Self> {
+        let column = row.raw(index)?;
+
+        match (column.type_name, column.bytes) {
+            ("ltree", [1, path @ ..]) => {
+                Ok(Self(std::str::from_utf8(path)?.to_owned()))
+            }
+            (name, _) => Err(laravel::Error::msg(format!(
+                "can't read `{name}` as a category path"
+            ))),
+        }
+    }
+}
+```
+
+最后将类型转换为`db::Value`，以便保存并在条件下使用。PostgreSQL 为你将文本转换为列的类型，因此返回你在 SQL 中编写的值：
+
+```rust
+impl From<&CategoryPath> for Value<'_> {
+    fn from(path: &CategoryPath) -> Self {
+        path.0.clone().into()
+    }
+}
+
+impl From<CategoryPath> for Value<'_> {
+    fn from(path: CategoryPath) -> Self {
+        path.0.into()
+    }
+}
+```
+
+你现在可以使用`CategoryPath`作为[模型](models.md)或`db::FromRow`结构体上的字段：
+
+```rust
+#[model]
+pub struct Category {
+    pub id: i64,
+    pub name: String,
+    pub path: CategoryPath,
+}
+
+let science = CategoryPath("books.science".into());
+
+let category = Category::first_where(Category::path.eq(science)).await?;
+```
+
+如果该列可以为空，也实现`db::Nullable`，这样就可以保存`Option<CategoryPath>`：
+
+```rust
+use laravel::db::Nullable;
+
+impl Nullable for CategoryPath {
+    fn null() -> Value<'static> {
+        Value::Text(None)
+    }
+}
+```
+
 <a name="scalars-streaming-and-multiple-results"></a>
 ### 流式传输结果
 
@@ -682,7 +848,7 @@ while let Some(subscriber) = cursor.try_next().await? {
 <a name="metadata-errors-and-escaping"></a>
 ### 处理错误
 
-查询失败返回标准`laravel::Error`值，因此从处理函数用`?`传播它们会产生`500`响应。每条错误信息包括数据库错误、连接名称、驱动程序和SQL查询，如`no such table: subscribers (Connection: primary, Driver: SQLite, SQL: INSERT INTO subscribers (email) VALUES (?))`。消息中省略了绑定值，并且错误跟踪构建查询的调用站点。要处理特定的约束失败，例如重复的电子邮件地址，请使用`db::is_unique_violation`检查错误：
+查询失败返回标准`laravel::Error`值，因此从处理函数用`?`传播它们会产生`500`响应。每条错误信息包括数据库错误、连接名称、驱动和 SQL 查询（例如`no such table: subscribers (Connection: primary, Driver: SQLite, SQL: INSERT INTO subscribers (email) VALUES (?))`）。消息中省略了绑定值，并且错误跟踪构建查询的调用站点。要处理特定的约束失败，例如重复的邮箱地址，请使用`db::is_unique_violation`检查错误：
 
 ```rust
 use laravel::db;
@@ -718,6 +884,10 @@ Laravel 提供了帮助程序来对 PostgreSQL、MySQL、MariaDB 和 SQLite 中�
 | `db::is_foreign_key_violation(&error)` | 违反外键约束 |
 | `db::is_check_violation(&error)` | `CHECK`违反约束 |
 | `db::is_lost_connection(&error)` | 连接断开、服务器重新启动或只读主节点故障转移 |
+
+如果 Laravel 在运行查询时失去连接，它会重新连接并再次尝试查询。这适用于读取和写入，事务内的游标和查询除外。
+
+如果数据库在连接断开之前提交写入，则重试可以应用两次。例如，为了防止重复订单，请为每个订单提供唯一的引用，并使用唯一的索引强制执行。
 
 <a name="transactions"></a>
 ## 事务
@@ -770,10 +940,12 @@ let order_id: i64 = db::transaction(async |tx| {
 
 在另一个事务的闭包中调用`db::transaction`会创建一个保存点。当内部闭包失败时，只有其写入回滚，外部事务继续。一个函数可以将自己的写入包装在`db::transaction`中，无论您是否在事务中调用它，它的工作原理都是相同的。
 
+要检查默认连接上是否有事务打开，请调用`db::in_transaction()`。要检查另一个连接，请在该连接上调用`in_transaction()`。
+
 一些查询在事务中的行为有所不同：
 
 - 以`task::spawn`开头的任务的查询失败，因为该任务可能比事务的寿命更长。相反，请等待事务内的工作，或在提交后启动它。
-- 要编写必须在回滚后幸存的内容（例如审核条目），请在`db::default_connection()?.outside_transaction()`上运行它。
+- 如果要在事务回滚时保留审计条目，请使用`db::default_connection()?.outside_transaction()`写入。在 SQLite 上，请在事务之前或之后写入条目。Laravel 一旦可写 SQLite 连接上的事务开始，就会获取写锁。
 - 在 MySQL 和 SQLite 上，`each`闭包内的查询会失败，因为游标保留了事务的连接。先读带`select`的行。
 - MySQL 在运行更改表的语句（例如`CREATE TABLE`）时提交事务，因此请不要在事务中进行架构更改。
 
@@ -797,7 +969,7 @@ db::transaction_with_attempts(3, async |tx| {
 .await?;
 ```
 
-每次尝试都会运行闭包的新副本，因此闭包必须为`Clone`。它可能借用你的变量，但不会改变它们。其他错误（例如违反约束）不会重试。将不能运行两次的副作用（例如发送电子邮件）保留在闭包之外，并将其注册为[提交后工作](#after-commit-work-from-business-logic)。
+每次尝试都会运行闭包的新副本，因此闭包必须为`Clone`。它可能借用你的变量，但不会改变它们。其他错误（例如违反约束）不会重试。将不能运行两次的副作用（包括发送邮件）保留在闭包之外，并将其注册为[提交后工作](#after-commit-work-from-business-logic)。
 
 <a name="after-commit-work-from-business-logic"></a>
 ### 提交后工作
@@ -828,6 +1000,50 @@ db::transaction(async |_| place_order(1, 4_999).await).await?;
 回调在连接释放后运行，因此它可能会查询已提交的数据。它的闭包必须拥有它捕获的内容，这就是示例使用`async move`的原因。如果回调失败，`db::transaction`返回`AfterCommitError`，同时提交的数据仍然保存。
 
 提交后回调保存在内存中，因此如果进程在运行之前停止，它们就会丢失。为了持久的后续工作，请改为[派发队列任务](queues.md)。事务内分派的任务会自动等待提交，[事件](events.md#database-transactions)也是如此，标记为`at_dispatch`的监听器除外。
+
+<a name="observing-a-transaction"></a>
+### 监控事务
+
+有时你需要知道事务是已提交还是已回滚，例如记录指标或写入审核日志。在事务中调用`db::observe_transaction()`得到`TransactionObserver`，你可以在[后台任务](tasks.md#managed-background-work)中等待：
+
+```rust
+use laravel::db::{self, TransactionOutcome};
+use laravel::task;
+
+pub fn track_order_outcome(order_id: i64) -> laravel::Result<()> {
+    let Some(observer) = db::observe_transaction() else {
+        return Ok(());
+    };
+
+    task::background(async move {
+        match observer.wait().await {
+            TransactionOutcome::Committed => {
+                tracing::info!(order_id, "Order committed");
+            }
+            TransactionOutcome::RolledBack => {
+                tracing::warn!(order_id, "Order rolled back");
+            }
+            TransactionOutcome::Unknown => {
+                tracing::warn!(order_id, "Order outcome unknown");
+            }
+        }
+
+        Ok(())
+    })
+}
+```
+
+`db::observe_transaction()`在事务外返回`None`。如果你是[自己管理事务](#managing-a-transaction-yourself)，请直接调用`transaction.observe()`。
+
+`observer.wait().await`一旦事务完成并且其连接返回到池中，则解析。当最外面的事务提交时，它会产生`Committed`；当它回滚或被删除时，它会产生`RolledBack`；如果连接在数据库回复之前断开，它会产生`Unknown`。不要在你正在观察的事务中调用`observer.wait().await`，因为事务在其关闭返回之前无法完成。
+
+无需等待即可查看事务是否完成，拨打`observer.outcome()`：
+
+```rust
+if let Some(outcome) = observer.outcome() {
+    // The transaction has already finished...
+}
+```
 
 <a name="managing-a-transaction-yourself"></a>
 ### 自己管理事务
@@ -964,19 +1180,18 @@ pub async fn import_from(
 ```ini
 DATABASE_URL=postgres://app:secret@primary.internal/app
 DB_READ_HOSTS=replica-1.internal,replica-2.internal:5433
-DB_STICKY=true
 ```
 
 每个副本都与`DATABASE_URL`的凭据、数据库和选项连接，并且在您提供一个时仅更改主机和端口。 Laravel 为每个新连接随机选择一个副本。
 
-有时，副本需要自己的凭据，例如只读用户或不同的数据库名称。对于该副本，列出其完整 URL 而不是其主机，Laravel 将使用写入的 URL。您可以将这两种形式混合在一个列表中：
+有时，副本需要自己的凭据（例如，只读用户）或不同的数据库名称。对于该副本，列出其完整 URL 而不是其主机，并且 Laravel 使用写入的 URL。你可以将这两种形式混合在一个列表中：
 
 ```ini
 DATABASE_URL=postgres://app:secret@primary.internal/app
 DB_READ_HOSTS=replica-1.internal,postgres://reader:secret@replica-2.internal/app
 ```
 
-如果您的提供商为主节点提供了自己的 URL，例如故障转移到新主节点的写入器端点，请将其设置为`DB_WRITE_URL`。然后写入和事务使用`DB_WRITE_URL`，而仅主机副本仍然从`DATABASE_URL`获取其凭据、数据库和选项：
+如果你的服务商为主节点提供了自己的 URL（例如故障转移到新主节点的写入器端点），请将其设置为`DB_WRITE_URL`。然后写入和事务使用`DB_WRITE_URL`，而仅主机副本仍然从`DATABASE_URL`获取其凭据、数据库和选项：
 
 ```ini
 DATABASE_URL=postgres://app:secret@db.internal/app
@@ -994,8 +1209,7 @@ use laravel::config::database::{ConnectionConfig, Endpoint};
 database.add_connection(
     "reporting",
     ConnectionConfig::new("postgres://app:password@reporting/app")
-        .read(Endpoint::hosts(["reporting-replica-1", "reporting-replica-2"]))
-        .sticky(true),
+        .read(Endpoint::hosts(["reporting-replica-1", "reporting-replica-2"])),
 );
 ```
 
@@ -1005,7 +1219,7 @@ database.add_connection(
 
 Laravel 通过运行查询的方法来路由每个查询。 `select`、`select_one`、`scalar`和游标从副本中读取。写入、返回方法以及事务中的每个查询都使用写入器：设置时使用`DB_WRITE_URL`，否则使用`DATABASE_URL`。原始查询、查询生成器和模型都遵循这些规则。
 
-副本可能会短暂落后于作者。启用`sticky`后，一旦请求、队列任务或控制台命令写入连接，后续读取将使用写入器来处理该请求、任务或命令的其余部分，因此它始终读取自己的写入。要强制对写入器执行单个查询，例如读取另一个请求写入的行，请调用`use_write_connection`：
+副本可能会短暂落后于作者。因此，一旦请求、排队任务或控制台命令写入连接，后续读取将使用写入器来执行该请求、任务或命令的其余部分，并且它始终读取自己的写入。如果你希望将这些读取保留在副本上，请将`DB_STICKY`设置为`false`，或在你在代码中配置的连接上调用`.sticky(false)`。要强制对写入器执行单个查询（例如，读取另一个请求写入的行），请调用`use_write_connection`：
 
 ```rust
 use laravel::db;
@@ -1048,7 +1262,7 @@ web.append(PreventStaleDatabaseReads::new(5.seconds()));
 <a name="query-diagnostics"></a>
 ## 监听查询
 
-要查看应用程序运行的每个查询，例如记录慢速查询，请使用`db::listen`注册监听器。在`src/app.rs`中的`booted`回调中，或者在服务提供商的`boot`方法中执行此操作：
+要查看应用运行的每个查询（例如，记录缓慢的查询），请使用`db::listen`注册一个监听器。在`src/app.rs`中的`booted`回调中，或者在服务提供者的`boot`方法中执行此操作：
 
 ```rust
 use laravel::db;
@@ -1077,39 +1291,6 @@ use laravel::time::ToSpan;
 ```
 
 对于所有连接上的每个成功查询，监听器都会收到`QueryInfo`，包括[事务](#transactions)的开始、提交、回滚和保存点，公开`connection`、`sql`、`elapsed`、`location`和`bindings`。 `query.bindings`中的每个条目提供参数的Rust`type_name`，同时默认将`value`保留为`None`，以便密码和令牌不会出现在您的日志中。
-
-<a name="native-sqlx-access"></a>
-## 直接使用 SQLx
-
-当您需要 Laravel 无法包装的内容时，例如只有一个数据库具有的类型，请直接使用 SQLx。 Laravel 将其重新导出为`laravel::db::sqlx`。 `db::default_connection_for`和`db::connection_for`返回一个驱动程序的连接，该驱动程序的查询将值与`bind`绑定并返回SQLx自己的行：
-
-```rust
-use laravel::db::{self, sqlx::{Postgres, Row}};
-
-let connection = db::default_connection_for::<Postgres>()?;
-
-let rows = connection
-    .query("SELECT name FROM users WHERE tags @> $1")
-    .bind(vec!["beta"])
-    .select()
-    .await?;
-
-let names = rows.iter().map(|row| row.try_get("name")).collect::<Result<Vec<String>, _>>()?;
-```
-
-PostgreSQL 对其占位符进行编号`$1`、`$2`等，而 MySQL 和 SQLite 使用`?`。对于SQLx自带的查询功能，用`acquire`从池中取出一个本机连接。当你扔掉它时，它会回到池中，所以完成后立即将其扔掉：
-
-```rust
-let mut native = connection.acquire().await?;
-
-let count: i64 = db::sqlx::query_scalar("SELECT count(*) FROM users")
-    .fetch_one(&mut *native)
-    .await?;
-```
-
-在您在此类连接上开始的事务中，改为在`tx.native()`上运行 SQLx 查询，以便它们加入事务。
-
-直接通过原生连接执行查询会绕过 Laravel 的查询监听器和粘性读取机制。如果通过原生连接在启用粘性读取的连接上写入了数据，请调用`connection.set_record_modification_state(true)`。
 
 <a name="testing"></a>
 ## 测试

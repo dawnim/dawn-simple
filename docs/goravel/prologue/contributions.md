@@ -1,15 +1,6 @@
 # 贡献指南
 
-Goravel 欢迎不同人才提供丰富多样的贡献，例如编码、翻译、文章、教程等。 完成两个 `Feature`（5 个 `Good First Issue` == 1 个 `Feature`）后，你将成为核心开发者。 之后每三个月至少完成一个 `Feature`，可以保持这个头衔。
-
-让我们一起将 Goravel 变得更高效！
-
-## 奖励
-
-- 核心开发者将可以在未来从 Goravel 中获得收益；
-- 完成一个 `Feature`，即可获得 Goravel 官方 T-Shirt 一件，一个大版本发布周期中最多可获得 1 件；
-
-<p align="left"><img src="/goravel-assets/t-shirt.jpg" width="500"></p>
+Goravel 欢迎不同人才提供丰富多样的贡献，例如编码、翻译、文章、教程等。如需提交修改，请在 GitHub 上 [goravel](https://github.com/goravel) 组织下对应的仓库中发起 PR，例如框架对应 `goravel/framework`，文档对应 `goravel/docs`。
 
 ## 核心开发者
 
@@ -60,6 +51,14 @@ Goravel 欢迎不同人才提供丰富多样的贡献，例如编码、翻译、
 <a href="https://github.com/president-tuychiyev" target="_blank"><img src="https://avatars.githubusercontent.com/u/68532523?v=4" width="48" height="48"></a>
 <a href="https://github.com/eddyjj92" target="_blank"><img src="https://avatars.githubusercontent.com/u/96251056?v=4" width="48" height="48"></a>
 <a href="https://github.com/codedsultan" target="_blank"><img src="https://avatars.githubusercontent.com/u/86793301?v=4" width="48" height="48"></a>
+<a href="https://github.com/u-wlkjyy" target="_blank"><img src="https://avatars.githubusercontent.com/u/169548967?v=4" width="48" height="48"></a>
+<a href="https://github.com/protibimbok" target="_blank"><img src="https://avatars.githubusercontent.com/u/33311165?v=4" width="48" height="48"></a>
+<a href="https://github.com/darakanoit" target="_blank"><img src="https://avatars.githubusercontent.com/u/44018664?v=4" width="48" height="48"></a>
+<a href="https://github.com/tinpont" target="_blank"><img src="https://avatars.githubusercontent.com/u/3940642?v=4" width="48" height="48"></a>
+<a href="https://github.com/JGamboa" target="_blank"><img src="https://avatars.githubusercontent.com/u/4482664?v=4" width="48" height="48"></a>
+<a href="https://github.com/cceglia" target="_blank"><img src="https://avatars.githubusercontent.com/u/485592?v=4" width="48" height="48"></a>
+<a href="https://github.com/MoussaabBadla" target="_blank"><img src="https://avatars.githubusercontent.com/u/106885435?v=4" width="48" height="48"></a>
+<a href="https://github.com/viftode4" target="_blank"><img src="https://avatars.githubusercontent.com/u/37593074?v=4" width="48" height="48"></a>
 
 </div>
 
@@ -129,6 +128,9 @@ Goravel 的 GitHub issue 不提供 Goravel 的帮助或支持。 你可以通过
 | [goravel/mysql](https://github.com/goravel/mysql)                     | Database 模块 MySQL 驱动                                                                                                                        |
 | [goravel/sqlserver](https://github.com/goravel/sqlserver)             | Database 模块 SQLServer 驱动                                                                                                                    |
 | [goravel/sqlite](https://github.com/goravel/sqlite)                   | Database 模块 SQLite 驱动                                                                                                                       |
+| [goravel/kafka](https://github.com/goravel/kafka)                     | Queue 模块 Kafka 驱动                                                                                                                           |
+| [goravel/slack](https://github.com/goravel/slack)                     | Notification 模块 Slack 通道                                                                                                                    |
+| [goravel/inertia](https://github.com/goravel/inertia)                 | Goravel 的 Inertia.js 适配器                                                                                                                    |
 | [goravel/.github](https://github.com/goravel/.github) | [社区健康文件](https://docs.github.com/en/communities/setting-up-your-project-for-healthy-contributions/creating-a-default-community-health-file) |
 
 ## Agent 技能

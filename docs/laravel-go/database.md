@@ -7,6 +7,7 @@
     - [定义更多连接](#defining-more-connections)
     - [时间精度](#time-precision)
     - [驱动程序选项](#driver-options)
+    - [短期密码](#short-lived-passwords)
 - [运行查询](#running-queries)
     - [执行 SELECT 查询](#running-a-select-query)
     - [运行插入、更新和删除语句](#running-insert-update-and-delete-statements)
@@ -21,6 +22,7 @@
 - [事务](#transactions)
     - [处理死锁](#handling-deadlocks)
     - [提交后工作](#after-commit-work)
+    - [监控事务](#observing-a-transaction)
     - [自己管理事务](#managing-a-transaction-yourself)
     - [事务中的并发工作](#concurrent-work-in-a-transaction)
 - [使用多个数据库](#using-more-than-one-database)
@@ -106,16 +108,16 @@ import "go.laravel.com/config"
 func configure(cfg *config.Config, env *config.Env) {
 	cfg.Database.Connections = map[string]config.Connection{
 		"reporting": {
-			URL:            env.String("REPORTING_DATABASE_URL", ""),
+			URL:            env.String("REPORTING_DATABASE_URL"),
 			MaxConnections: 20,
 		},
 	}
 }
 ```
 
-命名连接使用`Options.Drivers`中的驱动程序，因此请列出每个 URL 方案的驱动程序。如果连接的 URL 为空，例如当您的计算机上未设置变量时，连接上的每个查询都会失败，并出现这样的错误。
+命名连接使用`Options.Drivers`中的驱动，因此请列出每个 URL 方案的驱动。如果连接的 URL 为空（例如，当你的计算机上未设置变量时），则该连接上的每个查询都会失败，并出现这样的错误。
 
-一旦你的应用程序定义了命名连接，`DB_CONNECTION`可能会将其中之一作为默认数据库来代替`DATABASE_URL`，例如在本地 SQLite 文件和 PostgreSQL 之间切换：
+一旦你的应用定义了命名连接，`DB_CONNECTION`可以将其中之一作为默认数据库来代替`DATABASE_URL`，以在本地 SQLite 文件和 PostgreSQL 之间切换：
 
 ```ini
 DB_CONNECTION=sqlite
@@ -129,7 +131,7 @@ DB_MAX_CONNECTIONS=25
 
 对于命名连接，设置`config.Connection`的`MaxConnections`字段，如上面的`reporting`一样。 Laravel 在第一个查询时延迟打开连接，因此无法访问的数据库不会阻止您的应用程序启动。
 
-如果每个新的池连接都需要会话设置，例如 PostgreSQL `search_path`或 SQLite `PRAGMA`，请在`cfg.Database.Init`上的`Init`中列出这些语句或命名的`config.Connection`：
+如果每个新的池连接都需要会话设置（例如 PostgreSQL`search_path`或 SQLite`PRAGMA`），请在`cfg.Database.Init`上的`Init`中列出这些语句或命名的`config.Connection`：
 
 ```go
 func configure(cfg *config.Config, env *config.Env) {
@@ -137,10 +139,12 @@ func configure(cfg *config.Config, env *config.Env) {
 }
 ```
 
+不要将`Init`用于事务模式池化器（例如 PgBouncer、Neon 或 Laravel CloudServerless Postgres）后面的会话设置，因为池化连接在事务之间共享。配置数据库角色上的设置（`alter role app set search_path to app, public`），或使用直接 URL 进行连接。
+
 要在命名连接上运行查询，请参见[使用多个数据库](#using-more-than-one-database)。
 
 > [!NOTE]
-> 测试会忽略`DB_CONNECTION`，因为[`RefreshDatabase`](#testing)根据`DATABASE_URL`确定测试数据库。要在其他数据库上运行测试，请单独为本次运行设置`DATABASE_URL`，例如`DATABASE_URL=mysql://root@127.0.0.1/laravel go test ./...`。
+> 测试忽略`DB_CONNECTION`，因为[`RefreshDatabase`](#testing)以`DATABASE_URL`命名其测试数据库。要在另一个数据库上运行测试，请为该运行设置`DATABASE_URL`（例如，`DATABASE_URL=mysql://root@127.0.0.1/laravel go test ./...`）。
 
 <a name="time-precision"></a>
 ### 时间精度
@@ -158,7 +162,7 @@ DB_TIME_PRECISION=0
 ```go
 cfg.Database.Connections = map[string]config.Connection{
 	"legacy": {
-		URL:           env.String("LEGACY_DATABASE_URL", ""),
+		URL:           env.String("LEGACY_DATABASE_URL"),
 		TimePrecision: time.Second,
 	},
 }
@@ -182,7 +186,47 @@ DATABASE_URL=postgres://app:secret@db.internal/app?sslmode=require
 DATABASE_URL=mysql://app:secret@db.internal/app?tls=true
 ```
 
-PostgreSQL采用与其`psql`工具相同的参数，例如`sslmode`和`connect_timeout`。 MySQL和MariaDB取[Go 的 MySQL 驱动程序的选项](https://github.com/go-sql-driver/mysql#parameters)，比如`tls`和`timeout`。如果您的密码包含`@`、`/`或`:`等字符，请在 URL 中对其进行百分比编码，使`p@ss`变为`p%40ss`。
+PostgreSQL 与`psql`工具参数相同，如`sslmode`、`connect_timeout`。MySQL 和 MariaDB 取[Go 的 MySQL 驱动选项](https://github.com/go-sql-driver/mysql#parameters)，包括`tls`和`timeout`。如果你的密码包含`@`、`/`或`:`等字符，请在 URL 中对其进行百分比编码，使`p@ss`变为`p%40ss`。
+
+<a name="short-lived-passwords"></a>
+### 短期密码
+
+有些数据库使用过期密码登录，例如 Amazon RDS 或 Aurora 的密码为[IAM 身份认证令牌](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/UsingWithRDS.IAMDBAuth.html)，有效期为 15 分钟，或者密码管理器轮换的密码。不要将密码放在`DATABASE_URL`中，而是在`cfg.Database`上设置`Password`或在`configure`功能中设置一个命名的`config.Connection`。池每次打开新的物理连接时都会调用它，并包含调用者的上下文以及连接登录的主机、端口和用户：
+
+```go
+// bootstrap/app.go
+package bootstrap
+
+import (
+	"context"
+
+	"go.laravel.com/config"
+)
+
+func configure(cfg *config.Config, env *config.Env) {
+	cfg.Database.Password = func(
+		ctx context.Context,
+		req config.PasswordRequest,
+	) (string, error) {
+		// Retrieve the password from AWS RDS IAM auth, a secrets manager, etc...
+		return fetchPassword(ctx, req.Host, req.Port, req.Username)
+	}
+}
+```
+
+该回调仅在连接打开时运行，因此已登录的连接在密码过期后仍可继续工作。它接收调用者的上下文，因此取消和截止日期会阻止停滞的提供者，并且它返回的任何错误都会使查询失败，并用`db.ErrPassword`包装你的错误。每个写入器和读取副本主机都会收到自己的`config.PasswordRequest`，因此为一台主机签名的令牌永远不会被另一台主机重复使用。模式转储和加载还将回调的密码传递给`pg_dump`、`psql`、`mysqldump`和`mysql`。SQLite 连接不使用密码登录并拒绝`Password`回调。
+
+对于 RDS 和 Aurora IAM 身份认证，请在回调内签署令牌（例如使用 AWS SDK 的`auth.BuildAuthToken`），将密码保留在`DATABASE_URL`之外，并需要 TLS：
+
+```ini
+DATABASE_URL=postgres://app@my-db.abc123.us-east-1.rds.amazonaws.com/app?sslmode=verify-full&sslrootcert=/etc/ssl/rds-global-bundle.pem
+```
+
+对于 MySQL 或 Aurora MySQL IAM 身份认证，请在强制 TLS 旁边包含`allowCleartextPasswords=true`（例如`tls=true`或携带 RDS CA 捆绑包的已注册 TLS 配置）：
+
+```ini
+DATABASE_URL=mysql://app@my-db.abc123.us-east-1.rds.amazonaws.com/app?tls=true&allowCleartextPasswords=true
+```
 
 <a name="running-queries"></a>
 ## 运行查询
@@ -262,7 +306,7 @@ func Verified(ctx context.Context) ([]models.User, error) {
 }
 ```
 
-当查询选择单个列（例如每个用户的电子邮件地址或计数）时，每行都会扫描为纯值：
+当查询选择单个列（例如每个用户的邮箱地址或计数）时，每行都会扫描为纯值：
 
 ```go
 emails, err := db.Select[string](ctx, "select email from users where name like ?", "T%")
@@ -270,9 +314,9 @@ emails, err := db.Select[string](ctx, "select email from users where name like ?
 count, err := db.SelectOne[int64](ctx, "select count(*) from users")
 ```
 
-没有匹配行时，`Select`返回空切片，`SelectOne`则返回`*db.NotFoundError`，最终响应为`404`，详见[处理错误](#handling-errors)。如需将结果扫描到已有指针所指向的值中（例如在反射辅助函数中），`db.SelectInto`和`db.SelectOneInto`均接受指针作为目标。
+没有匹配的行时，`Select`返回空切片，`SelectOne`返回`*db.NotFoundError`，并按[处理错误](#handling-errors)中的说明响应`404`。如果需要将结果写入已有指针指向的变量（例如在反射辅助函数中），可以向`db.SelectInto`和`db.SelectOneInto`传入目标指针。
 
-当调用 MySQL 或 MariaDB 上的存储过程返回多个结果集（例如客户的详细信息及其订单）时，请使用`db.SelectSets`。它将每个结果集扫描到其列表中相同位置的切片中：
+当调用 MySQL 或 MariaDB 上返回多个结果集（例如，客户的详细信息及其订单）的存储过程时，请使用`db.SelectSets`。它将每个结果集扫描到其列表中相同位置的切片中：
 
 ```go
 var users []models.User
@@ -300,7 +344,7 @@ if err != nil {
 updated, err := result.RowsAffected()
 ```
 
-运行不返回任何内容的语句，例如`drop table`，也返回`Exec`。要获取新行的 ID，请参见[返回插入的ID](#returning-inserted-ids)。
+运行不返回任何内容的语句（如`drop table`）也带有`Exec`。要获取新行的 ID，请参见[返回插入的 ID](#returning-inserted-ids)。
 
 要运行由分号分隔的多个语句而不准备它们或绑定值，请使用`db.Unprepared`：
 
@@ -325,7 +369,7 @@ var nickname *string // nil, so the column becomes NULL
 _, err := db.Exec(ctx, "update users set nickname = ? where id = ?", nickname, 42)
 ```
 
-要匹配列表，例如具有多个角色中任意一个的用户，请将切片包裹在`db.In`中。它为每个项目绑定一个值来代替其`?`：
+要匹配列表（例如，具有多个角色中的任意一个的用户），请将切片扩展包在`db.In`中。它为每个项目绑定一个值来代替其`?`：
 
 ```go
 roles := []string{"admin", "editor"}
@@ -338,7 +382,7 @@ users, err := db.Select[models.User](ctx, "select * from users where role in (?)
 <a name="inserting-many-rows"></a>
 #### 插入多行
 
-要在一条语句中插入切片，例如要导入的用户列表，请在`values`后传递`db.Rows`。 `db.Rows`为每个项目写入一个带括号的行，并按该顺序保存您命名的列。每个项目要么是一个结构体，其字段映射到如[将行映射到结构](#mapping-rows-to-structs)描述的列，要么是`db.Values`：
+要在一条语句中插入切片（例如你要导入的用户列表），请在`values`后传递`db.Rows`。`db.Rows`为每个项目写入一个带括号的行，并按该顺序保存你命名的列。每个项目要么是一个结构体，其字段映射到如[将行映射到结构](#mapping-rows-to-structs)描述的列，要么是`db.Values`：
 
 ```go
 type NewUser struct {
@@ -396,7 +440,7 @@ type Post struct {
 <a name="returning-inserted-ids"></a>
 ### 返回插入的ID
 
-插入后，您通常需要新行的 ID，例如重定向到显示它的页面。查询构建器的[`InsertGetID`](queries.md#inserts)在每个数据库上返回它。在 PostgreSQL、SQLite 和 MariaDB 上的原始 SQL 中，编写`returning`子句并使用`SelectOne`读取 ID：
+插入后，你通常需要新行的 ID 来重定向到显示它的页面。查询构建器的[`InsertGetID`](queries.md#inserts)在每个数据库上返回它。在 PostgreSQL、SQLite 和 MariaDB 上的原始 SQL 中，编写`returning`子句并用`SelectOne`读取 ID：
 
 ```go
 id, err := db.SelectOne[int64](ctx, "insert into users (name) values (?) returning id", "Taylor")
@@ -447,9 +491,9 @@ user, err := db.SelectOne[User](ctx, "select id, roles, preferences from users w
 theme := user.Preferences.V.Theme
 ```
 
-将可为空列的字段声明为指针，如`*db.JSON[Preferences]`，为`NULL`为`nil`。当您以 JSON 形式返回用户时，`db.JSON`字段将编码为它所保存的值，例如`"roles": ["admin", "billing"]`，而不是编码为带有`V`键的对象。要按文档内的键进行过滤，例如主题为深色的每个用户，请查看[JSON 列](queries.md#json-columns)上的查询构建器部分。
+将可为空列的字段声明为指针（`*db.JSON[Preferences]`），对于`NULL`来说是`nil`。当你以 JSON 形式返回用户时，`db.JSON`字段将编码为其保存的值 (`"roles": ["admin", "billing"]`)，而不是编码为带有`V`键的对象。要按文档中的键进行过滤（例如，主题为深色的每个用户），请查看[JSON 列](queries.md#json-columns)上的查询构建器部分。
 
-对于自定义转换，例如将品牌颜色存储为`#ff2d20`等文本，请为您的类型提供`Value`方法，该方法返回要写入的内容，以及`Scan`方法，该方法读回该列。这些是标准库的`driver.Valuer`和`sql.Scanner`接口：
+对于自定义转换（例如，存储为诸如`#ff2d20`之类的文本的品牌颜色），请为你的类型提供一个`Value`方法，该方法返回要写入的内容，以及一个`Scan`方法，该方法读回该列。这些是标准库的`driver.Valuer`和`sql.Scanner`接口：
 
 ```go
 import (
@@ -500,7 +544,7 @@ const (
 _, err := db.Exec(ctx, "update posts set status = ? where id = ?", Published, 42)
 ```
 
-对于 UUID，使用标准库的`uuid.UUID`，对于 IP 地址，使用`netip.Addr`。 Laravel 将每一项写入文本，例如`203.0.113.7`，然后在每个数据库上将文本读回到类型中。模式构建器的[`UUID`、`IPAddress`列](schema.md#column-types)包含该文本：
+对于 UUID，使用标准库的`uuid.UUID`，对于 IP 地址，使用`netip.Addr`。Laravel 将每个内容写入文本（`203.0.113.7`），并将文本读回到每个数据库上的类型中。模式构建器的[`UUID`、`IPAddress`列](schema.md#column-types)包含该文本：
 
 ```go
 import (
@@ -521,12 +565,12 @@ func RecordLogin(ctx context.Context, userID int64, ip netip.Addr) error {
 }
 ```
 
-任何具有`MarshalText`和`UnmarshalText`方法的类型也可以作为文本写入和读取，除非它是字符串、数字或布尔值，或者它具有`Value`和`Scan`方法。读取`UnmarshalText`拒绝的值会返回错误。可为空的列需要一个指针字段，例如`*netip.Addr`。
+任何具有`MarshalText`和`UnmarshalText`方法的类型也可以作为文本写入和读取，除非它是字符串、数字或布尔值，或者它具有`Value`和`Scan`方法。读取`UnmarshalText`拒绝的值会返回错误。可为空的列需要一个指针字段（`*netip.Addr`）。
 
 <a name="dates-times-and-decimals"></a>
 ### 日期、时间和小数
 
-将时刻（例如支付订单的时间）存储为`time.Time`，将没有时间的日历日期（例如订单发货的日期）存储为[`date.Date`](time.md#calendar-dates)。可为空的列需要一个指针字段，如`*time.Time`：
+将时刻（例如支付订单的时间）存储为`time.Time`，将没有时间的日历日期（例如订单发货的日期）存储为[`date.Date`](time.md#calendar-dates)。可为空的列需要一个指针字段（`*time.Time`）：
 
 ```go
 import (
@@ -583,7 +627,7 @@ func AddShipping(ctx context.Context, id int64) error {
 }
 ```
 
-`Add`、`Sub`和`Mul`是精确的，而`Div`和`Round`是从零开始四舍五入到您给它们的位数。用`Cmp`或`Equal`而不是`==`来比较小数，因为`==`可以报告两个相等的数字，例如`1.5`和`1.50`，因为不同。为可为空的列指定一个`*numeric.Decimal`字段。 `Decimal`作为字符串编码为 JSON，例如`"149.99"`，因此 JavaScript 客户端会保留每个数字。
+`Add`、`Sub`和`Mul`是精确的，而`Div`和`Round`是从零开始四舍五入到你给它们的位数。小数不能与`==`进行比较。使用`Equal`或`Cmp`，将`1.5`和`1.50`视为相等。为可为空的列指定`*numeric.Decimal`字段。`Decimal`作为字符串（`"149.99"`）编码为 JSON，因此 JavaScript 客户端保留每个数字。
 
 `Decimal`映射到`decimal`列，模式构建器使用`table.Decimal`创建该列。使用`numeric.Parse`而不是浮点数从文本中解析小数，因此它们保留了每个数字。由于 SQLite 没有精确的小数类型，并将`decimal`列的小数存储为浮点数，该浮点数大约包含 15 位数字，因此在 SQLite 的文本列中存储更高精度的小数。
 
@@ -612,7 +656,7 @@ for subscriber, err := range db.Cursor[Subscriber](ctx, "select * from subscribe
 两种失败通常需要与`500`不同的答案：
 
 - 当`SelectOne`找不到行时，它返回`*db.NotFoundError`，后者响应`404`，因此显示记录的处理函数不需要自己检查。要自行处理缺失行，请选中`db.IsNotFound(err)`，它同时匹配`*db.NotFoundError`和`sql.ErrNoRows`。
-- 当写入破坏唯一索引时，例如具有相同电子邮件地址的第二个帐户，`db.IsUniqueViolation(err)`会报告它。
+- 当写入破坏唯一索引时（例如，具有相同邮箱地址的第二个账户），`db.IsUniqueViolation(err)`会报告该情况。
 
 例如，此处理函数通过电子邮件地址订阅新闻通讯。当地址已经被订阅时，它会向用户显示验证错误而不是`500`：
 
@@ -662,13 +706,17 @@ func Store(r *web.Request) *web.Response {
 | `db.CheckViolation` | [检查约束](schema.md#check-constraints)违规 |
 | `db.Deadlock`, `db.LockTimeout` | 数据库取消的事务，或放弃等待锁的语句 |
 | `db.ConnectionFailure`, `db.MissingDatabase` | 无法打开的连接或不存在的数据库 |
-| `db.LostConnection` | 连接断开、服务器重新启动或主节点故障转移现在拒绝写入 |
+| `db.LostConnection` | 连接断开、服务器重新启动、数据库分支或分片不可用，或者故障转移的主节点现在拒绝写入 |
 | `db.InvalidValue` | 列的类型无法容纳的值 |
+
+如果 Laravel 在运行查询时失去连接，它会重新连接并再次尝试查询。这适用于读取和写入。Laravel 一旦驱动开始返回行，就会跳过事务内的重试。
+
+如果数据库在连接断开之前提交写入，则重试可以应用两次。例如，为了防止重复订单，请为每个订单提供唯一的引用，并使用唯一的索引强制执行。
 
 <a name="transactions"></a>
 ## 事务
 
-在两个帐户之间转移资金时，两个更新必须同时成功或失败。使用`db.Transaction`在数据库事务中运行函数。 Laravel 在函数返回`nil`时提交，并在返回错误或panic时回滚。该函数接收事务中的上下文，并且您使用它运行的每个查询都会加入事务：
+在两个账户之间转移资金时，两个更新必须同时成功或失败。使用`db.Transaction`在数据库事务中运行函数。Laravel 在函数返回`nil`时尝试提交，并在返回错误或 panic 时回滚。该函数接收事务中的上下文，并且你使用它运行的每个查询都会加入事务：
 
 ```go
 // accounts/accounts.go
@@ -706,14 +754,16 @@ order, err := db.TransactionValue(r, func(ctx context.Context) (models.Order, er
 
 在函数内部，与其上下文一起运行的所有内容都会加入事务：原始查询、[查询构造器](queries.md)、[模型](models.md)写入及其钩子、[模型工厂](factories.md)、[`Unique`和`Exists`](validation.md#database-records)验证规则以及您将上下文传递给的任何函数。当缓存位于同一个数据库上时，也写入[数据库缓存存储](cache.md#the-database-store)连接它。
 
-使用事务中已有的上下文调用`db.Transaction`会创建一个保存点。当内部函数失败时，只有其写入回滚，外部事务继续。因此，诸如`accounts.Transfer`之类的函数可以将其自己的写入包装在`db.Transaction`中，并且无论其调用者是否在事务中，它的工作原理都是相同的。
+使用事务中已有的上下文调用`db.Transaction`会创建一个保存点。当内部函数返回错误时，Laravel 仅回滚其写入。然而，MySQL 和 MariaDB 在[僵局](#handling-deadlocks)上回滚了整个事务。在这种情况下，即使你的函数返回`nil`，后面的查询和`db.Transaction`也会返回死锁错误。
+
+要检查上下文是否在活动事务内，请调用`db.InTransaction(ctx)`。要检查命名连接，请将`db.InTransaction`传递给`db.Connection`返回的上下文。
 
 一些查询在事务中的行为有所不同：
 
 - 您自己启动并在`Transaction`返回后查询的 Goroutine 将失败并返回`db.ErrTransactionEnded`，因为事务已消失。等待函数内部的工作，或者交给goroutine`db.Outside(ctx)`。
 - 要编写必须在回滚后幸存的内容，例如支付尝试失败的记录，请使用`db.Outside(ctx)`运行它，这将返回其查询在事务之外运行的上下文的副本。在允许一次一个事务写入的 SQLite 上，请在事务开始之前或结束之后进行此类写入，因为它们会等待事务的锁。
 - [`db.Cursor`](#streaming-results)循环内的查询失败并返回`db.ErrCursorOpen`，因为游标保留了事务的连接。先读带`Select`的行。
-- MySQL 和 MariaDB 在运行更改表的语句（例如`create table`）时提交事务，因此请将架构更改排除在事务之外。
+- MySQL 和 MariaDB 在运行更改表的语句（如`create table`）时提交事务，因此请将架构更改排除在事务之外。
 
 <a name="handling-deadlocks"></a>
 ### 处理死锁
@@ -728,12 +778,12 @@ err := db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
 })
 ```
 
-其他错误（例如独特的违规）不会重试。将不能运行两次的副作用（例如发送电子邮件）保留在函数之外，并保留它们直到用[`AfterCommit`](#after-commit-work)提交。
+其他错误（例如独特的违规行为）请勿重试。将不能运行两次的副作用（例如发送邮件）保留在函数之外，并保留它们直到用[`AfterCommit`](#after-commit-work)提交。
 
 <a name="after-commit-work"></a>
 ### 提交后工作
 
-有些工作只有在提交其描述的数据后才应进行，例如通过电子邮件发送订单收据。 `db.AfterCommit`可以在事务内的任何位置工作的寄存器，无需传递事务。此函数记录订单，并在订单提交后发送收据：
+有些工作只有在提交其描述的数据后才会发生（例如通过邮件发送订单收据）。`db.AfterCommit`可以在事务内的任何位置工作的寄存器，无需传递事务。此函数记录订单，并在订单提交后发送收据：
 
 ```go
 import (
@@ -765,6 +815,63 @@ err := db.Transaction(ctx, func(ctx context.Context) error {
 如果保留的函数失败，则数据已提交，因此调用者无法撤消任何操作。 `Transaction`[报告](errors.md#reporting-and-carrying-on)错误为`*db.AfterCommitError`并返回`nil`，并且失败后保留的函数不运行。
 
 保留的函数驻留在内存中，因此如果进程在运行之前停止，它们就会丢失。为了持久的后续工作，请改为[派发队列任务](queues.md#jobs-and-database-transactions)。使用事务中的上下文调度的任务和[事件](events.md#database-transactions)会自动等待提交。
+
+<a name="observing-a-transaction"></a>
+### 监控事务
+
+有时你需要知道事务是已提交还是已回滚，例如记录指标或写入审核日志。事务内调用`db.ObserveTransaction(ctx)`，得到`*db.TransactionObserver`，可以从[背景工作](tasks.md#background-work)开始等待。将`db.Outside(ctx)`传递给`laravel.Background`，以便后台 goroutine 立即启动，而不是等待提交：
+
+```go
+// orders/metrics.go
+package orders
+
+import (
+	"context"
+	"log/slog"
+
+	laravel "go.laravel.com"
+	"go.laravel.com/db"
+)
+
+func TrackOrderOutcome(ctx context.Context, orderID int64) {
+	observer, ok := db.ObserveTransaction(ctx)
+	if !ok {
+		return
+	}
+
+	laravel.Background(db.Outside(ctx), func(ctx context.Context) error {
+		outcome, err := observer.Wait(ctx)
+		if err != nil {
+			return err
+		}
+
+		switch outcome {
+		case db.TransactionCommitted:
+			slog.InfoContext(ctx, "Order committed", "order_id", orderID)
+		case db.TransactionRolledBack:
+			slog.WarnContext(ctx, "Order rolled back", "order_id", orderID)
+		case db.TransactionUnknown:
+			slog.WarnContext(ctx, "Order outcome unknown", "order_id", orderID)
+		}
+
+		return nil
+	})
+}
+```
+
+`db.ObserveTransaction(ctx)`在事务外返回`(nil, false)`。如果你是[自己管理事务](#managing-a-transaction-yourself)，请直接调用`tx.Observe()`。
+
+`observer.Wait(ctx)`阻塞，直到事务完成并且其连接返回到池中，或者直到`ctx`被取消。当最外层事务提交时返回`db.TransactionCommitted`，回滚时返回`db.TransactionRolledBack`，如果在数据库回复`COMMIT`之前连接断开则返回`db.TransactionUnknown`。不要在你正在观察的事务中调用`observer.Wait`，因为事务在其回调仍在运行时无法完成。
+
+无需等待即可查看事务是否完成，拨打`observer.Outcome()`：
+
+```go
+if outcome, ok := observer.Outcome(); ok {
+	// The transaction has already finished...
+}
+```
+
+你也可以选择`observer.Done()`，一旦事务完成并且连接返回到池中，该选项就会关闭。
 
 <a name="managing-a-transaction-yourself"></a>
 ### 自己管理事务
@@ -835,7 +942,7 @@ func Reserve(ctx context.Context, items []models.OrderItem) error {
 }
 ```
 
-这里`app/inventory`代表您自己的包，其`Reserve`运行自己的查询和嵌套事务。 [`task`](tasks.md#tasks-in-a-transaction)包的函数，例如`task.Run`，为每个函数提供了`db.Concurrent`上下文。
+这里`app/inventory`代表你自己的包，其`Reserve`运行自己的查询和嵌套事务。[`task`](tasks.md#tasks-in-a-transaction)包的函数，包括`task.Run`，为每个函数提供了`db.Concurrent`上下文。
 
 当另一个 Goroutine 的嵌套事务处于打开状态时，没有`db.Concurrent`的 Goroutine 将失败并返回`db.ErrSavepointOpen`。在嵌套的`db.Transaction`内，使用内部函数接收的`ctx`运行查询，因为使用外部函数的`ctx`的查询会失败并出现相同的错误。
 
@@ -896,7 +1003,7 @@ ctx = conn.Context(ctx)
 unpaid, err := db.Table("invoices").WhereEq("paid", false).Count(ctx)
 ```
 
-`*db.DB`是一个连接池，`db.Open`直到第一次查询才连接。打开每个客户的数据库一次，例如在您的[服务](services.md)之一保留互斥锁的映射中，然后重复使用它，因为为每个请求打开一个数据库都会使其连接保持打开状态。在`*db.DB`上调用`Close`，您不再需要关闭其池。
+`*db.DB`是一个连接池，`db.Open`直到第一次查询才连接。打开每个客户的数据库一次（例如，在你的[服务](services.md)之一保留互斥锁的 map 中）并重复使用它，因为为每个请求打开一个数据库都会使其连接保持打开状态。在`*db.DB`上调用`Close`，你不再需要关闭其池。
 
 <a name="read-and-write-connections"></a>
 ## 读写连接
@@ -906,10 +1013,9 @@ unpaid, err := db.Table("invoices").WhereEq("paid", false).Count(ctx)
 ```ini
 DATABASE_URL=postgres://app:secret@primary.internal/app
 DB_READ_HOSTS=replica-1.internal,replica-2.internal:5433
-DB_STICKY=true
 ```
 
-每个副本都与`DATABASE_URL`的凭据、数据库和选项连接，并且仅更改主机。没有端口的主机，例如`replica-1.internal`，使用`DATABASE_URL`的端口。 Laravel 为每个选择随机选择一个副本。
+每个副本都与`DATABASE_URL`的凭据、数据库和选项连接，并且仅更改主机。没有端口（`replica-1.internal`）的主机使用`DATABASE_URL`的端口。Laravel 每次选择时随机挑选一个副本。
 
 有时，副本需要自己的凭据，例如只读用户或不同的数据库名称。对于该副本，列出其完整 URL 而不是其主机，Laravel 将使用写入的 URL。您可以将这两种形式混合在一个列表中：
 
@@ -918,7 +1024,7 @@ DATABASE_URL=postgres://app:secret@primary.internal/app
 DB_READ_HOSTS=replica-1.internal,postgres://reader:secret@replica-2.internal/app
 ```
 
-如果您的提供商为主节点提供了自己的 URL，例如故障转移到新主节点的写入器端点，请将其设置为`DB_WRITE_URL`。然后写入和事务使用`DB_WRITE_URL`，而仅主机副本仍然从`DATABASE_URL`获取其凭据、数据库和选项：
+如果你的服务商为主节点提供了自己的 URL（例如故障转移到新主节点的写入器端点），请将其设置为`DB_WRITE_URL`。然后写入和事务使用`DB_WRITE_URL`，而仅主机副本仍然从`DATABASE_URL`获取其凭据、数据库和选项：
 
 ```ini
 DATABASE_URL=postgres://app:secret@db.internal/app
@@ -926,14 +1032,14 @@ DB_WRITE_URL=postgres://app:secret@writer.db.internal/app
 DB_READ_HOSTS=reader-1.db.internal,reader-2.db.internal
 ```
 
-连接上的每个 URL 必须使用相同的数据库驱动程序，因此您无法将 PostgreSQL 编写器与 MySQL 副本配对。对于命名连接，请设置其`config.Connection`的`WriteURL`、`ReadHosts`和`Sticky`字段。
+连接上的每个 URL 必须使用相同的数据库驱动，因此你无法将 PostgreSQL 写入器与 MySQL 副本配对。对于命名连接，请设置其`config.Connection`的`WriteURL`和`ReadHosts`字段。
 
 事务外部的选择从副本中读取，除非它用`LockForUpdate`或`SharedLock`锁定行。每个其他语句以及事务中的每个查询都使用主项：`DB_WRITE_URL`（当设置时），否则使用`DATABASE_URL`。原始查询、查询生成器和模型都遵循这些规则。
 
-副本可能会短暂落后于主副本。将`DB_STICKY`设置为`true`后，一旦请求、队列任务或控制台命令写入连接，其后续在该连接上的读取将使用主连接，因此它始终读取自己的写入。要强制在主数据库上执行单个查询，例如读取另一个请求刚才写入的行，请在`db.Writer(r)`上运行查询：
+副本可能会短暂落后于主副本。因此，一旦请求、排队任务或控制台命令写入连接，其随后在该连接上的读取将使用主连接，并且它始终读取自己的写入。如果你希望将这些读取保留在副本上，请将`DB_STICKY`设置为`false`，或将命名连接的`config.Connection`的`Sticky`字段设置为`config.NeverSticky`。要强制对主数据库执行单个查询（例如，读取另一个请求刚才写入的行），请传递`db.Writer(r)`作为上下文：
 
 ```go
-post, err := db.Table("posts").On(db.Writer(r)).Find[models.Post](r, id)
+post, err := db.Table("posts").Find[models.Post](db.Writer(r), id)
 ```
 
 要将请求的其余部分的每个读取发送到主数据库，请使用请求调用`db.ReadFromWriter`：
@@ -959,7 +1065,7 @@ Middleware: func(m *laravel.Middleware, cfg *config.Config) {
 },
 ```
 
-在请求写入默认数据库连接并完成后两秒钟，同一会话中的后续请求将从该连接的主连接读取。对其他连接的读取和来自其他会话的请求保持其通常的路由。如果在进行写入的请求中读取也应使用主数据库，则保留`DB_STICKY=true`。
+在请求写入默认数据库连接并完成后两秒钟，同一会话中的后续请求将从该连接的主连接读取。对其他连接的读取和来自其他会话的请求保持其通常的路由。读入进行写入的请求已使用主数据库，除非将`DB_STICKY`设置为`false`。
 
 如果副本通常需要更长的时间才能赶上，请使用`middleware.PreventStaleDatabaseReads{Window: 5 * time.Second}`设置更长的窗口。中间件必须在[会话开始](session.md#interacting-with-the-session)之后运行，无论是写入路径还是读取路径。
 
@@ -981,7 +1087,7 @@ time=2026-11-10T14:03:27.512Z level=DEBUG msg=query sql="select * from users whe
 <a name="listening-for-queries"></a>
 ## 监听查询
 
-要对应用程序运行的每个查询进行操作，例如报告速度较慢的查询，请在`bootstrap/app.go`中为您的选项指定`QueryListener`：
+要对应用运行的每个查询进行操作（例如，报告速度较慢的查询），请在`bootstrap/app.go`中为你的选项指定`QueryListener`：
 
 ```go
 // bootstrap/app.go
@@ -1014,7 +1120,7 @@ func Options() laravel.Options {
 }
 ```
 
-Laravel 在所有连接上的每次成功查询后调用监听器，包括[事务](#transactions)的开始、提交、回滚和保存点。它接收运行查询的上下文和`db.ExecutedQuery`，公开`SQL`、`Duration`、`Dialect`和`Connection`，例如`default`或`reporting`。 SQL 保留其占位符，但不保留绑定值，因此密码和令牌不会出现在日志中。监听器在查询返回之前运行（或者在返回行的查询的行关闭后），因此请保持快速。对于您自己使用`db.Open`打开的连接，请设置其`db.Config`的`Listener`字段。
+Laravel 在所有连接上的每次成功查询后调用监听器，包括[事务](#transactions)的开始、提交、回滚和保存点。它接收运行查询的上下文和`db.ExecutedQuery`，公开`SQL`、`Duration`、`Dialect`和`Connection`（例如`default`或`reporting`）。SQL 保留其占位符，但不保留绑定值，因此密码和令牌不会出现在日志中。监听器在查询返回之前运行（或者一旦返回行的查询的行关闭），因此请保持快速。对于你自己使用`db.Open`打开的连接，请设置其`db.Config`的`Listener`字段。
 
 <a name="using-databasesql-directly"></a>
 ## 直接使用数据库/sql
@@ -1026,11 +1132,11 @@ Laravel 在所有连接上的每次成功查询后调用监听器，包括[事�
 post, err := queries.New(db.From(r)).FindPost(r, id)
 ```
 
-这些方法将 SQL 按写入方式发送到驱动程序，因此查询使用驱动程序自己的占位符：在 PostgreSQL 上为`$1`、`$2`等，在 MySQL 和 SQLite 上为`?`。缺少的行是`sql.ErrNoRows`而不是`*db.NotFoundError`，因此用`errors.Is`检查它，并在需要时返回`web.Abort(http.StatusNotFound)`。
+这些方法将 SQL 按写入方式发送到驱动，因此查询使用驱动自己的占位符：MySQL 和 SQLite 上的`?`，以及 PostgreSQL 上的编号占位符，例如`$1`和`$2`。缺少的行是`sql.ErrNoRows`而不是`*db.NotFoundError`，因此用`errors.Is`检查它，并在需要时返回`web.Abort(http.StatusNotFound)`。
 
 如果库需要`*sql.DB`，则`Pool`方法返回底层库。对`*sql.DB`的查询会跳过 Laravel 的查询监听器，并且永远不会加入事务，即使您在事务上调用`Pool`也是如此。
 
 <a name="testing"></a>
 ## 测试
 
-涉及数据库的测试每次都需要查询表和干净的记录。新应用程序在`tests/tests.go`中通过[`laraveltest.RefreshDatabase`](testing.md#refreshing-the-database)，因此每个测试都会获得一个在您旁边的数据库，例如由您[数据库迁移](migrations.md)构建的`laravel_test_1`，并在测试结束时回滚的事务中运行。测试的请求和您使用`client.Context()`调用的代码在该事务中运行。有关测试中数据库断言、数据填充和刷新数据库的完整概述，请查看测试指南的[测试数据库](testing.md#testing-the-database)部分。
+涉及数据库的测试每次都需要查询表和干净的记录。新应用在`tests/tests.go`中通过[`laraveltest.RefreshDatabase`](testing.md#refreshing-the-database)，因此每个测试都会在你的数据库旁边获得一个数据库（如`laravel_test_1`），由你的[迁移](migrations.md)构建，并在测试结束时回滚的事务中运行。测试的请求和你使用`client.Context()`调用的代码在该事务中运行。有关测试中数据库断言、播种和刷新数据库的完整概述，请查看测试指南的[测试数据库](testing.md#testing-the-database)部分。

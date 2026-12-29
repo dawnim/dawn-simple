@@ -17,7 +17,7 @@
 
 您的应用程序需要在您的计算机和服务器之间进行不同的设置，例如数据库凭据、邮件服务器以及您调用的服务的密钥。 Laravel 从环境变量中读取大部分设置，因此您很少需要编写任何配置代码。
 
-当一个设置需要多个变量时，例如第二个数据库连接，您可以在自己的`Configure`函数中更改它。 Laravel 将其设置作为类型化的`config.Config`结构提供给您的代码，因此拼写错误的设置无法编译，而不是安静地读取空值。
+当一个设置需要多个变量（例如第二个数据库连接）时，你可以在自己的`Configure`函数中更改它。Laravel 将代码的设置作为类型化的`config.Config`结构，因此拼写错误的设置无法编译，而不是安静地读取空值。
 
 <a name="environment-configuration"></a>
 ## 环境配置
@@ -26,12 +26,12 @@
 
 Laravel 从应用程序根目录中的`.env`文件读取环境变量。新应用程序包含一个包含最常用变量的`.env.example`文件，安装程序会将其复制到`.env`。如果您与团队合作，请保持`.env.example`最新的占位符值，以便每个人都可以看到应用程序需要哪些变量。
 
-由服务器或流程管理器设置的变量优先于`.env`，因此在生产中您可以在那里设置它们。当您的应用程序启动时，Laravel 还会将`.env`文件的变量复制到进程的环境中，因此调用`os.Getenv`的库（例如支付提供商的 SDK）也会看到它们。
+由服务器或流程管理器设置的变量优先于`.env`，因此在生产中你可以在那里设置它们。当你的应用启动时，Laravel 还将`.env`文件的变量复制到进程的环境中，因此调用`os.Getenv`的库（如支付服务商的 SDK）也可以看到它们。
 
 > [!WARNING]
 > 您的`.env`文件包含加密密钥和数据库密码等秘密，因此请勿将其提交给源代码管理。
 
-将包含空格的值用双引号引起来。一个值可以将另一个变量引用为`${NAME}`。如果一个值包含`$`，例如密码，请将其放在单引号中以保持书写形式：
+将包含空格的值用双引号引起来。一个值可以将另一个变量引用为`${NAME}`。如果一个值包含`$`（如密码），请将其放在单引号中以保持书面形式：
 
 ```ini
 APP_NAME="My Application"
@@ -51,7 +51,7 @@ Laravel 在制作上更加细心。例如：
 
 您也可以仅在某些环境下[运行计划任务](scheduling.md#additional-constraints)。您的测试始终在`testing`环境中运行。
 
-您可以在代码具有上下文的任何位置检查环境，例如在处理函数中。 `config`包有`local`、`testing`、`staging`、`production`常量：
+你可以在代码具有上下文的任何地方检查环境，例如处理函数。`config`包有`local`、`testing`、`staging`、`production`常量：
 
 ```go
 env := config.From(r).App.Env
@@ -82,7 +82,7 @@ if env == config.Local || env == config.Staging {
 | `Database.URL` | `DATABASE_URL` | 无 | 要连接的[数据库](database.md#configuration)。 |
 | `Database.WriteURL` | `DB_WRITE_URL` | `DATABASE_URL` | 连接有[读取副本](database.md#read-and-write-connections)时写入和事务使用的数据库。 |
 | `Database.ReadHosts` | `DB_READ_HOSTS` | 无 | [读取副本](database.md#read-and-write-connections)，为以逗号分隔的主机或完整 URL。 |
-| `Database.Sticky` | `DB_STICKY` | `false` | 写入后读取是否使用主[对于其余的请求](database.md#read-and-write-connections)。 |
+| `Database.Sticky` | `DB_STICKY` | `config.StickyAfterWrites` | 写入后读取是否使用主[对于其余的请求](database.md#read-and-write-connections)。将`DB_STICKY`设置为`false`，则设置为`config.NeverSticky`。|
 | `Session.Driver` | `SESSION_DRIVER` | `cookie` | 其中[会话](session.md#configuration)数据保存。 |
 | `Session.Lifetime` | `SESSION_LIFETIME` | `120`分钟 | 空闲会话持续多长时间。 |
 | `Cache.Store` | `CACHE_STORE` | `memory` | 其中[缓存](cache.md#configuration)保留其值。 |
@@ -123,7 +123,7 @@ func Options() laravel.Options {
 
 func configure(cfg *config.Config, env *config.Env) {
 	cfg.Database.Connections = map[string]config.Connection{
-		"reporting": {URL: env.String("REPORTING_DATABASE_URL", "")},
+		"reporting": {URL: env.String("REPORTING_DATABASE_URL")},
 	}
 }
 ```
@@ -135,16 +135,28 @@ Laravel 在您的测试中也在[测试配置](#configuration-in-tests)上运行
 <a name="reading-environment-variables"></a>
 ### 读取环境变量
 
-`configure`函数通过其`env`参数读取变量。 `String`、`Int`和`Bool`方法返回当变量未设置或为空时您给它们的回退，例如`REPORTING_DATABASE_URL=`。 `List`将逗号分隔的值分割成字符串切片：
+`configure`函数通过其`env`参数读取变量。如果变量缺失或为空（`SESSION_DOMAIN=`），`String`返回`""`，`Int`返回`0`，`Bool`返回`false`：
 
 ```go
+domain := env.String("SESSION_DOMAIN")
+retries := env.Int("IMPORT_RETRIES")
+debug := env.Bool("APP_DEBUG")
+```
+
+你可以传递不同的默认值作为第二个参数：
+
+```go
+name := env.String("APP_NAME", "Laravel")
 lifetime := env.Int("SESSION_LIFETIME", 120)
-domain := env.String("SESSION_DOMAIN", "")
+secure := env.Bool("SESSION_SECURE_COOKIE", true)
+```
+
+使用`Require`作为应用无法启动的变量。如果丢失，Laravel 会在启动时将其与任何其他无效变量一起报告。要将逗号分隔的值读取为字符串切片，请使用`List`：
+
+```go
 key := env.Require("STRIPE_KEY")
 roles := env.List("ADMIN_ROLES") // ADMIN_ROLES=admin,editor gives ["admin", "editor"]
 ```
-
-使用`Require`作为应用程序无法启动的变量；如果未设置，Laravel 会在启动时将其与任何其他无效变量一起报告。
 
 对于具有自己类型的设置，例如时间长度，`env.Value`采用解析变量文本的函数：
 
@@ -152,7 +164,7 @@ roles := env.List("ADMIN_ROLES") // ADMIN_ROLES=admin,editor gives ["admin", "ed
 timeout := env.Value("REPORTING_TIMEOUT", 10*time.Second, time.ParseDuration)
 ```
 
-当变量具有无意义的值时，例如`APP_DEBUG=maybe`，您的应用程序将拒绝启动并列出所有问题，包括您自己的代码读取的变量中的问题：
+当变量具有没有意义的值（例如`APP_DEBUG=maybe`）时，你的应用将拒绝启动并列出所有问题，包括你自己的代码读取的变量中的问题：
 
 ```text
 config: APP_DEBUG is set to "maybe", which isn't true or false
@@ -162,7 +174,7 @@ config: SERVER_PORT is set to "http", which isn't a port from 1 to 65535
 <a name="accessing-configuration-values"></a>
 ### 访问配置值
 
-您可以通过使用代码收到的[上下文](context.md)调用`config.From`来读取应用程序中的任何位置（例如处理函数、中间件、任务或命令）中的配置。框架的每个部分都有自己的部分，例如`App`、`Session`或`Mail`，每个设置都是其上的一个字段。在处理函数中，传递请求：
+你可以通过使用代码收到的[上下文](context.md)调用`config.From`来读取应用中任何位置的配置（处理函数、中间件、任务或命令）。框架的每个部分都有自己的部分（`App`、`Session`、`Mail`等），每个设置都是其上的一个字段。在处理函数中，传递请求：
 
 ```go
 package welcome
@@ -179,7 +191,7 @@ func Show(r *web.Request) *web.Response {
 
 您为自己的应用程序添加的设置（例如您的 Stripe 密钥）将存在于您的应用程序的服务中，如[自定义配置](#your-own-settings)所述。
 
-注册[路由](routing.md)和[定制您的中间件](middleware.md#customizing-the-defaults)的函数是例外。它们在 Laravel 构建您的应用程序时运行，在任何请求到达之前，因此它们没有上下文可传递给`config.From`。相反，他们接收配置作为第二个参数。此时配置已完成，因此路由函数可以使用它来决定要注册的内容，例如您只希望在您的计算机上注册的路由：
+注册[路由](routing.md)和[定制你的中间件](middleware.md#customizing-the-defaults)的函数是例外。它们在 Laravel 构建你的应用时运行，在任何请求到达之前，因此它们没有上下文可传递给`config.From`。相反，他们接收配置作为第二个参数。此时配置已完成，因此路由函数可以使用它来决定注册什么，例如你只需要在计算机上注册的路由：
 
 ```go
 // routes/web.go
@@ -197,7 +209,7 @@ func Web(route *routing.Router, cfg *config.Config) {
 <a name="your-own-settings"></a>
 ## 自定义配置
 
-当您的应用程序调用第三方服务（例如 Stripe）时，它需要该服务的密钥，或许还需要其自己的设置，例如等待响应的时间。从 Laravel 读取的同一环境中读取这些设置，因此它们来自您计算机上的`.env`和服务器上的进程环境。
+当你的应用调用 Stripe 等第三方服务时，它需要该服务的密钥，或许还需要其自己的设置，例如等待响应的时间。从相同的环境 Laravel 读取这些设置，因此它们来自你计算机上的`.env`以及服务器上的进程环境。
 
 Laravel 将该环境传递给`services.New`，即`services/services.go`中构建应用程序的[服务](services.md)的函数。阅读您构建使用它的服务的每个设置。对于一些没有专用客户端的设置，可以直接在`services/services.go`中定义一个小结构体，在`Services`中添加一个字段，然后从环境中进行设置：
 
@@ -227,7 +239,7 @@ type Stripe struct {
 func New(env *config.Env, app *laravel.App) Services {
 	return Services{
 		Stripe: Stripe{
-			Key:     env.String("STRIPE_KEY", ""),
+			Key:     env.String("STRIPE_KEY"),
 			Timeout: time.Duration(env.Int("STRIPE_TIMEOUT", 10)) * time.Second,
 		},
 	}
@@ -238,7 +250,7 @@ func From(ctx context.Context) *Services {
 }
 ```
 
-新的应用程序已经具有`From`功能，该功能可以从上下文返回您的服务。 `env`参数与`configure`具有相同的[方法](#reading-environment-variables)。如果变量保存了他们无法读取的值，例如`STRIPE_TIMEOUT=soon`，您的应用程序将拒绝启动并列出问题。一旦集成发展成为自己的完整客户端，请将其移动到自己的包中并在`services.New`中进行连接，如服务指南的[随着应用程序的增长组织服务](services.md#organizing-services-as-your-application-grows)部分所述。
+新的应用已经具有`From`功能，该功能可以从上下文返回你的服务。`env`参数与`configure`具有相同的[方法](#reading-environment-variables)。如果变量保存了他们无法读取的值，例如`STRIPE_TIMEOUT=soon`，你的应用将拒绝启动并列出问题。一旦集成发展成为自己的完整客户端，请将其移动到自己的包中并在`services.New`中进行连接，如服务指南的[随着应用的增长组织服务](services.md#organizing-services-as-your-application-grows)部分所述。
 
 `Timeout`字段显示如何读取时间长度。环境变量保存纯文本，因此`time.Second`表示`STRIPE_TIMEOUT=30`表示 30 秒。如果没有该变量，超时时间为 10 秒。该字段始终包含`time.Duration`，您可以直接将其传递到[HTTP客户端](http-client.md)，就像下面的处理函数一样。
 
@@ -262,6 +274,7 @@ func Store(r *web.Request) *web.Response {
 	_, err := httpclient.Token(stripe.Key).
 		Timeout(stripe.Timeout).
 		Form(url.Values{"amount": {"2000"}, "currency": {"usd"}}).
+		EnsureSuccessful().
 		Post(r, "https://api.stripe.com/v1/payment_intents")
 	if err != nil {
 		return web.Fail(err)
@@ -278,7 +291,7 @@ key := services.From(ctx).Stripe.Key
 ```
 
 > [!NOTE]
-> 为`STRIPE_KEY`等密钥配置空的默认值。实际使用时如果发现值为空，再返回指明变量名的错误。不要因为缺少密钥就让`services.New`失败：每条命令都会构建服务，刚克隆的项目还没有`.env`文件，若构建失败，`key:generate`便无法创建该文件。
+> 用`env.String("STRIPE_KEY")`读取一个密钥，例如`STRIPE_KEY`，并在需要它的代码发现它为空时返回命名该变量的错误。Laravel 为每个命令构建服务，因此`services.New`失败将阻止`key:generate`在尚无`.env`文件的新克隆上运行。
 
 <a name="debug-mode"></a>
 ## 调试模式

@@ -5,6 +5,8 @@
     - [公共盘](#the-public-disk)
     - [Laravel Cloud对象存储](#laravel-cloud-object-storage)
     - [S3 兼容磁盘](#s3-compatible-disks)
+        - [超时](#s3-timeouts)
+        - [加密与存储类别](#s3-encryption-and-storage-class)
         - [AWS 凭证](#aws-credentials)
     - [通读磁盘](#read-through-disks)
 - [获取磁盘实例](#obtaining-disk-instances)
@@ -13,6 +15,7 @@
     - [下载文件](#downloading-files)
     - [文件网址](#file-urls)
     - [临时网址](#temporary-urls)
+    - [文件路径](#file-paths)
     - [文件元数据](#file-metadata)
 - [存储文件](#storing-files)
     - [流式传输大文件](#streaming-large-files)
@@ -38,7 +41,7 @@
 | `public` | `storage/app/public`. | 任何人，来自`/storage`。 |
 | `s3` | 设置`AWS_BUCKET`后，`AWS_*`变量配置的桶。 | 无论您的存储桶策略允许谁。 |
 
-大多数应用程序只需要这些磁盘。要添加另一个磁盘，例如文档目录，请将其添加到应用程序选项的[`configure`功能](configuration.md#changing-laravels-configuration)中的`cfg.Filesystems.Disks`，Laravel 会为您的应用程序及其测试运行该磁盘。本地磁盘的根目录是相对于您的应用程序的[基本路径](configuration.md#the-base-path)：
+大多数应用只需要这些磁盘。要添加另一个磁盘（例如文档目录），请将其添加到应用选项的[`configure`功能](configuration.md#changing-laravels-configuration)中的`cfg.Filesystems.Disks`，该选项 Laravel 为你的应用及其测试运行。本地磁盘的根目录是相对于你的应用的[基本路径](configuration.md#the-base-path)：
 
 ```go
 // bootstrap/app.go
@@ -90,20 +93,20 @@ cfg.Filesystems.Disks["documents"] = config.LocalDisk{
 
 当您部署到[Laravel Cloud](https://laravel.com/cloud)时，请将上传和生成的文件保留在[Laravel Cloud对象存储](https://laravel.com/cloud/docs/resources/object-storage)个存储桶中，而不是服务器的磁盘上，因为每次部署都从一个新磁盘开始，并且您的实例不共享一个磁盘。 Laravel Cloud对象存储开箱即用，无需安装 AWS SDK。
 
-当您将存储桶附加到 Laravel Cloud 仪表板中的环境时，Laravel 会在您选择的磁盘名称下为该存储桶添加一个磁盘。该磁盘会替换任何具有相同名称的内置磁盘，例如`local`或`public`，因此您的应用程序可以在开发中使用本地磁盘，在生产中使用云存储桶，而无需更改代码。如果您在仪表板中将某个存储桶标记为环境的默认磁盘，则`storage`包的功能将使用该存储桶。
+当你将存储桶附加到 Laravel Cloud 控制台中的环境时，Laravel 会在你选择的磁盘名称下为该存储桶添加一个磁盘。该磁盘会替换任何同名的内置磁盘（例如`local`或`public`），因此你的应用可以在开发中使用本地磁盘，在生产中使用云存储桶，而无需更改代码。如果你在控制台中将某个存储桶标记为环境的默认磁盘，则`storage`包的功能将使用该存储桶。
 
 存储桶的可见性适用于其所有文件。公共存储桶中的文件在存储桶的公共域上有[公共网址](#file-urls)，而私有存储桶中的文件只能通过[临时网址](#temporary-urls)下载，最长持续7天。如果您的应用程序同时存储公共文件和私有文件，请附加一个私有存储桶作为默认磁盘，并附加一个名为`public`的公共存储桶。
 
-要从 Laravel Cloud 外部访问 Laravel Cloud 存储桶（例如在本地开发期间），请在`configure`函数中添加`config.CloudDisk`，其中包含存储桶的名称、端点和仪表板中的访问密钥。对于私人存储桶，省略`URL`：
+要从外部 Laravel Cloud 访问 Laravel Cloud 存储桶（例如，在本地开发期间），请在`configure`函数中添加`config.CloudDisk`，并使用控制台中的存储桶名称、端点和访问密钥。对于私人存储桶，省略`URL`：
 
 ```go
 cfg.Filesystems.Disks["avatars"] = config.CloudDisk{
 	Bucket:   "avatars",
-	Endpoint: env.String("CLOUD_BUCKET_ENDPOINT", ""),
+	Endpoint: env.String("CLOUD_BUCKET_ENDPOINT"),
 	URL:      "https://avatars.laravel.cloud",
 	Credentials: config.AWSCredentials{
-		AccessKeyID:     env.String("CLOUD_BUCKET_KEY", ""),
-		SecretAccessKey: env.String("CLOUD_BUCKET_SECRET", ""),
+		AccessKeyID:     env.String("CLOUD_BUCKET_KEY"),
+		SecretAccessKey: env.String("CLOUD_BUCKET_SECRET"),
 	},
 }
 ```
@@ -111,7 +114,7 @@ cfg.Filesystems.Disks["avatars"] = config.CloudDisk{
 <a name="s3-compatible-disks"></a>
 ### S3 兼容磁盘
 
-要将文件存储在 Amazon S3 或其他与 S3 兼容的对象存储中，请在`.env`文件中设置`AWS_*`变量。设置`AWS_BUCKET`添加`s3`磁盘，Laravel 将其请求签名到 S3 本身，因此无需安装 AWS SDK。如果您省略访问密钥和秘密，Laravel 会按照 AWS 命令行工具的方式查找[凭证](#aws-credentials)，例如从 EC2 或 ECS IAM 角色：
+要将文件存储在 Amazon S3 或其他与 S3 兼容的对象存储中，请在`.env`文件中设置`AWS_*`变量。设置`AWS_BUCKET`添加`s3`磁盘，Laravel 将其请求签名到 S3 本身，因此不需要安装 AWS SDK。如果你省略访问密钥和密钥，Laravel 会按照 AWS 命令行工具的方式查找[凭证](#aws-credentials)，包括从 EC2 或 ECS IAM 角色：
 
 ```ini
 FILESYSTEM_DISK=s3
@@ -142,11 +145,45 @@ cfg.Filesystems.Disks["documents"] = config.S3Disk{
 	PathStyle: true,
 	URL:       "https://documents.example.com",
 	Credentials: config.AWSCredentials{
-		AccessKeyID:     env.String("DOCS_AWS_ACCESS_KEY_ID", ""),
-		SecretAccessKey: env.String("DOCS_AWS_SECRET_ACCESS_KEY", ""),
+		AccessKeyID:     env.String("DOCS_AWS_ACCESS_KEY_ID"),
+		SecretAccessKey: env.String("DOCS_AWS_SECRET_ACCESS_KEY"),
 	},
 }
 ```
+
+<a name="s3-timeouts"></a>
+#### 超时
+
+默认情况下，S3 磁盘最多等待 30 秒才能打开 TCP 连接，并且没有请求超时。要更改这些限制，请在`config.S3Disk`上设置`ConnectTimeout`和`Timeout`：
+
+```go
+cfg.Filesystems.Disks["documents"] = config.S3Disk{
+	Bucket:         "acme-documents",
+	Region:         "eu-west-1",
+	ConnectTimeout: 5 * time.Second,
+	Timeout:        30 * time.Second,
+}
+```
+
+`Timeout`适用于每个请求，包括发送文件所花费的时间。对于分段上传，每个部分都有自己的超时时间。对于下载，超时会在 S3 返回响应消息头时结束，因此你可能需要更长的时间来读取文件。
+
+<a name="s3-encryption-and-storage-class"></a>
+#### 加密与存储类别
+
+如果你的存储桶的策略拒绝不请求服务器端加密的上传，则默认 S3 磁盘的每次写入都会失败并显示`AccessDenied`。要请求对磁盘存储的每个文件进行加密，请在`config.S3Disk`上设置`ServerSideEncryption`。你还可以选择用于加密文件的 KMS 密钥，并为你很少阅读的文件选择更便宜的存储类别：
+
+```go
+cfg.Filesystems.Disks["uploads"] = config.S3Disk{
+	Bucket:               "acme-uploads",
+	Region:               "eu-west-1",
+	ServerSideEncryption: "aws:kms",
+	KMSKeyID:             "alias/uploads",
+	BucketKeyEnabled:     true,
+	StorageClass:         "STANDARD_IA",
+}
+```
+
+如果你希望使用 S3 管理的密钥，请将`ServerSideEncryption`设置为`AES256`并省略`KMSKeyID`和`BucketKeyEnabled`。`BucketKeyEnabled`开启 S3 Bucket Key，通过减少对 KMS 的请求来降低你的 KMS 成本。
 
 <a name="aws-credentials"></a>
 #### AWS 凭证
@@ -204,12 +241,12 @@ err := storage.Use("s3").Put(r, "reports/monthly.csv", []byte("name,total\nTaylo
 
 存储函数可以在应用程序运行的任何地方工作，包括处理函数、[控制台命令](console.md)和[队列任务](queues.md)。在处理函数外，传递您收到的`ctx`。路径是相对于磁盘根目录的，所以`local`磁盘上的`reports/monthly.csv`映射到`storage/app/private/reports/monthly.csv`。以`/`开头或包含`..`段的路径失败，并出现与`fs.ErrInvalid`匹配的错误。
 
-有一些函数采用磁盘而不是磁盘名称，例如`web.DiskDownload`。对于这些，`storage.From(ctx)`返回默认磁盘，其`Disk`方法按名称返回另一个磁盘，如`storage.From(r).Disk("public")`所示。
+有一些函数采用磁盘而不是磁盘名称，例如`web.DiskDownload`。为默认磁盘输入`storage.From(r)`，为命名磁盘输入`storage.Use("public")`。
 
 <a name="on-demand-disks"></a>
 ### 按需磁盘
 
-当您需要配置中未定义的磁盘时，例如传递给控制台命令的目录，请使用`storage.From(ctx)`的`Build`方法构建一个：
+当你需要配置中未定义的磁盘时（例如，传递给控制台命令的目录），请使用`storage.Build`构建一个：
 
 ```go
 import (
@@ -217,7 +254,7 @@ import (
 	"go.laravel.com/storage"
 )
 
-imports, err := storage.From(ctx).Build(config.LocalDisk{Root: "/var/imports"})
+imports, err := storage.Build(ctx, config.LocalDisk{Root: "/var/imports"})
 if err != nil {
 	return err
 }
@@ -230,7 +267,7 @@ Laravel 不提供内置的本地磁盘，因此它没有挂载并且无法生成
 <a name="retrieving-files"></a>
 ## 检索文件
 
-使用`storage.Get`读取文件的字节，或者使用`storage.JSON`将JSON文件解码为您在括号中命名的类型，例如您自己设置的结构体：
+使用`storage.Get`读取文件的字节，或使用`storage.JSON`将 JSON 文件解码为你在括号中命名的类型，例如设置结构：
 
 ```go
 import "go.laravel.com/storage"
@@ -297,7 +334,7 @@ func Show(r *web.Request) *web.Response {
 <a name="downloading-files"></a>
 ### 下载文件
 
-从处理函数返回`web.DiskDownload`以提示浏览器保存文件。浏览器会以您输入的名称保存文件，或者在您输入`""`时以路径的文件名保存文件。要在浏览器中显示文件，例如 PDF 或图像，请返回`web.DiskFile`。当文件不存在时，两者都会回答`404`：
+从处理函数返回`web.DiskDownload`以提示浏览器保存文件。浏览器会以你输入的名称保存文件，或者在你输入`""`时以路径的文件名保存文件。要在浏览器中显示文件（例如 PDF 或图像），请返回`web.DiskFile`。当文件不存在时，两者都会回答`404`：
 
 ```go
 package invoices
@@ -340,6 +377,17 @@ link, err := storage.TemporaryURL(r, "invoices/1.pdf", 5*time.Minute)
 
 在本地磁盘上，Laravel 使用您的应用程序密钥对 URL 进行签名，并从磁盘的[安装](#the-public-disk)处提供文件。在 S3 和 Laravel Cloud 上，签名的 URL 会将浏览器直接发送到您的存储桶。
 
+要提示浏览器下载文件而不是显示文件，请将`storage.DownloadAs`传递给`TemporaryURL`。你还可以通过`storage.ContentType`设置文件的 MIME 类型：
+
+```go
+link, err := storage.TemporaryURL(r, "invoices/1.pdf", 5*time.Minute,
+	storage.DownloadAs("Invoice.pdf"),
+	storage.ContentType("application/pdf"),
+)
+```
+
+对于内联预览，请使用`storage.InlineAs("Invoice.pdf")`而不是`storage.DownloadAs("Invoice.pdf")`。
+
 您还可以让浏览器直接将文件上传到磁盘，这样可以防止视频等大文件通过 S3 或 Laravel Cloud 上的应用程序。 `TemporaryUploadURL`返回签名的 URL，以及浏览器必须发送的 HTTP 方法和标头：
 
 ```go
@@ -355,17 +403,41 @@ return web.JSON(map[string]any{
 })
 ```
 
+要要求浏览器发送特定的`Content-Type`消息头，请使用`TemporaryUploadURLWithType`：
+
+```go
+upload, err := storage.TemporaryUploadURLWithType(r, "incoming/video.mp4", 5*time.Minute, "video/mp4")
+```
+
+此 URL 需要`Content-Type: video/mp4`消息头，但客户端即使在上传文本文件时也可以发送该消息头。如果你的应用仅接受 MP4 视频，请在处理之前验证上传的文件。
+
+<a name="file-paths"></a>
+### 文件路径
+
+有些工具仅适用于磁盘上的真实文件，例如图像库或命令行程序。在本地磁盘上，`Path`返回文件在文件系统上的位置，空路径返回磁盘的根目录。对于非本地磁盘，如 S3 或 Laravel Cloud 存储桶，`Path`返回匹配`errors.ErrUnsupported`的错误，因此改为读取那里的文件字节：
+
+```go
+path, err := storage.Use("local").Path(r, "imports/orders.csv")
+if errors.Is(err, errors.ErrUnsupported) {
+	// Read the file's bytes from the bucket instead...
+} else if err != nil {
+	return web.Fail(err)
+}
+```
+
+[通读磁盘](#read-through-disks)返回其主磁盘的路径，即使对于迄今为止仅在其后备中存在的文件也是如此，而[模拟的](#testing)磁盘返回其临时目录内的路径。该文件及其父目录都必须存在，因此在将路径传递给写入该目录的程序之前，请确保该目录存在（例如使用`MakeDirectory`）。Laravel 自己的读取和写入拒绝通向磁盘根目录之外的符号链接，但你提供路径的程序会跟随它。
+
 <a name="file-metadata"></a>
 ### 文件元数据
 
-使用`Size`、`LastModified`、`MimeType`读取文件的其中一个详细信息，或者使用磁盘的`Metadata`方法一次读取全部三个。 `Metadata`返回带有`Size`、`ContentType`和`LastModified`字段的`storage.Metadata`：
+使用`Size`、`LastModified`和`MimeType`读取文件的其中一个详细信息，或使用`Stat`一次读取所有三个文件的详细信息。`Stat`返回带有`Size`、`ContentType`和`LastModified`字段的`storage.Metadata`：
 
 ```go
 size, err := storage.Size(r, "reports/monthly.csv")
 modified, err := storage.LastModified(r, "reports/monthly.csv")
 mimeType, err := storage.MimeType(r, "reports/monthly.csv")
 
-metadata, err := storage.From(r).Metadata(r, "reports/monthly.csv")
+metadata, err := storage.Stat(r, "reports/monthly.csv")
 ```
 
 由于 MIME 类型来自文件名或存储服务而不是文件字节，因此不要依赖`MimeType`进行安全检查。
@@ -521,6 +593,23 @@ func Update(r *web.Request) *web.Response {
 
 ```go
 err := storage.Delete(r, "avatars/1.png")
+```
+
+要一次删除多个文件，请将其路径传递给`storage.DeleteMany`。在 S3 和 Laravel Cloud 磁盘上，每个请求最多删除 1,000 个文件：
+
+```go
+err := storage.DeleteMany(r, []string{"reports/january.csv", "reports/february.csv"})
+```
+
+如果某些文件无法删除，Laravel 仍然删除其他文件并返回`*storage.DeleteError`，其中列出了每个剩余路径及其原因：
+
+```go
+err := storage.DeleteMany(r, paths)
+if failed, ok := errors.AsType[*storage.DeleteError](err); ok {
+	for _, failure := range failed.Failures {
+		slog.WarnContext(r, "file not deleted", "path", failure.Path, "error", failure.Err)
+	}
+}
 ```
 
 <a name="directories"></a>

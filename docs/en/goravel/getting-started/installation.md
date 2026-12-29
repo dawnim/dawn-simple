@@ -1,8 +1,16 @@
 # Installation
 
+## Project Status {#project-status}
+
+Laravel has released [Laravel for Go](https://laravel.com/go), which brings Laravel's structure to Go. That's the goal Goravel started with.
+
+Goravel continues to be maintained. We fix bugs in each release for [12 months](../prologue/releases.md#support-policy) after it ships. New features are still welcome from the community: open a pull request and we'll review it.
+
+If you use Goravel and want to help maintain it, you're welcome to join us. The [Contribution Guide](../prologue/contributions.md) shows where to send a pull request.
+
 ## Server Requirements
 
-- Golang >= 1.25
+- Golang >= 1.26
 
 ## Installation
 
@@ -37,7 +45,7 @@ cd goravel && go mod tidy
 cp .env.example .env
 
 # Generate application key
-./artisan key:generate
+go run . artisan key:generate
 ```
 
 #### goravel/goravel-lite
@@ -54,10 +62,10 @@ cd goravel-lite && go mod tidy
 cp .env.example .env
 
 # Generate application key
-./artisan key:generate
+go run . artisan key:generate
 
 # Install additional facades as needed, for example:
-./artisan package:install Cache
+go run . artisan package:install Cache
 ```
 
 ::: tip
@@ -171,7 +179,7 @@ All configuration files of the Goravel framework are placed in the `config` dire
 You need to generate the application key after Goravel is installed locally. Running the command below, a 32-bit string will be generated on the `APP_KEY` key in the `.env` file. This key is mainly used for data encryption and decryption.
 
 ```shell
-./artisan key:generate
+go run . artisan key:generate
 ```
 
 ### Generate JWT Token
@@ -179,7 +187,7 @@ You need to generate the application key after Goravel is installed locally. Run
 You need to generate JWT Token if you use [Authentication](../security/authentication.md).
 
 ```shell
-./artisan jwt:secret
+go run . artisan jwt:secret
 ```
 
 ### Encrypt and decrypt env file
@@ -187,17 +195,17 @@ You need to generate JWT Token if you use [Authentication](../security/authentic
 You may want to add the production environment env file to version control, but you don't want to expose sensitive information, you can use the `env:encrypt` command to encrypt the env file:
 
 ```shell
-./artisan env:encrypt
+go run . artisan env:encrypt
 
 # Specify the file name and key
-./artisan env:encrypt --name .env.safe --key BgcELROHL8sAV568T7Fiki7krjLHOkUc
+go run . artisan env:encrypt --name .env.safe --key BgcELROHL8sAV568T7Fiki7krjLHOkUc
 ```
 
 Then use the `env:decrypt` command to decrypt the env file in the production environment:
 
 ```shell
-GORAVEL_ENV_ENCRYPTION_KEY=BgcELROHL8sAV568T7Fiki7krjLHOkUc ./artisan env:decrypt
+GORAVEL_ENV_ENCRYPTION_KEY=BgcELROHL8sAV568T7Fiki7krjLHOkUc go run . artisan env:decrypt
 
 # or
-./artisan env:decrypt --name .env.safe --key BgcELROHL8sAV568T7Fiki7krjLHOkUc
+go run . artisan env:decrypt --name .env.safe --key BgcELROHL8sAV568T7Fiki7krjLHOkUc
 ```

@@ -19,7 +19,7 @@
 
 Laravel Go 是全栈 Web 应用框架。它提供路由、中间件、会话、数据库工具、队列和测试辅助工具，让你可以专注于业务开发。
 
-Laravel 基于 Go 标准库中的`net/http`构建。每个请求都在独立的 goroutine 中运行，等待数据库或其他服务的请求不会阻塞其他请求。应用本身实现了`http.Handler`，每个请求都嵌入标准的`*http.Request`，因此可以直接使用其他 Go 库提供的[处理函数](handlers.md#standard-handlers)和[中间件](middleware.md#standard-middleware)。在此基础上，Laravel 还提供身份认证、数据验证、队列、邮件、通知和广播等全栈功能。
+Laravel 直接构建在 Go 标准库的 `net/http` 包之上。应用本身实现了 `http.Handler`，每个请求都嵌入标准的 `*http.Request`，因此可以直接使用 Go 生态中的标准[处理函数](handlers.md#standard-handlers)和[中间件](middleware.md#standard-middleware)。在 `net/http` 的基础上，Laravel 提供身份认证、数据验证、队列、邮件、通知和广播等全栈功能。
 
 <a name="creating-an-application"></a>
 ## 创建应用程序
@@ -90,7 +90,7 @@ DATABASE_URL=postgres://postgres@127.0.0.1/laravel
 > [!NOTE]
 > 如果您本地尚未安装 PostgreSQL，[DBngin](https://dbngin.com/)（macOS 和 Windows）和[Postgres.app](https://postgresapp.com/)（macOS）让您只需点击几下即可启动本地 PostgreSQL 服务器。
 
-如果您的 PostgreSQL 服务器使用其他用户、密码或端口，请更改此 URL 以匹配。要了解有关此设置的更多信息，请查看数据库指南的[配置](database.md#configuration)部分。然后从应用程序目录运行[数据库迁移](migrations.md)来创建`users`、`sessions`和队列表：
+如果 PostgreSQL 使用其他用户名、密码或端口，请相应调整此 URL。详情参见数据库指南的[配置](database.md#configuration)一节。然后在应用目录中运行[迁移](migrations.md)，创建 `users` 表、`sessions` 表以及缓存和队列所需的表：
 
 ```shell
 laravel migrate

@@ -119,7 +119,7 @@ export default withMermaid(
     markdown: {
       anchor: { slugify: slug },
       toc: { slugify: slug },
-      languageAlias: { env: 'dotenv' },
+      languageAlias: { env: 'dotenv', cron: 'bash' },
       config(md) {
         // Laravel's table of contents uses named anchors. VitePress scrolls to IDs.
         md.core.ruler.before('block', 'laravel-anchors', (state) => {

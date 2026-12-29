@@ -26,9 +26,9 @@
 <a name="introduction"></a>
 ## 简介
 
-应用中的路由和处理函数都会返回 HTTP 响应，发给浏览器或 API 客户端。在 Laravel 中，每个[处理函数](handlers.md)返回一个`*web.Response`；`web`包为不同类型的响应提供相应函数，例如`web.JSON`、`web.View`和`web.Redirect`。
+应用中的每个路由和处理函数都会返回一个 HTTP 响应，以发送回用户的浏览器或 API 客户端。在 Laravel 中，每个[处理函数](handlers.md)返回一个`*web.Response`，`web`包有针对每种响应的函数，包括`web.JSON`，`web.View`和`web.Redirect`。
 
-无论处理函数返回纯文本、JSON、渲染视图、重定向、文件下载还是实时流，Laravel 都会为您处理状态代码、标头和正文。每个函数都会返回一个响应，您可以在返回之前不断更改该响应，例如通过设置其状态代码或附加标头。
+无论处理函数返回纯文本、JSON、渲染视图、重定向、文件下载还是实时流，Laravel 都会为你处理状态代码、消息头和正文。每个函数都会返回一个响应，你可以在返回之前不断更改该响应，例如通过设置其状态代码或附加消息头。
 
 <a name="creating-responses"></a>
 ## 创建响应
@@ -152,7 +152,7 @@ import (
 )
 
 func Show(r *web.Request) *web.Response {
-	post, err := model.FromRoute[models.Post](r, "post")
+	post, err := model.FromRoute[models.Post](r)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -209,7 +209,7 @@ func Store(r *web.Request) *web.Response {
 }
 
 func Destroy(r *web.Request) *web.Response {
-	post, err := model.FromRoute[models.Post](r, "post")
+	post, err := model.FromRoute[models.Post](r)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -225,7 +225,7 @@ func Destroy(r *web.Request) *web.Response {
 如果您还想告诉客户新帖子的位置，请附加带有帖子 URL 的`Location`标头。 [`urls.Route`](urls.md#models-and-your-own-types)根据路由名称和帖子构建 URL：
 
 ```go
-link, err := urls.Route(r, "posts.show", "post", &post)
+link, err := urls.Route(r, "posts.show", &post)
 if err != nil {
 	return web.Fail(err)
 }
@@ -268,7 +268,7 @@ func Report(r *web.Request) *web.Response {
 }
 ```
 
-如果您想向标头添加第二个值而不是替换它，请使用响应的`Header`字段，它是标准的`http.Header`，如`res.Header.Add("Link", next)`中所示。要为整个路由设置缓存头，请使用[`CacheHeaders` 中间件](middleware.md#cache-headers)。
+如果你想向消息头添加第二个值而不是替换它，请使用响应的`Header`字段，这是标准的`http.Header`（例如`res.Header.Add("Link", next)`）。要为整个路由设置缓存头，请使用[`CacheHeaders` 中间件](middleware.md#cache-headers)。
 
 由于每种响应都是`*web.Response`，因此处理函数的不同分支可能会返回不同类型的响应。例如，此处理函数使用 JSON 应答 API 客户端，并使用视图应答浏览器：
 
@@ -317,7 +317,7 @@ func ForgetTheme(r *web.Request) *web.Response {
 <a name="redirects"></a>
 ## 重定向
 
-保存表单或完成操作后，您通常会将用户发送到另一个页面，而不是直接呈现页面。要重定向到路径或完整 URL，例如支付提供商的结账页面，请返回`web.Redirect`。要将用户返回到原来的页面，请返回`web.Back`：
+保存表单或完成操作后，你通常会将用户发送到另一个页面，而不是直接呈现页面。要重定向到路径或完整 URL（例如支付服务商的结帐页面），请返回`web.Redirect`。要将用户返回到原来的页面，请返回`web.Back`：
 
 ```go
 func Dashboard(r *web.Request) *web.Response {
@@ -336,18 +336,39 @@ func Update(r *web.Request) *web.Response {
 <a name="redirecting-to-routes"></a>
 ### 重定向至路由
 
-要重定向到您的应用程序之一的[命名路由](routing.md#named-routes)，请返回`web.RedirectRoute`以及路由名称。如果您稍后更改路由的路径，重定向将遵循它。在名称后面传递路由参数，作为名称和值成对传递。例如，创建帖子的处理函数可能会重定向到新帖子的页面：
+要重定向到你的应用之一的[命名路由](routing.md#named-routes)，请返回`web.RedirectRoute`以及路由名称。如果你稍后更改路由的路径，重定向将遵循它。例如，创建帖子的处理函数可能会重定向到新帖子的页面：
 
 ```go
-return web.RedirectRoute("posts.show", "post", &post)
+return web.RedirectRoute("posts.show", &post)
 ```
 
-Laravel 用帖子的 ID 填充`post`参数，或者当路由命名 slug 时用它的 slug 填充，如`/posts/{post:slug}`中所示。要了解更多信息，请查看 URL 生成指南的[模型和你自己的类型](urls.md#models-and-your-own-types)部分。
+你也可以明确地命名参数：`return web.RedirectRoute("posts.show", "post", &post)`。Laravel 用帖子的 ID 填充`post`参数，或者当路由命名 slug 时用它的 slug 填充（例如，`/posts/{post:slug}`）。要了解更多信息，请查看 URL 生成指南的[模型和你自己的类型](urls.md#models-and-your-own-types)部分。
 
-要将查询参数附加到重定向，例如活动选项卡或过滤器，请将`WithQuery`与`url.Values`链接起来。将用户滚动到目标页面的特定部分，例如帖子的评论部分，链`WithFragment`。例如，重定向到`/posts/42?tab=comments#reply`：
+要重定向到`/posts/{post}/comments/{comment}`，可以直接传递`Post`和`Comment`：
 
 ```go
-return web.RedirectRoute("posts.show", "post", &post).
+return web.RedirectRoute("comments.show", &post, &comment)
+```
+
+如果你想命名参数，请传递每个名称及其值：
+
+```go
+return web.RedirectRoute("comments.show", "post", &post, "comment", &comment)
+```
+
+与`urls.Route`一样，`web.RedirectRoute`也接受[`urls.Params` map](urls.md#route-parameters)：
+
+```go
+return web.RedirectRoute("comments.show", urls.Params{
+	"post":    &post,
+	"comment": &comment,
+})
+```
+
+要将查询参数附加到重定向（例如活动选项卡或过滤器），请将`WithQuery`与`url.Values`链接起来。将用户滚动到目标页面的特定部分，例如帖子的评论部分，链`WithFragment`。例如，重定向到`/posts/42?tab=comments#reply`：
+
+```go
+return web.RedirectRoute("posts.show", &post).
 	WithQuery(url.Values{"tab": {"comments"}}).
 	WithFragment("reply")
 ```
@@ -367,7 +388,7 @@ func Update(r *web.Request) *web.Response {
 
 闪烁的值仅适用于下一个请求。视图可以用[`session "status"`](templates.md#session-data)来读取它。如果您的应用程序使用 Inertia，请改为用[`inertia.Flash`](inertia.md#flash-data)闪烁该值，以便下一页在其一次性会话数据中接收该值。
 
-如果处理函数中的检查失败（例如优惠券过期），您可以将用户退回，并在该字段旁边显示错误。将字段名称和消息链接到重定向`WithError`，然后链接`WithInput`，以便表单可以[重新填充自己](requests.md#old-input)：
+如果处理函数中的检查失败（例如过期的优惠券），你可以将用户发回，并在该字段旁边显示错误。将字段名称和消息链接到重定向`WithError`，然后链接`WithInput`，以便表单可以[重新填充自己](requests.md#old-input)：
 
 ```go
 return web.Back().WithError("coupon", "That coupon has expired.").WithInput()
@@ -398,7 +419,7 @@ func Store(r *web.Request) *web.Response {
 <a name="redirect-status-codes"></a>
 ### 重定向状态码
 
-默认情况下，重定向以`302 Found`状态代码响应。如果您需要不同的状态代码，请将`WithStatus`链接到重定向，例如`http.StatusSeeOther`代表`303`，或`http.StatusMovedPermanently`代表已永久移动的页面：
+默认情况下，重定向以`302 Found`状态代码响应。如果你需要不同的状态代码，请将`WithStatus`链接到重定向，例如`http.StatusSeeOther`代表`303`，或`http.StatusMovedPermanently`代表已永久移动的页面：
 
 ```go
 return web.Redirect("/login").WithStatus(http.StatusSeeOther)
@@ -429,7 +450,7 @@ func Report(r *web.Request) *web.Response {
 <a name="file-responses"></a>
 ### 文件回复
 
-要直接在浏览器中显示而不是下载文件，例如图像或PDF，请返回`web.File`。例如，该处理函数显示 ID 为路由名称的发票，如`/invoices/{invoice}`：
+要直接在浏览器中显示文件而不是下载它（例如图像或 PDF），请返回`web.File`。例如，这里理函数显示诸如`/invoices/{invoice}`之类的路由的发票：
 
 ```go
 package invoices
@@ -461,14 +482,14 @@ func Show(r *web.Request) *web.Response {
 return web.File(fmt.Sprintf("storage/avatars/%d", id)).WithHeader("Content-Type", "image/png")
 ```
 
-如果您仅为此响应（例如一次性导出）在磁盘上生成了临时文件，请使用`r.OnFinish`注册一个删除该文件的函数。一旦发送响应，Laravel 就会调用该函数：
+如果你仅为此响应而在磁盘上生成了临时文件（例如一次性导出），请使用`r.AfterResponse`注册一个删除该文件的函数。Laravel 响应发送后调用该函数：
 
 ```go
 path := "storage/exports/tmp-users.csv"
 
 // Write the export...
 
-r.OnFinish(func() { os.Remove(path) })
+r.AfterResponse(func() { os.Remove(path) })
 
 return web.Download(path, "users.csv")
 ```
@@ -576,7 +597,7 @@ func Deploy(r *web.Request) *web.Response {
 }
 ```
 
-一旦客户端断开连接，写入就会失败，因此返回写入错误会停止您的函数。如果你的函数返回任何其他错误，Laravel [报告](errors.md#reporting-errors)错误并突然结束响应，这样客户端就可以知道流被缩短了。当你的函数运行时，Laravel 已经发送了状态和标头，因此错误不会成为错误页面。在返回流之前，请检查处理函数中可以执行的操作，例如用户是否可以看到部署。
+一旦客户端断开连接，写入就会失败，因此返回写入错误会停止你的函数。如果你的函数返回任何其他错误，则 Laravel[报告](errors.md#reporting-errors)错误并突然结束响应，以便客户端可以知道流已被缩短。当你的函数运行时，Laravel 已经发送了状态和标题，因此错误不会成为错误页面。在返回流之前，检查处理函数中可以执行的操作（例如用户是否可以看到部署）。
 
 流式响应默认使用`text/plain`。要发送其他内容类型，请将`WithHeader`链接到响应上：
 
@@ -638,7 +659,7 @@ func Export(r *web.Request) *web.Response {
 npm install @laravel/stream-react
 ```
 
-`useStream`发送`POST`请求，所以在`routes/web.go`中注册`route.Post`的路由，如`route.Post("/deploy", deploys.Deploy)`。该钩子从`web`组设置的`XSRF-TOKEN`cookie中读取CSRF令牌。一旦调用`send`，钩子就会自动将每个传入的块附加到`data`：
+`useStream`发送`POST`请求，所以在`routes/web.go`中注册`route.Post`的路由，例如`route.Post("/deploy", deploys.Deploy)`。该钩子从`web`组设置的`XSRF-TOKEN`cookie 中读取 CSRF 令牌。一旦调用`send`，钩子就会自动将每个传入的块附加到`data`：
 
 ```tsx
 import { useStream } from "@laravel/stream-react";
@@ -663,7 +684,7 @@ export default function Deploy() {
 
 当您需要以 JSON 形式返回大型列表（例如数据库中的每个用户）时，将整个列表一次加载到内存中可能会很慢且成本高昂。相反，返回`web.StreamJSON`，它会在每个项目到达时对其进行编码和发送。
 
-传递`web.StreamJSON`一个迭代器，比如模型查询的[`LazyByID`](models.md#chunking-and-streaming)，批量读取数据库中的行。 Laravel 将项目作为 JSON 数组发送：
+传递`web.StreamJSON`一个迭代器，就像模型查询的[`LazyByID`](models.md#chunking-and-streaming)一样，批量读取数据库中的行。Laravel 以 JSON 数组的形式发送项目：
 
 ```go
 package users
@@ -761,7 +782,7 @@ func Count(r *web.Request) *web.Response {
 
 `send`一旦客户端断开连接就会失败，因此返回错误会彻底停止该功能。如果你的函数返回任何其他错误，Laravel[报告](errors.md#reporting-errors)它并结束流而不发送最终的`</stream>`事件。让函数在请求结束时停止，如示例中的`r.Done()`，或者在用户离开页面后继续运行。如果你已经有一个不会失败的`iter.Seq[web.Event]`，就把它传给`web.Events`吧。
 
-当数据是字符串或`[]byte`时，Laravel 发送事件的`Data`，否则发送 JSON。如果您想为事件指定一个浏览器可以单独监听的自定义名称，请设置其`Name`。要发送 HTML，例如每个帖子发布时的表行，请传递带有视图名称及其数据的`web.Partial`，Laravel 会呈现该事件的视图：
+当数据是字符串或`[]byte`时，Laravel 按原样发送事件的`Data`，否则按 JSON 发送。如果你想为事件指定一个自定义名称，以便浏览器可以单独监听，请设置其`Name`。要发送 HTML（例如，发布的每个帖子的表格行），请传递带有视图名称及其数据的`web.Partial`，然后 Laravel 呈现事件的视图：
 
 ```go
 if err := send(web.Event{

@@ -28,7 +28,7 @@
 
 中间件允许您检查和过滤进入应用程序的 HTTP 请求。例如，Laravel 包含一个中间件，用于检查用户是否已登录。如果未登录，中间件会将其重定向到应用程序的登录页面。如果是，中间件会让请求继续发送到您的处理函数。
 
-您可以为除身份验证之外的各种任务编写自己的中间件。例如，日志中间件可能会记录应用程序收到的每个请求，而另一个日志中间件可能会为每个响应添加标头。 Laravel 包含几个自己的中间件，例如启动会话并保护表单免受跨站点请求伪造的中间件。您自己的中间件通常位于应用程序的`src/http/middleware`目录中。
+你可以为除身份认证之外的各种任务编写自己的中间件。例如，日志中间件可能会记录应用收到的每个请求，而另一个日志中间件可能会为每个响应添加消息头。Laravel 包含几个自己的中间件，包括启动会话并保护你的表单免受跨站点请求模拟的中间件。你自己的中间件通常位于应用的`src/http/middleware`目录中。
 
 <a name="defining-middleware"></a>
 ## 定义中间件
@@ -56,7 +56,7 @@ pub async fn ensure_token_is_valid(request: Request, next: Next) -> laravel::Res
 <a name="middleware-arguments"></a>
 ### 中间件参数
 
-中间件可能会要求提供与处理函数相同的参数，例如[服务](container.md)、[配置部分](configuration.md#your-own-config-sections)、[路由参数](routing.md#route-parameters)或登录用户。将这些论点放在`request`之前。例如，此中间件记录哪个用户发出每个请求：
+中间件可能会要求与处理函数相同的参数：[服务](container.md)、[配置部分](configuration.md#your-own-config-sections)、[路由参数](routing.md#route-parameters)或登录用户。将这些论点放在`request`之前。例如，此中间件记录哪个用户发出每个请求：
 
 ```rust
 use laravel::auth::Auth;
@@ -98,13 +98,36 @@ pub async fn add_server_timing(request: Request, next: Next) -> Response {
 }
 ```
 
+当中间件需要替换响应的正文而不删除其状态代码或消息头（例如`Retry-After`和`Set-Cookie`）时，请调用`with_body`。它会删除旧主体的陈旧消息头（例如`Content-Length`、`Content-Type`和`ETag`）并应用新主体的消息头：
+
+```rust
+use laravel::http::{Next, middleware};
+use laravel::prelude::*;
+use serde_json::json;
+
+#[middleware]
+pub async fn wrap_not_found(request: Request, next: Next) -> Response {
+    let response = next.run(request).await;
+
+    if response.status() != StatusCode::NOT_FOUND {
+        return response;
+    }
+
+    response
+        .with_body(Json(json!({ "error": "Not found" })))
+        .with_header("content-type", "application/problem+json")
+}
+```
+
+要检查或重新格式化中间件内 Laravel 的错误处理函数生成的响应，请调用`response.error()`。要了解有关自定义错误响应的更多信息，请查看[错误处理指南](errors.md#formatting-json-error-responses)。
+
 <a name="registering-middleware"></a>
 ## 注册中间件
 
 <a name="global-middleware"></a>
 ### 全局中间件
 
-要在应用程序的每个 HTTP 请求上运行中间件，例如上面的`add_server_timing`中间件，请将其附加到`src/app.rs`中的全局中间件：
+要在应用的每个 HTTP 请求上运行中间件（如上面的`add_server_timing`），请将其附加到`src/app.rs`中的全局中间件：
 
 ```rust
 use crate::http::middleware::add_server_timing;
@@ -151,7 +174,7 @@ route.get("/billing", billing::show).middleware((Authenticate, RequireVerifiedEm
 <a name="middleware-groups"></a>
 ### 中间件组
 
-当多个路由共享同一套中间件时，例如计费页面需要已验证电子邮件地址的登录用户，您可以将中间件捆绑到`MiddlewareGroup`中。在函数中构建组，然后将其附加到您的路由，就像单个中间件一样：
+当多个路由共享同一套中间件时（例如，计费页面需要已验证邮箱地址的登录用户），你可以将中间件捆绑到`MiddlewareGroup`中。在函数中构建组，然后将其附加到你的路由，就像单个中间件一样：
 
 ```rust
 use laravel::auth::{Authenticate, RequireVerifiedEmail};
@@ -204,7 +227,7 @@ route.prefix("/webhooks").without_middleware::<PreventRequestForgery>().group(|r
 });
 ```
 
-要排除用`#[middleware]`编写的中间件，请为其函数命名，如`without_middleware::<ensure_token_is_valid>()`。
+要排除使用`#[middleware]`编写的中间件，请将其函数作为类型参数传递：`without_middleware::<ensure_token_is_valid>()`。
 
 `without_middleware`不能排除全局中间件，因为全局中间件在 Laravel 知道匹配哪条路由之前运行。要更改全局中间件，[更换或移除](#customizing-the-defaults)它。
 
@@ -216,7 +239,7 @@ route.prefix("/webhooks").without_middleware::<PreventRequestForgery>().group(|r
 1. 全局中间件，根据每个请求运行。
 2. `web`或`api`中间件组，取决于路由是在`src/routes/web.rs`还是`src/routes/api.rs`中定义。
 3. 您分配给包含该路由的[路由组](routing.md#route-groups)的任何中间件。当组嵌套时，外部组的中间件先于内部组的中间件运行。
-4. 任何直接附加到路由定义的中间件，例如`route.get(..).middleware(Authenticate)`。
+4. 任何直接附加到路由定义的中间件（`route.get(..).middleware(Authenticate)`）。
 
 在每个步骤中，中间件按照您添加它们的顺序运行。在出去时，他们会看到相反顺序的响应。
 
@@ -252,7 +275,7 @@ pub async fn ensure_role(
 }
 ```
 
-要在路由上使用`ensure_role`，请使用路由所需的角色来调用它，例如`ensure_role(Role::Admin)`。你自己不需要传递`auth`、`request`或`next`，因为 Laravel 在请求到来时提供了这些。在这个例子中，编辑者可以更新帖子，但只有管理员可以删除它们：
+要在路由上使用`ensure_role`，请使用路由所需的角色（`ensure_role(Role::Admin)`）来调用它。你自己不需要传递`auth`、`request`或`next`，因为 Laravel 会在请求到来时提供这些内容。在此示例中，编辑者可以更新帖子，但只有管理员可以删除它们：
 
 ```rust
 route.put("/posts/{post}", posts::update).middleware(ensure_role(Role::Editor));
@@ -282,7 +305,7 @@ Laravel 会克隆每个请求的参数，因此它们的类型必须实现`Clone
 <a name="customizing-the-defaults"></a>
 ### 自定义默认值
 
-有时需要调整默认中间件的设置，或完全移除某个中间件。例如，让 webhook 豁免CSRF防护、保留`secret`字段两端的空白，或让空字符串保持原样。`replace`在原位置替换中间件配置，`remove`则移除中间件。两者都检查全局中间件以及`web`和`api`组。若某个中间件同时出现在`web`和`api`等多个组中，每处都会被替换或移除：
+有时需要调整默认中间件的设置或直接移除它，例如只让 Webhook 跳过 CSRF 防护、保留`secret`字段两端的空白，或保留空字符串。`replace`在原位置换入采用不同配置的中间件，`remove`则移除中间件。这两个方法都会检查全局中间件、`web`组和`api`组。如果同一中间件出现在多处（例如同时位于`web`组和`api`组），每一处都会被替换或移除：
 
 ```rust
 use laravel::http::middleware::{ConvertEmptyStringsToNull, PreventRequestForgery, TrimStrings};
@@ -309,17 +332,28 @@ use laravel::http::middleware::{ConvertEmptyStringsToNull, PreventRequestForgery
 })
 ```
 
-如果您不知道负载均衡器的地址，您可以信任每个带有`"*"`的代理。那么客户端的IP地址就是`X-Forwarded-For`中的第一个IP地址。
+如果你不知道负载均衡器的地址，你可以信任使用`"*"`调用你的应用的代理。客户端的 IP 地址就是代理看到的地址，即`X-Forwarded-For`中的最后一个地址，该地址不是代理自己的。前面的地址可能来自客户端，因此 Laravel 忽略它们。
 
-在[Laravel Cloud](https://laravel.com/cloud)上，您无需配置任何内容。除非您自己列出代理，否则 Laravel 信任那里的每个代理。
+在[Laravel Cloud](https://laravel.com/cloud)上，你无需配置任何内容。除非你自己列出代理，否则 Laravel 会信任在那里调用你的应用的代理，就像`"*"`一样。
+
+默认情况下，Laravel 相信可信代理发送的每个`X-Forwarded-*`消息头，包括`X-Forwarded-Host`，它会替换请求的主机。有些代理自己设置`X-Forwarded-For`，但会按照客户端发送的方式传递`X-Forwarded-Host`，因此客户端可以在你的应用生成的 URL 中选择主机。如果你的代理这样做，请列出它用`trust_forwarded_headers`设置的消息头：
+
+```rust
+.with_middleware(|middleware, _| {
+    middleware.trust_proxies(["10.0.0.0/8"]);
+    middleware.trust_forwarded_headers(["X-Forwarded-For", "X-Forwarded-Proto"]);
+})
+```
+
+Laravel 删除每个请求中遗漏的转发消息头。在此示例中，`request.ip()`仍然返回客户端的地址，而`request.origin()`使用你的代理在`Host`消息头中发送的主机。
 
 > [!WARNING]
-> 仅当您的负载均衡器替换客户端发送的任何`X-Forwarded-For`标头时才信任`"*"`。否则，第一个地址就是客户声称的地址。
+> 如果请求经过多个代理，例如负载均衡器前面的 CDN，`"*"`会报告最后一个代理之前的地址。相反，列出每个代理的网络，因此 Laravel 跳过所有代理并找到客户端。
 
 <a name="trusting-hosts"></a>
 ### 信任主机
 
-Laravel 根据请求主机构造密码重置链接等绝对 URL，伪造的`Host`头可能让链接指向其他网站。在生产环境中，Laravel 只响应发往`APP_URL`中的主机及其子域的请求，其他主机会收到`400 Bad Request`。在`local`和`testing`环境中不会检查主机。
+Laravel 从请求的主机构建绝对 URL（如密码重置链接），因此模拟的`Host`消息头可以将这些链接指向另一个站点。在生产中，Laravel 仅应答对你`APP_URL`及其子域中的主机的请求，其他主机得到`400 Bad Request`。在`local`和`testing`环境中，它不检查主机。
 
 如果您的应用程序还为其他主机提供服务，请列出它们。该列表取代了默认列表，因此也包括您的`APP_URL`的主机。 `*.example.com`表示`example.com`的每个子域，但不表示`example.com`本身：
 
@@ -341,7 +375,7 @@ Laravel 自动为每个响应添加两个安全标头，包括错误页面和`pu
 
 如果响应已经设置了任一标头，Laravel 会保留您提供的值。如果您的反向代理或 CDN 已经为您管理安全标头，您可以使用`middleware.remove::<SecurityHeaders>()`全局禁用`SecurityHeaders`。
 
-有时需要将特定页面嵌入其他站点，例如公共小部件。由于`SecurityHeaders`是全局中间件，单个路由不能用`without_middleware`跳过它。相反，将`SecurityHeaders`从全局堆栈移至`src/app.rs`中的`web`组（如果您希望 API 响应保留标头，则将`api`移至组中）：
+有时，特定页面（例如公共小部件）需要嵌入到其他站点上。由于`SecurityHeaders`是全局中间件，单个路由不能用`without_middleware`跳过它。相反，将`SecurityHeaders`从全局堆栈移至`src/app.rs`中的`web`组（如果你希望 API 响应保留消息头，则将`api`移至组中）：
 
 ```rust
 // src/app.rs
@@ -376,7 +410,7 @@ route.get("/widget", widget::show).without_middleware::<SecurityHeaders>();
 <a name="body-size"></a>
 ### 机身尺寸
 
-读入内存的正文（例如 JSON 或表单）最多可能为 2 MB。其文件流式传输到磁盘的多部分表单可能最大为 16 MB。在路由的中间件和处理函数运行之前，较大的主体会收到`413 Content Too Large`响应，即使没有任何内容读取它。一个表单最多可以有 1,000 个字段，最多上传 20 个文件，您可以使用`SERVER_MAX_INPUT_VARS`和`SERVER_MAX_FILE_UPLOADS`环境变量来提出这些文件。
+读入内存的正文（例如 JSON 或表单）最多可达 2 MB。其文件流式传输到磁盘的多部分表单可能最大为 16 MB。在路由的中间件和处理函数运行之前，较大的主体会收到`413 Content Too Large`响应，即使没有任何内容读取它。一个表单最多可以有 1,000 个字段，最多上传 20 个文件，你可以使用`SERVER_MAX_INPUT_VARS`和`SERVER_MAX_FILE_UPLOADS`环境变量来提出这些文件。对于 JSON 主体，所有键（每个键都以其嵌套的键来计算）的累积长度上限为路由`LimitBody`的十倍（默认为 20 MB），如果超过则返回`413`。
 
 `LimitBody`设置读入内存的body的限制，`LimitUploads`设置多部分形式的限制：
 
@@ -387,7 +421,7 @@ route.post("/videos", videos::store).middleware(LimitUploads::megabytes(500));
 route.post("/imports", imports::store).middleware(LimitBody::megabytes(10));
 ```
 
-两者都有`bytes(..)`表示精确大小，而`none()`则消除限制，例如流其主体本身的路由。要更改每个路由的限制，请将它们附加到`src/app.rs`中的全局中间件中：
+两者都有`bytes(..)`表示精确的尺寸，`none()`则取消对请求体本身的路由限制。要更改每个路由的限制，请将它们附加到`src/app.rs`中的全局中间件中：
 
 ```rust
 .with_middleware(|middleware, _| {
@@ -408,7 +442,7 @@ use laravel::http::middleware::Timeout;
 route.get("/reports/export", reports::export).middleware(Timeout::after(2.minutes()));
 ```
 
-`Timeout::none()`取消限制，例如长轮询。一旦你的处理函数返回，超时就会停止，因此[流式响应](responses.md#streamed-responses)可能会继续流过它。
+`Timeout::none()`取消长轮询等路由限制。一旦你的处理函数返回，超时就会停止，因此[流式响应](responses.md#streamed-responses)可能会继续流过它。
 
 <a name="rate-limiting"></a>
 ## 速率限制
@@ -439,7 +473,7 @@ route
 `CacheHeaders`仅更改对`GET`和`HEAD`请求的成功响应，因此错误页面永远不会被缓存。
 
 > [!WARNING]
-> `web`组在其响应上设置cookie，例如会话cookie，并且共享缓存不应保留设置cookie的响应。仅在`web`组之外的路由上使用`public`，例如您的 API。
+> `web`组在其响应上设置 cookie（包括会话 cookie），共享缓存不应保留设置 cookie 的响应。仅在`web`组之外的路由上使用`public`，例如你的 API。
 
 <a name="tower-layers"></a>
 ## 塔层数
@@ -455,4 +489,4 @@ use tower_http::compression::CompressionLayer;
 })
 ```
 
-要删除以这种方式添加的图层，请命名该图层的类型，如`middleware.remove::<CompressionLayer>()`。
+要删除以这种方式添加的图层，请将图层类型命名为：`middleware.remove::<CompressionLayer>()`。

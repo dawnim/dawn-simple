@@ -276,13 +276,13 @@ func SyncRepositories(r *web.Request) *web.Response {
 <a name="encrypted-lists-and-structs"></a>
 ### 列表和结构
 
-要加密列表或映射，请将字段声明为切片或映射的`Encrypted`，例如`crypt.Encrypted[[]string]`或`crypt.Encrypted[map[string]string]`，Laravel 会对其 JSON 进行加密。该字段保存用户的双因素恢复代码：
+要加密列表或映射，请将字段声明为切片或映射的`Encrypted`，例如`crypt.Encrypted[[]string]`或`crypt.Encrypted[map[string]string]`，Laravel 加密其 JSON。例如，你的`User`模型可能会存储紧急电话号码列表：
 
 ```go
-RecoveryCodes *crypt.Encrypted[[]string] `json:"-"`
+EmergencyNumbers *crypt.Encrypted[[]string] `json:"-"`
 ```
 
-创建或更新采用普通切片，如`db.Values{"recovery_codes": codes}`，加载的字段将其保存在`Value`中，因此`len(user.RecoveryCodes.Value)`对代码进行计数。
+创建或更新采用普通切片，如`db.Values{"emergency_numbers": numbers}`，加载的字段将其保存在`Value`中，因此`len(user.EmergencyNumbers.Value)`计算数字。
 
 要加密您自己的结构，请为其字段添加`json`标签，就像对 JSON 列一样。此处，项目存储每次部署后调用的 Webhook 的 URL 和签名密钥：
 

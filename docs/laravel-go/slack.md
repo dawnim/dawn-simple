@@ -20,7 +20,7 @@
 <a name="introduction"></a>
 ## 简介
 
-许多团队已经关注 Slack 的部署、支付和操作警报，这使其成为发送通知的自然场所。 Laravel 可以将[通知](notifications.md)作为[Block Kit](https://docs.slack.dev/block-kit)消息发送到 Slack，其中包含部分、字段、图像和交互式按钮，当有人单击它们时，这些按钮会运行应用程序的代码，例如从付款提醒中退还发票。
+许多团队已经在关注 Slack 的部署、付款和操作警报，这使其成为传递通知的自然场所。Laravel 可以将[通知](notifications.md)作为[块套件](https://docs.slack.dev/block-kit)消息发送给 Slack，其中包含部分、字段、图像和交互式按钮，当有人单击它们时，这些按钮将运行应用的代码（例如，从付款提醒中退还发票）。
 
 例如，假设您的应用程序有一个`Team`模型。此通知会在部署站点时向团队发出警报：
 
@@ -29,6 +29,8 @@
 package notifications
 
 import (
+	"context"
+
 	"go.laravel.com/notification"
 	"go.laravel.com/slack"
 
@@ -41,7 +43,7 @@ type Deployed struct {
 	URL    string
 }
 
-func (n Deployed) Messages(team *models.Team) (notification.Messages, error) {
+func (n Deployed) Messages(ctx context.Context, team *models.Team) (notification.Messages, error) {
 	return notification.Messages{
 		Channels: []any{slack.Message{
 			Text: slack.Markdownf("%s was deployed", n.Site),
@@ -62,7 +64,7 @@ func (n Deployed) Messages(team *models.Team) (notification.Messages, error) {
 <a name="setting-up-a-slack-app"></a>
 ## 设置 Slack 应用程序
 
-在发送 Slack 消息之前，请创建一个 Slack 应用程序。该应用程序是发布您的消息的机器人，其令牌位于`SLACK_BOT_TOKEN`中。要发布到您自己的工作区，例如针对您的团队的警报：
+在发送 Slack 条消息之前，请创建一个 Slack 应用。该应用是发布你的消息的机器人，其令牌位于`SLACK_BOT_TOKEN`中。要发布到你自己的工作区（例如针对你的团队的警报）：
 
 1. 打开[您的应用程序](https://api.slack.com/apps)，选择**创建新应用** ，然后选择**从头开始** 。为应用程序命名并选择您的工作区。
 2. 打开 **OAuth 和权限** 。在**Bot Token范围** 下，添加`chat:write`。
@@ -93,7 +95,7 @@ func (t Team) SlackRoute() slack.Route {
 
 当`SlackRoute`返回没有频道或 webhook 的路由时（就像此处为未选择频道的团队所做的那样），可通知者不会收到 Slack 消息。
 
-路由的`Channel`采用通道ID，例如`C0123ABCDEF`，或名称，例如`#ops`。更喜欢 ID，因为在有人重命名频道后它们仍然有效。您可以在 Slack 的详细信息底部找到频道的 ID。一旦您在 Slack 应用程序设置中打开 **应用程序主页**  下的 **消息选项卡** ，用户 ID（例如`U0123ABCDEF`）就会通过您的应用程序发布到该用户的直接消息。
+路由的`Channel`采用通道 ID（`C0123ABCDEF`）或名称（`#ops`）。更喜欢 ID，因为在有人重命名频道后它们仍然有效。你可以在 Slack 的详细信息底部找到频道的 ID。一旦你在 Slack 应用设置中打开**应用首页**下的**消息选项卡**，用户 ID（例如`U0123ABCDEF`）就会通过你的应用发布到该用户的私信。
 
 如果您不需要在应用程序运行时选择渠道或管理机器人令牌，您可以通过设置路由的`Webhook`来将通知路由到 Slack [传入网络钩子](https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks)。这对于让客户将 webhook URL 粘贴到他们的通知设置中，或者在不设置`SLACK_BOT_TOKEN`的情况下发布内部警报非常有用：
 
@@ -109,7 +111,7 @@ func (t Team) SlackRoute() slack.Route {
 <a name="posting-to-your-users-workspaces"></a>
 ### 发布到用户的工作区
 
-通知客户的平台（例如在每个团队的渠道中发送部署消息）需要在每个客户的工作区中使用其应用程序。每个客户都通过 Slack 的 OAuth 流程添加您的应用程序，这为您的应用程序提供了其工作区的机器人令牌。
+通知客户的平台（例如，在每个团队的渠道中发布部署消息）需要在每个客户的工作区中使用其应用。每个客户都通过 Slack 的 OAuth 流程添加你的应用，这为你的应用提供了其工作区的机器人令牌。
 
 <a name="distributing-your-app"></a>
 #### 分发您的应用程序
@@ -263,13 +265,13 @@ message := slack.Message{Text: "Invoice #42 was paid by Taylor"}
 
 Slack 将`&`、`<`和`>`读取为标记。例如，`<!channel>`通知整个频道，`<https://example.com|click>`是一个链接。消息的文本、节的文本和节的字段都是`slack.Markdown`，Laravel 会按原样发送，因此您在代码中编写的文本可能会使用 Slack 的格式，例如`*bold*`、`_italic_`和`` `code` ``。
 
-来自其他来源的文本（如客户姓名）必须先转义，以免有人将姓名设为`<!channel>`而通知整个频道。Go 不允许把`string`变量赋给`slack.Markdown`字段，请使用以下函数构造 Markdown：
+来自其他任何地方的文本（例如客户的姓名）都必须进行转义，因此将自己命名为`<!channel>`的客户无法通知你的整个渠道。Go 不会将`string`变量放入`slack.Markdown`字段中，因此使用以下函数构建 markdown：
 
 | 功能 | 退货 |
 | --- | --- |
 | `slack.Markdownf("*%s* paid", name)` | Markdown 格式类似于`fmt.Sprintf`，它会转义每个参数，除非它是`slack.Markdown` |
 | `slack.Escape(text)` | 带有`&`、`<`、`>`的文本转义 |
-| `slack.Mention(userID)` | 通知用户的提及，如`<@U0123ABCDEF>` |
+| `slack.Mention(userID)` | 通知用户的提及（例如`<@U0123ABCDEF>`） |
 | `slack.Link(url, label)` | 带有转义标签的链接 |
 | `slack.Date(t)` | 每个读者在自己的时区看到的日期和时间 |
 
@@ -284,7 +286,7 @@ text := slack.Markdownf(
 )
 ```
 
-要发送您自己的标记，例如`<!here>`，请转换一个常量，如`slack.Markdown("<!here> The deploy failed.")`。切勿转换用户编写的文本。
+要发送你自己的标记，如`<!here>`，请转换一个常量：`slack.Markdown("<!here> The deploy failed.")`。切勿转换用户编写的文本。
 
 <a name="blocks"></a>
 ### 消息区块
@@ -341,7 +343,7 @@ message := slack.Message{
 
 除了块之外，消息还具有用于线程和链接预览的字段：将`Thread`设置为消息的时间戳以在其线程内回复，`ReplyBroadcast`也可以在频道中显示回复，`HideLinkPreviews`或`HideMediaPreviews`关闭Slack的自动预览。
 
-要以其他名称或图标发布，例如带有火箭的“部署机器人”，请设置`Username`和`IconEmoji`或`IconURL`。这些字段需要`chat:write.customize`范围，而 webhooks 会忽略它们：
+要以其他名称或图标（例如，带有火箭的“部署机器人”）发布，请设置`Username`和`IconEmoji`或`IconURL`。这些字段需要`chat:write.customize`范围，而 webhooks 会忽略它们：
 
 ```go
 message := slack.Message{
@@ -377,7 +379,7 @@ Slack 会拒绝超过其 Block Kit 限制的消息，例如一条消息 50 个�
     route.Handle("POST /slack/interactions", slack.Interactions{})
     ```
 
-2. 在应用程序的设置中，打开**交互性和快捷方式** 并启用**交互性** 。将**请求URL** 设置为路由的URL，例如`https://example.com/api/slack/interactions`。如果**Socket Mode** 启用，请先在**设置** 下将其关闭，因为`slack.Interactions`通过HTTP接收请求。
+2. 在你的应用设置中，打开**交互性和快捷方式**并开启**互动性**。将**请求网址**设置为路由的 URL，例如`https://example.com/api/slack/interactions`。如果**套接字模式**开启，请先在**设置**下将其关闭，因为`slack.Interactions`通过 HTTP 接收请求。
 3. 将**基本信息** 中的**签名秘钥** 复制到`SLACK_SIGNING_SECRET`中。
 
 Slack 期望在三秒内得到响应，因此`slack.Interactions`将每个操作排队并立即响应。 [运行队列工作进程](queues.md#running-the-worker)，或在开发中设置`QUEUE_CONNECTION=sync`以在请求期间运行操作。
@@ -411,7 +413,7 @@ type Refund struct {
 }
 
 func (a Refund) Handle(ctx context.Context, interaction *slack.Interaction) error {
-	user, err := model.Query[models.User]().Where("slack_id", "=", interaction.UserID).First(ctx)
+	user, err := model.Query[models.User]().WhereEq("slack_id", interaction.UserID).First(ctx)
 	if errors.Is(err, sql.ErrNoRows) {
 		return interaction.Reply(ctx, slack.Message{
 			Text: "Connect your Slack account to refund invoices.",
@@ -426,7 +428,7 @@ func (a Refund) Handle(ctx context.Context, interaction *slack.Interaction) erro
 	}
 
 	_, err = db.Table("invoices").
-		Where("id", "=", a.InvoiceID).
+		WhereEq("id", a.InvoiceID).
 		Update(ctx, db.Values{"refunded_at": date.Now(ctx)})
 	if err != nil {
 		return err
@@ -459,7 +461,7 @@ slack.Button{
 
 该消息将操作的字段存储为 JSON，因此将它们保留为 ID 并将其余部分加载到`Handle`中。没有人可以更改这些字段，因为 Slack 会签署每个请求，但任何可以看到该消息的人都可以单击该按钮。请务必检查`Handle`点击的人是否可以执行该操作，如上面的`Refund`那样。
 
-因为动作以[队列任务](queues.md)运行，所以动作可能具有与[其他任务](queues.md#job-options)相同的`JobOptions`方法，例如给它自己的队列和一些尝试：
+因为动作以[队列任务](queues.md)运行，所以动作可能具有与[其他工作](queues.md#job-options)相同的`JobOptions`方法，例如给它自己的队列和一些尝试：
 
 ```go
 func (Refund) JobOptions() queue.Options {

@@ -86,7 +86,7 @@ pub struct OrderShipped {
 }
 ```
 
-像平常一样分派事件，例如从将订单标记为已发货的处理函数中分派：
+像平常一样分派事件，例如从将订单标记为已发货的处理函数：
 
 ```rust
 use crate::events::OrderShipped;
@@ -127,7 +127,7 @@ pub struct OrderShipped {
 
 使用私人频道进行特定于用户或特定于订单的更新，因为任何人都可以订阅公共频道。
 
-默认情况下，事件以其结构体名称进行广播，例如`OrderShipped`。您可以使用`name`选项覆盖此设置。当 Echo 中的[监听事件](#listening-for-events)时，为任何包含点的自定义名称添加前导点，例如`'.order.shipped'`。
+默认情况下，事件以其结构名称（如`OrderShipped`）进行广播。你可以使用`name`选项覆盖此设置。当 Echo 中的[监听事件](#listening-for-events)时，为任何包含点的自定义名称添加前导点（例如，`'.order.shipped'`）。
 
 <a name="the-payload"></a>
 ### 有效载荷
@@ -156,7 +156,7 @@ pub struct OrderShipped {
 <a name="custom-broadcasts"></a>
 ### 自定义广播
 
-当属性不够灵活时，例如需要自定义负载形状或只想在特定条件下广播时，请用`#[event(broadcast)]`标记事件并实现`Broadcast`trait。实现`broadcast_on`返回频道，并可选择实现`broadcast_with`作为有效负载，`broadcast_as`作为事件名称，以及`broadcast_when`有条件地跳过广播：
+当属性不够灵活时，例如需要自定义负载形状或只想在特定条件下广播时，请使用`#[event(broadcast)]`标记事件并实现`Broadcast`特征。实现`broadcast_on`返回频道，并可选择实现`broadcast_with`作为载荷，`broadcast_as`作为事件名称，以及`broadcast_when`有条件地跳过广播：
 
 ```rust
 use laravel::broadcast::{Broadcast, Channel};
@@ -191,7 +191,7 @@ impl Broadcast for OrderUpdated {
 <a name="authorizing-subscriptions"></a>
 ## 授权订阅
 
-在浏览器订阅私有或在线频道之前，Echo 会向您的应用程序发送授权请求，以验证当前用户是否可以监听。新应用程序在`src/routes/channels.rs`中注册其通道，`src/app.rs`传递到`routing.channels`以服务 Echo 在`POST /broadcasting/auth`处的请求。每个通道将一个模式与一个授权回调配对，该回调接受与[处理函数](handlers.md)相同的参数，例如`Authenticated<User>`、`Auth<User>`、`Inject<T>`、`Params`和模型。
+在浏览器订阅私有或在线频道之前，Echo 会向你的应用发送授权请求，以验证当前用户是否可以收听。新应用在`src/routes/channels.rs`中注册其通道，`src/app.rs`传递到`routing.channels`以服务 Echo 在`POST /broadcasting/auth`处的请求。每个通道将一个模式与一个授权回调配对，该回调接受与[处理函数](handlers.md)相同的参数，包括`Authenticated<User>`、`Auth<User>`、`Inject<T>`、`Params`和模型。
 
 例如，假设您的应用程序有一个`Order`[模型](models.md)，每个用户有一个`team_id`列。以下频道定义允许登录用户订阅自己的订单及其团队的状态频道：
 
@@ -351,7 +351,7 @@ leaveChannel();
 ```
 
 > [!WARNING]
-> 即使使用`namespace: false`，Echo 也会将事件名称中的点转换为反斜杠。在任何包含点的事件名称前面加上前导点，例如`'.order.shipped'`或`'.export.progress'`，以便 Echo 使用书面名称。
+> 即使使用`namespace: false`，Echo 也会将事件名称中的点转换为反斜杠。在任何包含点的事件名称前面加上前导点（例如`'.order.shipped'`或`'.export.progress'`），以便 Echo 使用书面名称。
 
 <a name="public-and-presence-channels"></a>
 ### 公共和存在渠道
@@ -465,7 +465,7 @@ configureEcho({
 socketId.resolveUsing(() => echo().socketId());
 ```
 
-当用`fetch`发出请求时，从Echo的`useSocketId`钩子中读取socket ID，并将其传递到`X-Socket-ID`标头中。在请求之外，例如在队列任务内，您可以直接使用`except_socket("123.456")`排除特定套接字。
+当用`fetch`发出请求时，从 Echo 的`useSocketId`钩子中读取 socket ID，并将其传递到`X-Socket-ID`消息头中。在请求之外（例如，在排队任务内），你可以直接使用`except_socket("123.456")`排除特定套接字。
 
 `broadcast::event`像`dispatch`一样调度事件并运行其监听器，并具有以下附加选项：
 
@@ -497,7 +497,7 @@ broadcast::private(format!("exports.{export_id}"))
 <a name="delivery-and-transactions"></a>
 ## 队列和事务
 
-调度广播事件会准备其通道和负载，然后将任务推送到队列中以发布它们。如果暂时无法访问Reverb，任务会自动重试。如果Reverb拒绝广播，例如无效的`REVERB_APP_SECRET`，任务将立即失败，并显示Reverb的错误消息。在[数据库事务](events.md#database-transactions)内，广播会等待事务提交，回滚会将其丢弃，因此浏览器永远不会收到回滚数据的更新。
+调度广播事件会准备其通道和负载，然后将任务推送到队列中以发布它们。如果混响暂时无法访问，任务会自动重试。如果 Reverb 拒绝广播（例如，由于无效的`REVERB_APP_SECRET`），任务会立即失败，并显示 Reverb 的错误消息。在[数据库事务](events.md#database-transactions)内，广播会等待事务提交，回滚会将其丢弃，因此浏览器永远不会收到回滚数据的更新。
 
 要不使用队列发布，请在`broadcast`属性中添加`immediately`。然后调度立即发布并直接返回任何Reverb错误。在事务内部，广播仍然等待提交，并且`db::transaction`将任何发布失败返回为`AfterCommitError`：
 

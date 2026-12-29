@@ -2,7 +2,7 @@
 
 ## 简介
 
-几乎所有的应用程序都需要和数据库进行交互，Goravel 为此提供了一套非常简单易用的数据库交互方式。 开发者可以使用原生 SQL，查询构造器，以及 [Orm](../orm/getting-started) 等方式与数据库交互。 目前，Goravel 为以下四种数据库提供了官方支持：
+几乎所有的应用程序都需要和数据库进行交互，Goravel 为此提供了一套非常简单易用的数据库交互方式。 开发者可以使用原生 SQL，查询构造器，以及 [Orm](../orm/getting-started.md) 等方式与数据库交互。 目前，Goravel 为以下四种数据库提供了官方支持：
 
 | 数据库        | 驱动                                                                                   |
 | ---------- | ------------------------------------------------------------------------------------ |
@@ -13,7 +13,7 @@
 
 ## 配置
 
-数据库的配置文件在 config/database.go 文件中。 你可以在这个文件中配置所有的数据库连接，并指定默认的数据库连接。 该文件中的大部分配置都基于项目的环境变量。
+数据库的配置文件在 config/database.go 文件中。 你可以在这个文件中配置所有的数据库连接，并指定默认的数据库连接。 该文件中的大部分配置都基于项目的环境变量。 本节介绍连接池、预编译语句缓存和读写分离。
 
 ### 连接池
 
@@ -25,6 +25,33 @@
 | pool.max_open_conns    | 最大连接数    |
 | pool.conn_max_idletime | 连接最大空闲时间 |
 | pool.conn_max_lifetime | 连接最大生命周期 |
+
+### 预编译语句缓存
+
+Goravel 可以为 Orm、其查询构建器和 Schema 操作缓存预编译语句。该缓存默认关闭。当同一段 SQL 会重复执行，且驱动或代理支持跨查询的预编译语句时，可以开启。
+
+```go
+"prepare_stmt": map[string]any{
+  // 为每个连接缓存预编译语句。
+  "enabled": config.Env("DB_PREPARE_STMT", false),
+  // 每个连接保留的最大语句数。
+  "max_size": config.Env("DB_PREPARE_STMT_MAX_SIZE", 1000),
+  // 缓存语句的保留时间，单位为秒。
+  "ttl": config.Env("DB_PREPARE_STMT_TTL", 3600),
+},
+```
+
+| 配置键                | 描述           | 默认值  | 单位 |
+| ------------------ | ------------ | ---- | -- |
+| prepare_stmt.enabled  | 为每个连接缓存预编译语句 | false | -  |
+| prepare_stmt.max_size | 每个连接缓存的最大语句数 | 1000  | 条  |
+| prepare_stmt.ttl      | 缓存语句的保留时间    | 3600  | 秒  |
+
+`max_size` 和 `ttl` 仅在 `enabled` 为 `true` 时生效。修改后需要重启应用才会生效。
+
+该缓存作用于 `facades.Orm()` 和 `facades.Schema()`。`facades.DB()` 通过 SQLx 在原始连接池上执行，不使用该缓存。
+
+当驱动或其前方的代理（例如事务池模式下的 PgBouncer）不支持跨查询的预编译语句时，请保持缓存关闭。迁移修改表结构后，PostgreSQL 可能报错 `cached plan must not change result type`，直到语句过期或应用重启。
 
 ### 读写分离
 
@@ -54,6 +81,49 @@ import "github.com/goravel/framework/contracts/database"
 ```
 
 我们在数据库配置中加入了两个键，分别是：`read`, `write`。 `192.168.1.1` 将会被用作「读」连接主机，而 `192.168.1.2` 将作为「写」连接主机。 这两个连接将共享 `mysql` 数组中的各项配置，如数据库前缀、字符编码等。 如果 `read` 或 `write` 数组中存在多个值，Goravel 将会为每个连接随机选取所使用的数据库主机。
+
+### 连接托管数据库
+
+托管数据库通常会提供一个完整的连接字符串，而且往往只接受 TLS 连接。 可以设置 `dsn` 键，使用该连接字符串进行连接。 当 `dsn` 不为空时，无论使用哪种数据库驱动，Goravel 都会直接使用它进行连接，不再读取 `host`、`port`、`database`、`username` 和 `password`：
+
+```go
+// config/database.go
+"dsn": config.Env("DB_DSN", ""),
+```
+
+```ini
+DB_DSN=<数据库服务商提供的连接字符串>
+```
+
+连接字符串的格式取决于驱动，请使用服务商为你的数据库类型提供的格式。 当 `DB_DSN` 为空时，Goravel 会回退到 `host`、`port`、`database`、`username` 和 `password` 这些键。
+
+#### PostgreSQL
+
+生成的 `config/database.go` 将 `postgres` 连接的 `sslmode` 设置为 `disable`，因此只接受 TLS 的 PostgreSQL 数据库会拒绝连接。 可以在 `dsn` 字符串中指定 `sslmode`，也可以改为从环境变量中读取该值：
+
+```go
+// config/database.go
+"sslmode": config.Env("DB_SSLMODE", "disable"),
+```
+
+```ini
+DB_HOST=db.prisma.io
+DB_PORT=5432
+DB_DATABASE=postgres
+DB_USERNAME=
+DB_PASSWORD=
+DB_SSLMODE=require
+```
+
+```ini
+DB_DSN=postgres://username:password@pooled.db.prisma.io:5432/postgres?sslmode=require
+```
+
+::: warning 连接池代理
+未设置 `dsn` 时，Goravel 会为每个 PostgreSQL 连接添加 `timezone` 和 `search_path` 参数。 如果连接池代理不接受 `search_path` 作为连接参数，就会拒绝连接，因此通过这类代理连接时请设置 `dsn`。
+:::
+
+示例中的主机来自 [Prisma Postgres](https://www.prisma.io/postgres) 数据库：`db.prisma.io` 是直连主机，`pooled.db.prisma.io` 是经过连接池的主机。
 
 ## 运行原生 SQL 查询
 
@@ -163,15 +233,15 @@ Goravel 提供了几个 Artisan 命令来帮助你了解数据库的结构。
 可以使用 `db:show` 命令查看数据库中的所有表。
 
 ```bash
-./artisan db:show
-./artisan db:show --database=postgres
+go run . artisan db:show
+go run . artisan db:show --database=postgres
 ```
 
 也可以使用 `db:table` 命令查看指定表的结构。
 
 ```bash
-./artisan db:table
-./artisan db:table --database=postgres
+go run . artisan db:table
+go run . artisan db:table --database=postgres
 ```
 
 ### 表的摘要信息
@@ -179,6 +249,6 @@ Goravel 提供了几个 Artisan 命令来帮助你了解数据库的结构。
 如果你想获得数据库中单张表的概览，你可以执行 `db:table` Artisan命令。 这个命令提供了一个数据库表的概览，包括它的列、类型、属性、键和索引:
 
 ```bash
-./artisan db:table users
-./artisan db:table users --database=postgres
+go run . artisan db:table users
+go run . artisan db:table users --database=postgres
 ```

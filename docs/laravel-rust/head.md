@@ -72,12 +72,12 @@ createInertiaApp({
 
 省略Inertia的客户端`title`回调，因为Laravel已经在服务器上应用了你的[标题模板](#titles)。用`head::merge`设置标题、描述和社交标签，并为服务器不渲染的标签保留Inertia的`<Head>`组件（如果两者都设置`<title>`，则客户端在填充后覆盖标题，而爬虫仍然看到服务器的标题）。
 
-[部分重新加载](inertia.md#lazy-deferred-and-other-props)，例如`router.reload({ only: ['reviews'] })`，省略`head`属性，因此页面保留其现有的头标签，同时刷新其他属性。
+[部分重新加载](inertia.md#lazy-deferred-and-other-props)（例如`router.reload({ only: ['reviews'] })`）省略`head`道具，因此页面在刷新其他道具的同时保留其现有的头标签。
 
 <a name="setting-defaults"></a>
 ## 设置默认值
 
-Laravel 开箱即用地将您的应用程序名称附加到每个页面标题，例如`About · Laravel`。大多数应用程序还希望每个页面上都有默认描述、规范 URL 和社交标签。在`src/app.rs`中的`with_head`内配置默认值：
+开箱即用，Laravel 将你的应用名称附加到每个页面标题（`About · Laravel`）。大多数应用还希望每个页面上都有默认描述、规范 URL 和社交标签。在`src/app.rs`中的`with_head`内配置默认值：
 
 ```rust
 use laravel::head::{Head, OgType, TwitterCard};
@@ -103,7 +103,7 @@ Application::configure()
 
 页面标题通过标题模板进行格式化，其中`%s`被页面标题替换。默认情况下，模板是`%s · {app name}`，所以`title("About")`渲染`About · Laravel`。没有标题的页面单独呈现您的应用程序名称，而全局默认设置中的`title(...)`设置将按照没有模板的情况进行呈现。
 
-如需全局或路由组（如管理区域）自定义模板，请调用`title_template`。要在单个页面上绕过模板，请使用`exact_title`：
+如需全局或路由组（例如管理区域）自定义模板，请拨打`title_template`。要在单个页面上绕过模板，请使用`exact_title`：
 
 ```rust
 Head::new().title_template("%s | Laravel News")
@@ -114,7 +114,7 @@ Head::new().exact_title("Laravel | The Rust Web Framework")
 <a name="error-pages"></a>
 ### 错误页面
 
-默认情况下，每个错误页面都使用其 HTTP 状态原因作为标题，例如`Not Found · Laravel`。由于搜索引擎不应索引错误页面（并且`404`页面受益于更清晰的描述），因此在`with_head`内配置错误元数据，对所有错误页面使用`errors`，对特定状态代码使用`error`：
+默认情况下，每个错误页面都使用其 HTTP 状态原因作为标题（`Not Found · Laravel`）。由于搜索引擎不应索引错误页面（并且`404`页面受益于更清晰的描述），因此在`with_head`内配置错误元数据，对所有错误页面使用`errors`，对特定状态代码使用`error`：
 
 ```rust
 use laravel::head::{Head, Robots};
@@ -295,7 +295,7 @@ head.defaults(
 
 对于任何没有专用辅助方法的标签，请使用`meta`或`link`，如最后两行所示。
 
-在分页页面上，将分页器传递给`paginated`。它将分页器的页面参数（例如`page`或`cursor`）保留在规范URL中，并在存在相邻页面时发出`<link rel="prev">`和`<link rel="next">`标签：
+在分页页面上，将分页器传递给`paginated`。它将分页器的页面参数（`page`或`cursor`）保留在规范 URL 中，并在相邻页面存在时发出`<link rel="prev">`和`<link rel="next">`标签：
 
 ```rust
 use laravel::head::{self, Head};
@@ -342,10 +342,11 @@ head::merge(
 );
 ```
 
-对于任何其他 schema.org 类型，使用`Thing`动态构建它，例如`Thing::new("Recipe").set("name", "Pancakes")`。如果您在应用程序中重复使用自定义架构类型，请为`Serialize`结构实现`Schema`：
+对于任何其他 schema.org 类型，使用`Thing`动态构建它（例如，`Thing::new("Recipe").set("name", "Pancakes")`）。如果你在应用中重复使用自定义架构类型，请为`Serialize`结构实现`Schema`：
 
 ```rust
 use laravel::head::schema::Schema;
+use serde::Serialize;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -388,7 +389,7 @@ async fn product_pages_have_social_tags(app: Application) {
 | `title(text)` | 头部包含一个带有给定文本的`<title>`。 |
 | `meta(name, content)` | 具有给定`name`或`property`的`<meta>`标签具有预期内容。 |
 | `link(rel, href)` | `<link>`标签具有给定的`rel`和URL。 |
-| `schema(type)` | 一个 JSON-LD 模式具有给定的`@type`，例如`Product`。 |
+| `schema(type)` | JSON-LD 模式具有给定的`@type`（例如`Product`）。|
 | `has(key)`, `missing(key)` | 与该键匹配的标签存在或不存在（例如`robots`、`og:title`或`canonical`）。 |
 
 要验证[部分重新加载](inertia.md#testing-partial-reloads)是否省略`head`属性，请重新加载页面并断言`missing("head")`：

@@ -54,7 +54,7 @@ impl Deployed {
 <a name="setting-up-a-slack-app"></a>
 ## 设置 Slack 应用程序
 
-在发送 Slack 消息之前，请创建一个 Slack 应用程序。该应用程序是发布您的消息的机器人，其令牌位于`SLACK_BOT_TOKEN`中。要发布到您自己的工作区，例如针对您的团队的警报：
+在发送 Slack 条消息之前，请创建一个 Slack 应用。该应用是发布你的消息的机器人，其令牌位于`SLACK_BOT_TOKEN`中。要发布到你自己的工作区（例如，针对你的团队的警报）：
 
 1. 打开[您的应用程序](https://api.slack.com/apps)，选择**创建新应用** ，然后选择**从头开始** 。为应用程序命名并选择您的工作区。
 2. 打开 **OAuth 和权限** 。在**Bot Token范围** 下，添加`chat:write`。
@@ -89,7 +89,7 @@ impl ReceivesSlack for Team {
 
 当`slack_route`返回`None`时，正如此处对于尚未选择频道的团队所做的那样，可通知者不会收到 Slack 消息。
 
-`Route::channel`采用通道ID，例如`C0123ABCDEF`，或名称，例如`#ops`。更喜欢 ID，因为在有人重命名频道后它们仍然有效。您可以在 Slack 的详细信息底部找到频道的 ID。一旦您在 Slack 应用程序设置中的 **应用程序主页** 下启用 **消息选项卡**，传递用户 ID（例如`U0123ABCDEF`）即可通过您的应用程序发布到该用户的直接消息。
+`Route::channel`采用通道 ID（`C0123ABCDEF`）或名称（`#ops`）。更喜欢 ID，因为在有人重命名频道后它们仍然有效。你可以在 Slack 的详细信息底部找到频道的 ID。一旦你在 Slack 应用设置中启用**应用首页**下的**消息选项卡**，传递用户 ID（`U0123ABCDEF`）就会通过你的应用发布到该用户的私信。
 
 如果您不需要动态选择频道或管理机器人令牌，您可以将通知路由到 Slack[传入网络钩子](https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks)而不是使用`Route::webhook`。这对于让客户将 Webhook URL 粘贴到其通知设置中，或者在不配置`SLACK_BOT_TOKEN`的情况下发布内部警报非常有用：
 
@@ -109,12 +109,12 @@ impl ReceivesSlack for Team {
 <a name="posting-to-your-users-workspaces"></a>
 ### 发布到用户的工作区
 
-通知客户的平台（例如在每个团队的渠道中发送部署消息）需要在每个客户的工作区中使用其应用程序。每个客户都通过 Slack 的 OAuth 流程添加您的应用程序，这为您的应用程序提供了其工作区的机器人令牌。
+通知客户的平台（例如，在每个团队的渠道中发布部署消息）需要在每个客户的工作区中使用其应用。每个客户都通过 Slack 的 OAuth 流程添加你的应用，这为你的应用提供了其工作区的机器人令牌。
 
 <a name="distributing-your-app"></a>
 #### 分发您的应用程序
 
-1. 在应用程序的设置中，打开 **OAuth 和权限** 。在**重定向URL** 下，添加您的回调URL，例如`https://example.com/slack/callback`。它必须使用 HTTPS。
+1. 在你的应用设置中，打开**OAuth 和权限**。在**重定向 URL**下添加你的回调 URL（例如`https://example.com/slack/callback`）。它必须使用 HTTPS。
 2. 添加您的应用程序需要的机器人令牌范围，例如`chat:write`和`incoming-webhook`。使用`incoming-webhook`，添加应用程序的人在 Slack 的同意屏幕上选择一个频道。
 3. 打开**管理分发** 并激活公共分发。然后，其他工作区可以添加您的应用程序，而无需在 Slack Marketplace 中列出。
 4. 复制**基本信息** 中的**Client ID** 和**Client Secret** ，并将其添加到您的`.env`文件中：
@@ -234,17 +234,17 @@ let message = Message::new("Invoice #42 was paid by Taylor");
 <a name="text-and-escaping"></a>
 ### 文本和转义
 
-Slack 将`&`、`<`和`>`读取为标记。例如，`<!channel>`通知整个频道，`<https://example.com|click>`是一个链接。 Laravel 在您提供消息的每个字符串中都会转义这些字符，因此名为`<!channel>`的客户无法通知您的整个频道。 Slack 的其他格式仍然适用于字符串，例如`*bold*`、`_italic_`和`` `code` ``。
+Slack 读取`&`、`<`和`>`作为标记。例如，`<!channel>`通知整个频道，`<https://example.com|click>`是一个链接。Laravel 在你发送消息的每个字符串中都会转义这些字符，因此名为`<!channel>` 的客户无法通知你的整个频道。Slack 的其他格式在字符串中仍然有效，包括`*bold*`、`_italic_`和`` `code` ``。
 
 要发送提及、链接和日期，请构建`slack::Markdown`，Laravel 按原样发送：
 
 | 功能 | 退货 |
 | --- | --- |
 | `slack::markdown!("*{}* paid", name)` | Markdown 格式如`format!`，转义插值参数，除非它们是`Markdown` |
-| `slack::mention(user_id)` | 通知用户的提及，如`<@U0123ABCDEF>` |
+| `slack::mention(user_id)` | 通知用户的提及（`<@U0123ABCDEF>`） |
 | `slack::link(url, label)` | 带有转义标签的链接 |
 | `slack::date(timestamp)` | 每个读者在自己的时区看到的日期和时间 |
-| `Markdown::raw(markup)` | 自己写的标记，如`<!here>` |
+| `Markdown::raw(markup)` | 你自己编写的标记（例如`<!here>`） |
 
 将它们与`markdown!`组合起来：
 
@@ -296,9 +296,9 @@ let message = Message::new("Invoice #42 was paid")
 | `image(url, alt_text)` | 一张图片 |
 | `actions(elements)` | 按钮和菜单并排 |
 | `context(elements)` | 小文字和图像 |
-| `block(block)` | 任何方块，包括`serde_json::Value`表示没有建造者的方块，例如`rich_text` |
+| `block(block)` | 任何区块，包括没有建造者的区块的`serde_json::Value`（如`rich_text`） |
 
-`Section`可以包含 Markdown 文本、最多十个两列字段和一个附件元素（按钮、菜单或图像）。 `actions`和`context`接受同质元素的数组，或者混合元素类型时接受元组（例如`.context((Image::new(avatar_url, "Taylor"), "Deployed by Taylor"))`）。
+`Section`可以包含 Markdown 文本、最多十个两列字段和一个附件元素（按钮、菜单或图像）。`actions`和`context`接受同质元素数组，或者混合元素类型时接受元组（例如，`.context((Image::new(avatar_url, "Taylor"), "Deployed by Taylor"))`）。
 
 使用`Button::link(label, url)`打开URL，使用`Button::action(label, action)`触发[互动动作](#writing-actions)。链`.primary()`表示绿色按钮，链`.danger()`表示红色按钮，链`.confirm("Refund $1,200?")`表示在触发操作之前需要确认。
 
@@ -310,7 +310,7 @@ let message = Message::new("Invoice #42 was paid")
 
 除了块之外，`Message`支持线程和链接预览选项：调用`thread(ts)`在现有线程内回复，`reply_broadcast()`也将回复回显到频道，`unfurl_links(false)`或`unfurl_media(false)`禁用自动预览。
 
-要以其他名称或图标（例如带有火箭的“部署机器人”）发布，请调用`username(name)`、`icon_emoji(":rocket:")`或`icon_url(url)`。这些需要`chat:write.customize`范围，而 webhooks 会忽略它们：
+要以其他名称或图标（例如带有火箭的“部署机器人”）发帖，请拨打`username(name)`、`icon_emoji(":rocket:")`或`icon_url(url)`。这些需要`chat:write.customize`范围，而 webhooks 会忽略它们：
 
 ```rust
 use laravel::slack::Message;
@@ -349,7 +349,7 @@ Slack 会拒绝超过其 Block Kit 限制的消息，例如一条消息 50 个�
     }
     ```
 
-2. 在应用程序的设置中，打开**交互性和快捷方式**并启用**交互性**。将**请求URL**设置为路由的URL，例如`https://example.com/api/slack/interactions`。如果**Socket Mode**启用，请先在**设置**下将其关闭，因为`slack::interactions`通过HTTP接收请求。
+2. 在你的应用设置中，打开**交互性和快捷方式**并开启**互动性**。将**请求网址**设置为路由的 URL（如`https://example.com/api/slack/interactions`）。如果**套接字模式**开启，请先在**设置**下将其关闭，因为`slack::interactions`通过 HTTP 接收请求。
 3. 将**基本信息** 中的**签名秘钥** 复制到`SLACK_SIGNING_SECRET`中。
 
 Slack 期望在三秒内得到响应，因此`slack::interactions`将每个操作排队并立即响应。 [运行队列工作进程](queues.md#running-the-worker)，或者在开发中设置`QUEUE_CONNECTION=sync`，在请求过程中同步执行动作。

@@ -3002,6 +3002,9 @@ class ProcessPodcast implements ShouldQueue
 }
 ```
 
+> [!NOTE]
+> 当使用 Amazon SQS 时，任务的退避时间可能长达 12 小时。
+
 <a name="cleaning-up-after-failed-jobs"></a>
 ### 失败任务后的清理
 
@@ -3562,6 +3565,16 @@ Bus::assertBatched(function (PendingBatch $batch) {
         fn (ProcessCsvRow $job) => $job->row === 3,
     ]);
 });
+```
+
+如果你只需断言给定的任务是在一个批次内调度的，则可以使用`assertBatchedJob`方法。此方法搜索每个分派批次中的任务，包括链内的任务。与`assertDispatched`方法一样，你可以传递一个整数来断言任务已按给定次数进行批处理、预期属性值的数组或接收任务实例的闭包：
+
+```php
+Bus::assertBatchedJob(ProcessCsvRow::class, 3);
+
+Bus::assertBatchedJob(ProcessCsvRow::class, ['row' => 1]);
+
+Bus::assertBatchedJob(fn (ProcessCsvRow $job) => $job->row === 2);
 ```
 
 您可以使用`assertBatchCount`方法来断言已调度给定数量的批次：

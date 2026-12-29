@@ -9,6 +9,7 @@
     - [为每个请求选择限制](#choosing-a-limit-for-each-request)
     - [响应](#responses)
 - [限制你自己的代码](#limiting-your-own-code)
+    - [清除尝试次数](#clearing-attempts)
     - [只计算一些尝试](#counting-only-some-attempts)
     - [请求之外](#outside-a-request)
 - [测试](#testing)
@@ -47,7 +48,7 @@ func API(route *routing.Router, cfg *config.Config) {
 }
 ```
 
-除了`middleware.ThrottlePerMinute`之外，您还可以使用`middleware.ThrottlePerSecond`、`middleware.ThrottlePerHour`、`middleware.ThrottlePerDay`或`middleware.ThrottlePer`以及您自己的跨度，例如`middleware.ThrottlePer(100, 5*time.Minute)`。每个都会返回一个`middleware.Throttle`值，您可以使用链接方法进行细化。
+除了`middleware.ThrottlePerMinute`之外，你还可以使用`middleware.ThrottlePerSecond`、`middleware.ThrottlePerHour`、`middleware.ThrottlePerDay`或`middleware.ThrottlePer`以及你自己的跨度（`middleware.ThrottlePer(100, 5*time.Minute)`）。每个都返回一个`middleware.Throttle`值，你可以使用链接方法进行细化。
 
 限制不会在窗口结束时立即全部重置。相反，Laravel 使用[令牌桶](https://en.wikipedia.org/wiki/Token_bucket)算法：客户端可能会突然使用其全部配额，然后随着时间的推移稳定地获得尝试。由于每分钟 60 个请求的限制，在几秒钟内发送 60 个请求的客户端可能会在大约一秒后发出下一个请求，之后每秒还会发出一个请求。
 
@@ -66,7 +67,7 @@ route.Post("/uploads", uploads.Store).
 	Middleware(middleware.ThrottlePerMinute(60).WithBucket("uploads"))
 ```
 
-如果一条路由位于多个组内，每个组都有一个限制，则每个限制都会计算请求。要保持组对一条路由的限制，例如您的监控服务轮询的健康检查，请在该路由上调用[`Without`](middleware.md#excluding-middleware)：
+如果一路由位于多个组内，每个组都有一个限制，则每个限制都会计算请求。要保持群组对一路由的限制（例如你的监控服务轮询的健康检查），请在该路由上调用[`Without`](middleware.md#excluding-middleware)：
 
 ```go
 route.Get("/status", status.Show).Without(middleware.Throttle{})
@@ -75,9 +76,9 @@ route.Get("/status", status.Show).Without(middleware.Throttle{})
 <a name="how-requests-are-counted"></a>
 ### 如何计算请求数
 
-节流阀为每个客户端保留单独的计数。对于登录用户，Laravel 按用户 ID 进行计数，因此用户的所有请求跨设备和 IP 地址共享一个限制。对于访客，Laravel 按 IP 地址进行计数，如您的[可信代理](middleware.md#trusting-proxies)报告的那样。
+对于已登录的用户，Laravel 按用户 ID 跨设备、跨 IP 地址统计请求。对于客人，Laravel 使用你[可信代理](middleware.md#trusting-proxies)报告的客户地址。每个 IPv4 地址都有自己的限制。同一`/64`网络上的 IPv6 地址共享限制，因此更改该网络内的地址不会重置计数。
 
-Laravel 从会话中查找登录用户，或者从读取 API 令牌的[请求认证守卫](authentication.md#stateless-authentication)（例如`apitokens.User`）守卫中查找登录用户。因为请求防护将用户登录到`auth.Via`内，所以将节流放在`auth.Via`之后，这样节流可以识别用户而不是回退到他们的 IP 地址：
+Laravel 从会话中查找登录用户，或者从[请求守卫](authentication.md#stateless-authentication)（例如读取 API 令牌的`apitokens.User`守卫）中查找登录用户。由于请求防护将用户登录到`auth.Via`内，因此将节流阀放在`auth.Via`之后，以便节流阀可以识别用户，而不是将其计为访客：
 
 ```go
 import "go.laravel.com/auth"
@@ -112,9 +113,9 @@ route.Post("/signups", signups.Store).
 <a name="choosing-a-limit-for-each-request"></a>
 ### 为每个请求选择限制
 
-当正确的限制取决于调用者时，例如付费计划的更高 API 配额，请编写一个[中间件](middleware.md#defining-middleware)，为每个请求构建一个`Throttle`并调用其`Handle`方法。
+当正确的限制取决于调用者时（例如，付费计划的 API 配额较高），请编写一个[中间件](middleware.md#defining-middleware)，为每个请求构建一个`Throttle`并调用其`Handle`方法。
 
-例如，每个`models.User`都属于一个`models.Team`，其套餐决定了`APIRequestsPerMinute`。下面的中间件链式调用`WithKey`，使同一团队中所有已登录成员共享一个计数器。访客则按 IP 地址分别计数，限额更低：
+例如，每个`models.User`都属于一个`models.Team`，团队套餐决定了`APIRequestsPerMinute`的值。下面的中间件通过链式调用`WithKey`让已登录用户所在团队的所有成员共用一个计数器，同时为访客设置较低的限额：
 
 ```go
 package teams
@@ -151,7 +152,7 @@ func (ThrottleAPI) Handle(r *web.Request, next web.Next) *web.Response {
 }
 ```
 
-`WithBucket`指定要计数的功能或路由组，`WithKey`选择计数跟踪的请求，而不是登录用户或 IP 地址，`Globally`在所有客户端之间共享一个计数。您可以将`WithBucket`和`WithKey`组合起来，为具有相同键的每个功能保留单独的计数。当计划的限制发生变化时，存储桶还会承载团队的使用情况，因为带有存储桶的节流阀会命名其计数而没有限制。
+`WithBucket`指定要计数的功能或路由组，`WithKey`选择计数跟踪的请求，而不是登录用户或客户端网络，`Globally`在所有客户端之间共享一个计数。你可以将`WithBucket`和`WithKey`组合起来，为具有相同键的每个功能保留单独的计数。当计划的限制发生变化时，存储桶还会承载团队的使用情况，因为带有存储桶的节流阀会命名其计数而没有限制。
 
 然后将`teams.ThrottleAPI`附加到`routes/web.go`中的路由或路由组中：
 
@@ -253,79 +254,85 @@ func Store(r *web.Request) *web.Response {
 _, err := rate.Attempt(r, fmt.Sprintf("messages:%d", user.ID), rate.PerMinute(5), rate.PerDay(100))
 ```
 
+<a name="clearing-attempts"></a>
+### 清除尝试次数
+
+有时，成功的操作应该重置客户端的速率限制。例如 Laravel[限制登录尝试](authentication.md#throttling-login-attempts)，密码匹配时清除计数。要重置自己的限制，请在操作成功后将相同的密钥传递给`rate.Clear`：
+
+```go
+if err := rate.Clear(r, fmt.Sprintf("invitations:%d", user.ID)); err != nil {
+	return web.Fail(err)
+}
+```
+
 <a name="counting-only-some-attempts"></a>
 ### 只计算一些尝试
 
-有时，只有失败的尝试才应计入限制。例如，在登录表单上，您希望限制重复的错误密码，而不计算成功的登录次数。调用`rate.Check`验证剩余容量，不计算尝试次数，仅在尝试失败时调用`rate.Hit`，成功后调用`rate.Clear`重置计数。
+其他时候，你只想对失败的尝试进行计数，而不让有效的请求清除以前的失败。例如，在兑换优惠券代码时，有效代码不应计入用户的限制，并且有效代码不应重置用户失败的猜测。不计算尝试次数，调用`rate.Check`验证剩余容量，尝试失败后调用`rate.Hit`。
 
-此登录处理函数允许每个电子邮件地址和 IP 地址每分钟 5 次失败尝试，并在用户登录后清除计数：
+这里理函数允许每个用户每小时使用 5 个无效优惠券代码：
 
 ```go
-package sessions
+package coupons
 
 import (
 	"errors"
-	"strings"
+	"fmt"
 
-	"go.laravel.com/auth"
+	"go.laravel.com/db"
+	"go.laravel.com/model"
 	"go.laravel.com/rate"
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
+
+	"app/models"
 )
 
-type Login struct {
-	Email    string `json:"email"`
-	Password string `json:"password"`
+type RedeemCoupon struct {
+	Code string `json:"code"`
 }
 
-func (f *Login) Rules() validation.Rules {
+func (f *RedeemCoupon) Rules() validation.Rules {
 	return validation.For(f,
-		rule.Field(&f.Email, rule.Required, rule.Email),
-		rule.Field(&f.Password, rule.Required),
+		rule.Field(&f.Code, rule.Required, rule.Max(64)),
 	)
 }
 
 func Store(r *web.Request) *web.Response {
-	form, err := r.Validate[Login]()
+	user := r.User[models.User]()
+
+	form, err := r.Validate[RedeemCoupon]()
 	if err != nil {
 		return web.Fail(err)
 	}
 
-	limit := rate.PerMinute(5)
-
-	key := "login:" + strings.ToLower(form.Email) + "|" + r.IP()
+	limit := rate.PerHour(5)
+	key := fmt.Sprintf("coupon-failures:%d", user.ID)
 
 	if _, err := rate.Check(r, key, limit); err != nil {
-		if tooMany, ok := errors.AsType[*rate.TooManyAttemptsError](err); ok {
-			return web.Fail(tooMany.On(
-				"email",
-				"Too many login attempts. Please try again in :seconds seconds.",
-			))
+		return web.Fail(err)
+	}
+
+	coupon, err := model.Query[models.Coupon]().
+		WhereEq("code", form.Code).
+		First(r)
+	if _, missing := errors.AsType[*db.NotFoundError](err); missing {
+		if hitErr := rate.Hit(r, key, limit); hitErr != nil {
+			return web.Fail(hitErr)
 		}
 
+		return web.Invalid("code", "That coupon code is invalid.")
+	}
+	if err != nil {
 		return web.Fail(err)
 	}
 
-	if err := auth.Attempt(r, form.Email, form.Password, false); err != nil {
-		if _, failed := errors.AsType[*web.InputError](err); failed {
-			if hitErr := rate.Hit(r, key, limit); hitErr != nil {
-				return web.Fail(hitErr)
-			}
-		}
+	// Apply coupon...
 
-		return web.Fail(err)
-	}
-
-	if err := rate.Clear(r, key); err != nil {
-		return web.Fail(err)
-	}
-
-	return auth.RedirectIntended("/dashboard")
+	return web.Back()
 }
 ```
-
-在表单上，`429`页面将取代登录页面，用户将丢失他们输入的内容。因此，处理函数调用错误的`On`方法，将其转换为`email`字段上的验证错误。 Laravel 将用户的输入发送回表单并显示消息，并用等待替换`:seconds`，四舍五入到整秒。
 
 <a name="outside-a-request"></a>
 ### 请求之外
@@ -364,7 +371,7 @@ func (j SendNewsletter) Handle(ctx context.Context) error {
 
 因为限速任务在运行前可能会被释放多次，所以给该任务一个`RetryFor`而不是固定的尝试次数。如果下一次可用的尝试超出了任务的`RetryFor`，则工作人员会立即使任务失败并返回`*rate.TooManyAttemptsError`，而不是让它等待。为了在允许发布的同时限制真正的故障，请按照[限制误差](queues.md#limiting-errors)中的描述设置`MaxErrors`。
 
-如果您希望在任务达到速率限制时自定义行为（例如删除时事通讯），请使用`errors.AsType`检查错误而不是返回错误。返回`nil`完成任务，不发送任何内容：
+如果你希望在任务达到速率限制时自定义行为（例如，删除时事通讯），请使用`errors.AsType`检查错误而不是返回错误。返回`nil`完成任务，不发送任何内容：
 
 ```go
 _, err := rate.Attempt(ctx, "newsletter", rate.PerSecond(14))

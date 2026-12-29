@@ -142,9 +142,9 @@ pub fn configure() -> ApplicationBuilder {
 }
 ```
 
-`.env`中未在`src/testing.rs`中覆盖的任何变量，例如`DATABASE_URL`或您应用程序自己的API密钥，将照常生效。如果`.env`中的变量丢失或为空，例如 CI 中的`APP_KEY`没有`.env`文件，`for_testing`将填充新的`APP_KEY`以及上面相同的快速内存回退，以便测试仍然运行。
+`.env`中未在`src/testing.rs`中覆盖的任何变量，例如`DATABASE_URL`或你应用自己的 API 密钥，将照常生效。如果`.env`中的变量丢失或为空（例如，CI 中的`APP_KEY`没有`.env`文件），`for_testing`将填充新的`APP_KEY`以及上面相同的快速内存回退，以便测试仍然运行。
 
-要更改每个测试的变量，请在`src/testing.rs`内的`with_envs`中添加或编辑条目。要让`.env`值生效而不是上面的覆盖，例如针对`.env`中配置的Redis缓存进行测试，请从`with_envs`中删除该行。
+要更改每个测试的变量，请在`src/testing.rs`内的`with_envs`中添加或编辑条目。要让`.env`值生效而不是上面的覆盖（例如针对`.env`中配置的 Redis 缓存进行测试），请从`with_envs`中删除该行。
 
 在`testing`环境中，每个任务都会进入默认的队列连接，即使是命名自己的连接的任务，因此在测试期间会运行队列任务。
 
@@ -202,7 +202,7 @@ app.get("/users")
 app.get("/api/me").token("my-api-token").await.assert_ok();
 ```
 
-要模拟来自特定IP地址的请求，例如测试[可信代理](middleware.md#trusting-proxies)或[速率限制](rate-limiting.md#testing)时，调用`with_ip`：
+要模拟来自特定 IP 地址的请求（例如测试[可信代理](middleware.md#trusting-proxies)或[速率限制](rate-limiting.md#testing)时），调用`with_ip`：
 
 ```rust
 app.post("/login").with_ip([203, 0, 113, 7]).await.assert_redirect();
@@ -303,7 +303,7 @@ app.post("/checkout")
     .assert_session_missing("coupon");
 ```
 
-会话键支持点符号，例如`settings.theme`。使用`assert_session_present`仅检查密钥是否存在，或使用`assert_session_where`检查带有闭包的反序列化会话值：
+会话键支持点符号（`settings.theme`）。使用`assert_session_present`仅检查密钥是否存在，或使用`assert_session_where`检查带有闭包的反序列化会话值：
 
 ```rust
 app.post("/cart")
@@ -440,12 +440,12 @@ app.get("/custom").await.assert_status(418);
 app.post("/posts")
     .form([("title", "Hello")])
     .await
-    .assert_redirect_to(route!(posts::index)?);
+    .assert_redirect_to_route(posts::index, ());
 
 app.post("/orders")
     .form([("plan", "pro")])
     .await
-    .assert_redirect_to(route!(orders::show, &order)?);
+    .assert_redirect_to_route(orders::show, &order);
 
 app.post("/invitations")
     .form([("email", "abigail@laravel.com")])
@@ -474,15 +474,16 @@ app.get("/api/posts")
     .assert_header_present("etag")
     .assert_header_missing("x-powered-by");
 
-app.get("/invoices/1/download")
-    .await
-    .assert_ok()
-    .assert_download("invoice-1.pdf");
+let response = app.get("/invoices/1/download").await;
+
+response.assert_ok().assert_download("invoice-1.pdf");
+
+assert!(response.bytes().starts_with(b"%PDF-"));
 ```
 
 | 方法 | 断言 |
 | --- | --- |
-| `assert_header(name, value)`, `assert_header_contains(name, text)` | 标头的确切值或其子字符串 |
+| `assert_header(name, value)`, `assert_header_contains(name, text)` | 消息头的确切值或其任何值的子字符串 |
 | `assert_header_present(name)`, `assert_header_missing(name)` | 标头存在或不存在 |
 | `assert_download(name)` | 响应下载具有给定文件名的文件 |
 
@@ -505,6 +506,8 @@ app.get("/posts")
 | --- | --- |
 | `assert_see(text)`, `assert_dont_see(text)` | 正文包含（或不包含）文本，匹配纯文本和 HTML 转义文本 |
 | `assert_see_in_order(&[..])` | 正文按顺序包含每个字符串 |
+| `assert_see_text(text)`, `assert_dont_see_text(text)` | 正文的文本包含文本（或不包含文本）、忽略标签、解码字符引用和折叠空白。由于标签首先被删除，因此使用`assert_dont_see_html`来断言标记不存在 |
+| `assert_see_text_in_order(&[..])` | 正文的文本按顺序包含每个字符串 |
 | `assert_see_html(markup)`, `assert_dont_see_html(markup)` | 正文逐字包含原始 HTML 标记（或不包含） |
 
 <a name="validation-assertions"></a>
@@ -535,7 +538,9 @@ app.post("/settings/password")
 <a name="inspecting-responses-directly"></a>
 ### 直接检查响应
 
-对于这些帮助器之外的自定义断言，请直接使用`status()`、`header(name)`、`cookie(name)`、`text()`和`json()`检查响应。因为每个断言都会借用响应，所以如果您还想在调试时重用其 cookie 或打印其正文，请将其绑定到变量：
+对于自定义断言，直接使用`status()`、`header(name)`、`cookie(name)`、`bytes()`、`text()`和`json()`检查响应。使用`bytes()`进行二进制下载，因为`text()`替换了无效的 UTF-8。
+
+因为每个断言都会借用响应，所以如果你还想在调试时重用其 cookie 或打印其正文，请将其绑定到变量：
 
 ```rust
 let response = app.get("/posts").await;
@@ -550,7 +555,7 @@ Cargo抑制通过测试的输出，除非您通过`-- --nocapture`到`cargo test
 <a name="testing-json-apis"></a>
 ## 测试 JSON API
 
-`assert_json`从响应 JSON 的根开始执行部分匹配。将结构镜像到您关心的字段，Laravel 会忽略对象上的任何额外键（例如`id`、`email`或`meta`）以及数组中的额外尾随项。数组元素从索引`0`开始按顺序进行比较。
+`assert_json`从响应 JSON 的根开始执行部分匹配。将结构镜像到你关心的字段，并且 Laravel 忽略对象上的任何额外键（`id`，`email`，`meta`）以及数组中的额外尾随项。数组元素从索引`0`开始按顺序进行比较。
 
 例如，如果`/api/users`返回：
 
@@ -583,7 +588,7 @@ async fn users_are_listed(app: Application) {
 }
 ```
 
-当断言失败时，失败消息直接指向第一个不匹配的路径，如`data.1.name`。
+当断言失败时，失败消息直接指向第一个不匹配的路径（例如`data.1.name`）。
 
 要使用点表示法断言单个值，请调用`assert_json_path`；要检查数组的长度，请使用`assert_json_count`或`assert_json_count_at`：
 
@@ -758,9 +763,9 @@ pub fn configure() -> ApplicationBuilder {
 }
 ```
 
-每个测试都会借用该数据库的一个编号副本，例如`laravel_test_1`，其他正在运行的测试不会使用该副本，因此测试是并行运行的。 Laravel 在 PostgreSQL 和 MySQL 上创建副本，因此数据库用户需要创建数据库的权限。
+每个测试都会借用该数据库的一个编号副本（例如`laravel_test_1`），其他正在运行的测试不会使用该副本，因此测试是并行运行的。Laravel 在 PostgreSQL 和 MySQL 上创建副本，因此数据库用户需要有创建数据库的权限。
 
-副本会在测试运行之间保留，因此您的测试不必每次都等待迁移。当您更改应用程序的代码（包括迁移或架构文件）时，Laravel 会重建副本。仅更改您的测试不会。无论如何，要重建副本，例如在编辑迁移读取的文件后，请在运行测试之前触摸源文件：
+副本会在测试运行之间保留，因此你的测试不必每次都等待迁移。当你更改应用的代码（包括迁移或架构文件）时，Laravel 会重建副本。仅更改你的测试不会。无论如何，要重建副本（例如，编辑迁移读取的文件后），请在运行测试之前触摸源文件：
 
 ```shell
 touch src/app.rs && cargo test
@@ -774,7 +779,7 @@ touch src/app.rs && cargo test
 
 如果您的应用程序有数百个迁移，则重建副本可能需要一段时间。为了更快地构建它们，将[压制你的迁移](migrations.md#squashing-migrations)放入模式文件中。 Laravel 将文件加载到每个副本中，然后仅运行您此后添加的迁移。
 
-要为测试提供所需的行，请使用[`create!`](models.md#creating-models)（如[充当用户](#acting-as-a-user)）或[模型工厂](factories.md)创建它们。
+要为测试提供所需的行，请使用[`create!`](models.md#creating-models)（如[充当用户](#acting-as-a-user)所示）或[模型工厂](factories.md)创建它们。
 
 <a name="seeding-the-database"></a>
 ### 为数据库数据填充
@@ -807,7 +812,7 @@ async fn the_archive_lists_every_post(app: Application) -> laravel::Result<()> {
 }
 ```
 
-当大多数测试需要相同的行（例如您的角色）时，请为每个测试数据库数据填充一次。在`src/testing.rs`中调用`seed_once`：
+当大多数测试需要相同的行（例如你的角色）时，请为每个测试数据库播种一次。在`src/testing.rs`中调用`seed_once`：
 
 ```rust
 pub fn configure() -> ApplicationBuilder {
@@ -866,7 +871,7 @@ async fn cancelling_an_import_fails_it(app: Application) {
 
 `null`匹配SQL NULL，数字和布尔值匹配数据库存储的方式。以数据库自带的文本格式写入日期和时间：PostgreSQL 将`timestamptz`写为`2026-10-23 12:00:00+00`，MySQL 将`DATETIME`写为`2026-10-23 12:00:00`。当`assert_database_has`失败时，它会以该格式显示最接近的行。
 
-要读取默认连接以外的连接，请用`connection`命名，如`app.assert_database_count("audits", 1).connection("reporting").await`。
+要读取默认连接以外的连接，请以`connection`：`app.assert_database_count("audits", 1).connection("reporting").await`命名。
 
 您还可以直接在测试中查询模型，并使用`assert_eq!`和`assert!`等标准断言检查其字段，这在验证枚举、日期或计算值时通常更清晰：
 
@@ -880,7 +885,7 @@ assert!(import.failed_at.is_some());
 <a name="fakes"></a>
 ## 测试替身
 
-Laravel 提供了内置的模拟品来拦截调用并记录它们以进行断言，而不是访问外部 API、发送真实的电子邮件或在测试中运行外部进程。每个`fake()`函数返回一个保护句柄，该句柄在被删除之前一直保持活动状态，因此将其绑定到一个变量（例如`let mail = mail::fake();`），而不是用`let _ = ...`丢弃它。
+Laravel 提供内置的模拟对象来拦截调用并记录它们以进行断言，而不是访问外部 API、发送真实的邮件或在测试中运行外部进程。每个假函数都会返回一个保护句柄，该句柄在被删除之前一直保持活动状态，因此将其绑定到变量（`let mail = mail::fake();`），而不是用`let _ = ...`丢弃它。
 
 查看每个子系统的模拟和断言 API 测试指南：
 
@@ -891,6 +896,7 @@ Laravel 提供了内置的模拟品来拦截调用并记录它们以进行断言
 - [HTTP客户端](http-client.md#testing) (`client::fake`)
 - [邮件](mail.md#testing) (`mail::fake`)
 - [通知](notifications.md#testing) (`notification::fake`)
+- [停顿](tasks.md#testing-pauses) (`task::fake_sleep`)
 - [进程](processes.md#testing) (`process::fake`)
 - [队列](queues.md#testing) (`queue::fake`)
 - [SMS](sms.md#testing) (`sms::fake`)
@@ -972,7 +978,7 @@ async fn checkout_charges_the_customer(app: Application) {
 
 请务必在发送任何解决该服务的请求之前交换该服务。
 
-当你的处理函数采用[trait 契约](container.md#trait-contracts)时，例如`Inject<dyn Geocoder>`，你的测试替身可以是一个实现该trait的自己的小结构。保留你自己的`Arc`作为你的断言，并用`swap_as`替换它。这个假地理编码器返回固定坐标并记录它所询问的每个地址，因此测试永远不会调用真正的地理编码服务：
+当你的处理函数采用像`Inject<dyn Geocoder>`这样的[特质契约](container.md#trait-contracts)时，你的模拟对象可以是一个实现该特征的自己的小结构。保留你自己的`Arc`作为你的断言，并用`swap_as`替换它。这个假地理编码器返回固定坐标并记录它所询问的每个地址，因此测试永远不会调用真正的地理编码服务：
 
 ```rust
 use std::sync::{Arc, Mutex};
@@ -1027,9 +1033,9 @@ async fn invitations_expire_after_a_day(app: Application) {
 }
 ```
 
-`travel`取任意单位的跨度，如`25.hours()`或`1.month()`。在它运行之后，应用程序的时间保持静止，直到您调用`travel_back`。您还可以调用这些方法：
+`travel`采用任意单位的跨度（例如`25.hours()`或`1.month()`）。在它运行之后，应用的时间保持静止，直到你调用`travel_back`。你还可以调用这些方法：
 
-- `travel_to(time)`旅行到某个时间，例如`ZonedDateTime`或`Timestamp`。
+- `travel_to(time)`前往特定时间，如`ZonedDateTime`或`Timestamp`。
 - `freeze_time()`时间停止在原处。
 - `freeze_second()`在当前秒开始时停止时间，因此您的测试的时间与数据库存储到第二秒的时间进行比较完全匹配。
 - `travel_back()`回到现在。

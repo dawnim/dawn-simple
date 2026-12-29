@@ -32,8 +32,10 @@
 
 ```go
 user := client.Create(factories.User)
-posts := client.CreateMany(3, factories.Post.For("user", user))
+posts := client.CreateMany(3, factories.Post.For(user))
 ```
+
+`For(user)`将所有三个帖子都授予同一用户。如果帖子属于同时作为作者和编辑者的用户，请按名称选择关系，如`factories.Post.For(user, "author")`中所示。
 
 新应用程序包括`database/factories/user.go`中`User`模型的工厂：
 
@@ -73,14 +75,14 @@ func Unverified(_ *factory.Faker, user *models.User) {
 <a name="where-factories-live"></a>
 ### 工厂文件的位置
 
-将每个模型的工厂及其状态保存在`database/factories`中，保存在以模型命名的文件中，例如`database/factories/post.go`。目录中的每个文件都属于`factories`包，因此测试和数据填充器导入`app/database/factories`一次并按名称到达每个工厂，例如`factories.Post`。
+将每个模型的工厂及其状态保存在以模型命名的文件（例如`database/factories/post.go`）中的`database/factories`中。目录中的每个文件都属于`factories`包，因此测试和播种器导入`app/database/factories`一次并按名称到达每个工厂，如`factories.Post`。
 
 定义设置数据库中没有默认值的每一列。省略数据库和`model.Create`填写的 ID 和时间戳，以及您标记为`db:",default"`的任何列。当您将必需的列添加到模型中时，也将其添加到模型的工厂中，以便使用工厂的测试保持通过。
 
 <a name="parents-in-a-factory"></a>
 ### 在工厂中创建父模型
 
-帖子属于用户，因此帖子工厂创建的每个帖子都需要一个用户。例如，这里有一个用于`Post`模型的工厂，就像[模型关系指南](model-relationships.md#belongs-to)中的模型一样，它有一个`UserID`列，一个可能为NULL的`PublishedAt`列，以及一个标记为`model:"belongs_to"`的`User`字段。以`For("user", User)`结尾的工厂为每个帖子提供了自己的用户：
+帖子属于用户，因此帖子工厂创建的每个帖子都需要一个用户。例如，这里有一个用于`Post`模型的工厂，就像[模型关系指南](model-relationships.md#belongs-to)中的模型一样，它有一个`UserID`列，一个可能为 NULL 的`PublishedAt`列，以及一个标记为`model:"belongs_to"`的`User`字段。以`For(User)`结尾的工厂为每个帖子提供了自己的用户：
 
 ```go
 // database/factories/post.go
@@ -95,12 +97,12 @@ import (
 // Post makes a draft post, with a user of its own.
 var Post = factory.New(func(fake *factory.Faker) models.Post {
 	return models.Post{Title: fake.Sentence()}
-}).For("user", User)
+}).For(User)
 ```
 
 工厂在插入每个帖子之前，会在同一事务中创建一个具有`User`工厂的用户，设置帖子的`user_id`，并将该用户放入帖子的`User`字段中。每当调用者通过稍后的[`For`](#belongs-to)、[`Has`](#has-one-and-has-many)或设置`UserID`的状态提供用户本身时，Laravel 就会完全跳过`User`工厂。
 
-[`morph_to`](model-relationships.md#polymorphic-relationships)关系也接受工厂，因此评论的工厂可能以`For("commentable", Post)`结尾，而调用`For("commentable", video)`的测试会将评论附加到视频中。
+[`morph_to`](model-relationships.md#polymorphic-relationships)关系也接受工厂，因此评论的工厂可能以`For(Post)`结尾，而调用`For(video)`的测试会将评论附加到视频中。
 
 <a name="factory-states"></a>
 ### 工厂状态
@@ -124,7 +126,7 @@ func Scheduled(fake *factory.Faker, post *models.Post) {
 post := client.Create(factories.Post.State(factories.Published))
 ```
 
-如果状态需要调用者提供一个值（例如帖子标题），请编写一个接受该值并返回状态的函数：
+如果某个状态需要调用者提供一个值（例如帖子的标题），请编写一个接受该值并返回状态的函数：
 
 ```go
 // database/factories/post.go
@@ -135,7 +137,7 @@ func Titled(title string) func(*factory.Faker, *models.Post) {
 }
 ```
 
-然后将返回的状态传递给`State`，就像传递其他状态一样，例如`factories.Post.State(factories.Titled("Hello"))`。
+然后将返回的状态传递给`State`，就像传递任何其他状态一样：`factories.Post.State(factories.Titled("Hello"))`。
 
 工厂的方法返回一个新工厂，并使您调用它们的工厂保持不变。如果多个测试使用相同的变体，您可以调用`State`一次并将新工厂保留在变量中：
 
@@ -176,7 +178,7 @@ import (
 )
 
 func users(ctx context.Context) error {
-	_, err := factories.User.Has("posts", 3, factories.Post).CreateMany(ctx, 10)
+	_, err := factories.User.Has(3, factories.Post).CreateMany(ctx, 10)
 
 	return err
 }
@@ -190,7 +192,7 @@ func users(ctx context.Context) error {
 <a name="overriding-columns"></a>
 ### 覆盖列
 
-要为一次调用设置特定列（例如测试在其个人资料页面上检查的用户名），请在工厂后传递一个函数文字。该函数在工厂状态运行后接收模型，编译器检查每个字段的名称和类型：
+要为一次调用设置特定列（例如，测试在其个人资料页面上检查的用户名），请在工厂之后传递一个函数文字。该函数在工厂状态运行后接收模型，编译器检查每个字段的名称和类型：
 
 ```go
 taylor := client.Create(factories.User, func(u *models.User) {
@@ -202,7 +204,7 @@ taylor := client.Create(factories.User, func(u *models.User) {
 您可以将覆盖与[`Has`](#has-one-and-has-many)结合起来，同时创建相关模型：
 
 ```go
-user := client.Create(factories.User.Has("posts", 3, factories.Post), func(u *models.User) {
+user := client.Create(factories.User.Has(3, factories.Post), func(u *models.User) {
 	u.Name = "Taylor"
 })
 ```
@@ -236,33 +238,33 @@ users := client.CreateMany(10, factories.User.Sequence(func(_ *factory.Faker, us
 <a name="factory-relationships"></a>
 ## 工厂关系
 
-大多数测试需要相关行，例如具有一些帖子的用户或带有标签的帖子。工厂的关系方法创建这些行以及模型。每个方法都采用蛇形命名法中的关系字段名称，如`model.Load`，例如`User`为`"user"`，`Posts`为`"posts"`。如果模型没有该名称的关系，或者关系类型错误，则该方法会出现panic，并显示一条指定修复程序的消息，因此使用工厂的第一个测试会发现错误。
+大多数测试需要相关行，例如具有一些帖子的用户或带有标签的帖子。`For`、`Has`、`HasOne`、`HasWith`从你传递的模型或工厂推断关系。如果有多个关系匹配，Laravel 会触发 panic 并列出他们的名字。使用蛇形命名法传递关联名称作为选择一个的最后一个参数。
 
 <a name="has-one-and-has-many"></a>
 ### 一对一与一对多
 
-使用`Has`通过`has_one`或`has_many`关系为每个模型创建相关的子模型。传递`Has`关系，创建多少个孩子，以及他们的工厂：
+使用`Has`为每个模型创建相关的子模型。传递子模型的数量和他们的工厂。例如，`factories.User.Has(3, factories.Post, "posts")`每个用户创建三个帖子。如果只有一个可写关系持有帖子，则可以省略名称：
 
 ```go
-user := client.Create(factories.User.Has("posts", 3, factories.Post.State(factories.Published)))
+user := client.Create(factories.User.Has(3, factories.Post.State(factories.Published)))
 
 fmt.Println(len(user.Posts)) // 3
 ```
 
-Laravel 将每个子级的外键设置为新父级的 ID，因此 post 工厂自己的`For("user", User)`不会创建另一个用户。返回的模型保存了工厂编写的关系，因此`user.Posts`保存了三个帖子，每个帖子的`User`保存了新用户，无需额外查询。通过`morph_one`或`morph_many`关系创建的子项也会获得其类型列和`morph_to`字段集。你可以嵌套`Has`个调用来构建多级树：
+Laravel 将每个子级的外键设置为新父级的 ID，因此帖子工厂自己的`For(User)`不会创建另一个用户。返回的模型保存了工厂编写的关系，因此`user.Posts`保存了三个帖子，每个帖子的`User`保存了新用户，无需额外查询。通过`morph_one`或`morph_many`关系创建的子项也会获得其类型列和`morph_to`字段集。你可以嵌套`Has`调用来构建多级树：
 
 ```go
 users := client.CreateMany(5, factories.User.Has(
-	"posts", 3, factories.Post.Has("comments", 2, factories.Comment),
+	3, factories.Post.Has(2, factories.Comment),
 ))
 ```
 
 这会在一笔事务中创建 5 个用户、15 个帖子和 30 条评论。
 
-因为[`has_one`](model-relationships.md#has-one-and-has-many)关系保存单个模型，例如用户的`Profile *Profile`字段，所以使用`HasOne`：
+要通过`has_one`关系创建单个配置文件，请使用`HasOne`。你可以明确地命名这种关系，如`factories.User.HasOne(factories.Profile, "profile")`，或者让 Laravel 推断它：
 
 ```go
-user := client.Create(factories.User.HasOne("profile", factories.Profile))
+user := client.Create(factories.User.HasOne(factories.Profile))
 ```
 
 <a name="belongs-to"></a>
@@ -273,21 +275,21 @@ user := client.Create(factories.User.HasOne("profile", factories.Profile))
 ```go
 user := client.Create(factories.User)
 
-posts := client.CreateMany(3, factories.Post.For("user", user))
+posts := client.CreateMany(3, factories.Post.For(user))
 
-posts = client.CreateMany(3, factories.Post.For("user", factories.User.State(factories.Unverified)))
+posts = client.CreateMany(3, factories.Post.For(factories.User.State(factories.Unverified)))
 ```
 
-第一次调用将所有三个帖子都发送给`user`。第二个调用为每个帖子创建一个未经验证的用户。在这两个调用中，`Post`工厂中的`For("user", User)`不会运行，因为稍后对同一关系的`For`会替换它。要为多个模型提供一个新的父模型，请首先创建父模型并传递模型，就像第一次调用一样。
+第一次调用将所有三个帖子都发送给`user`。第二次调用为每个帖子创建一个未经验证的用户。在这两次调用中，`Post`工厂中的`For(User)`不会运行，因为稍后对同一关系的`For`会替换它。要为多个模型提供一个新的父模型，请首先创建父模型并传递模型，就像第一次调用一样。
 
 `For`还接受[`morph_to`](model-relationships.md#polymorphic-relationships)关系，以及实现该关系接口的模型或任何模型的工厂。 `For`设置type列和key：
 
 ```go
 video := client.Create(factories.Video)
 
-comments := client.CreateMany(3, factories.Comment.For("commentable", video))
+comments := client.CreateMany(3, factories.Comment.For(video))
 
-comments = client.CreateMany(3, factories.Comment.For("commentable", factories.Post))
+comments = client.CreateMany(3, factories.Comment.For(factories.Post))
 ```
 
 第一个调用将所有三个评论放在`video`上，第二个调用为每个评论创建一个帖子。 `For`当你传递一个 ID 为零的模型时会发生panic，因为尚不存在的模型不能成为父模型。首先创建模型，或者传递它的工厂。
@@ -295,30 +297,36 @@ comments = client.CreateMany(3, factories.Comment.For("commentable", factories.P
 <a name="belongs-to-many"></a>
 ### 多对多关联
 
-通过`belongs_to_many`关系，`Has`创建新的相关模型并用中间表记录链接每个模型。要链接已经存在的模型，请将模型（或其密钥）传递给`Attach`：
+通过`belongs_to_many`关系，`Has`创建新的关联模型并用连接行链接每个模型。要链接已经存在的模型，请将它们传递给`Attach`：
 
 ```go
-post := client.Create(factories.Post.Has("tags", 3, factories.Tag))
+post := client.Create(factories.Post.Has(3, factories.Tag))
 
 tags := client.CreateMany(3, factories.Tag)
 
-posts := client.CreateMany(5, factories.Post.Attach("tags", tags[0], tags[1], tags[2]))
+posts := client.CreateMany(5, factories.Post.Attach(tags...))
 ```
 
-第二个调用将相同的三个标签链接到五个帖子中的每一个，并且每个返回的帖子都包含其标签。要在连接表上设置额外的列，例如是否将标签固定到帖子，请使用`HasWith`，它采用一个函数，该函数通过相关模型的从零开始的索引返回每个中间表记录的值。在此示例中，第一个标签已固定，第二个标签未固定：
+第二次调用将相同的三个标签链接到五个帖子中的每一个，并且每个返回的帖子都包含其标签。如果你有 ID 或多个关系持有标签，请用`factories.Post.AttachTo("tags", ids...)`或`factories.Post.AttachTo("tags", tags...)`命名关系。
+
+要在连接表上设置额外的列，例如是否将标签固定到帖子，请使用`HasWith`，它采用一个函数，该函数通过关联模型的从零开始的索引返回每个连接行的值。在此示例中，第一个标签已固定，第二个标签未固定：
 
 ```go
-post := client.Create(factories.Post.HasWith("tags", 2, factories.Tag, func(i int) db.Values {
+pinned := func(i int) db.Values {
 	return db.Values{"pinned": i == 0}
-}))
+}
+
+post := client.Create(factories.Post.HasWith(2, factories.Tag, pinned))
 ```
 
-要在链接存在的标签时设置中间表记录列，请将每个标签的键的映射传递`AttachWith`到其值，如[`model.AttachWith`](model-relationships.md#writing-join-row-columns)采用：
+如果帖子有多个标签的联接表，则在回调后传递关联名称，如`factories.Post.HasWith(2, factories.Tag, pinned, "tags")`。
+
+要为现有标签设置连接行列，请将`AttachWith`一个映射从每个标签传递到其值。与[`model.AttachWith`](model-relationships.md#writing-join-row-columns)一样，如果使用 ID 作为键，则最后传递名称：
 
 ```go
-posts := client.CreateMany(5, factories.Post.AttachWith("tags", map[int64]db.Values{
-	tags[0].ID: {"pinned": true},
-	tags[1].ID: {"pinned": false},
+posts := client.CreateMany(5, factories.Post.AttachWith(map[*models.Tag]db.Values{
+	&tags[0]: {"pinned": true},
+	&tags[1]: {"pinned": false},
 }))
 ```
 
@@ -335,7 +343,7 @@ user := client.Create(factories.User)
 comments := client.CreateMany(3, factories.Comment.Recycle(user))
 ```
 
-现在每条评论和每条帖子都属于`user`。 `Recycle`也会到达您传递给`For`的工厂，因此`factories.Comment.For("commentable", factories.PublishedPost).Recycle(user)`会为每个评论创建`user`发布的帖子。你也可以传递`Recycle`一个切片，例如`users`，为每个父代随机选择一个模型。
+现在每条评论和每条帖子都属于`user`。`Recycle`也会到达你传递给`For`的工厂，因此`factories.Comment.For(factories.PublishedPost).Recycle(user)`会为每个评论创建`user`发布的帖子。你也可以传递`Recycle`一个切片（如`users`），为每个父代随机选择一个模型。
 
 <a name="after-creating-callbacks"></a>
 ## 创建后的回调
@@ -350,7 +358,7 @@ var Admin = User.AfterCreating(func(ctx context.Context, user *models.User) erro
 		return err
 	}
 
-	return model.Attach(ctx, user, "roles", role)
+	return model.Attach(ctx, user, role)
 })
 ```
 
@@ -408,7 +416,7 @@ func comments(ctx context.Context) error {
 Email: fake.Unique().Email(),
 ```
 
-当生成的值连续多次重复时，`Unique()`会附加一个数字，例如`ayla.hirthe.2@example.net`，因此永远不会用完。 `Unique().Number(..)`和`Unique().Alphanumeric(..)`无法在不改变值形状的情况下附加数字，因此一旦它们的范围接近耗尽，它们就会触发 panic。请注意，`Unique()`仅跟踪模拟者生成的值，而不是数据库表中已有的行。
+当生成的值连续多次重复时，`Unique()`会附加一个数字（如`ayla.hirthe.2@example.net`），因此它永远不会用完。`Unique().Number(..)`和`Unique().Alphanumeric(..)`无法在不改变值形状的情况下附加数字，因此一旦范围接近耗尽，它们就会触发 panic。请注意，`Unique()`仅跟踪模拟者生成的值，而不是数据库表中已有的行。
 
 <a name="passwords"></a>
 ### 密码
@@ -420,7 +428,7 @@ Email: fake.Unique().Email(),
 
 如果某个模拟值导致测试失败，应能在下次运行时用相同值复现。测试客户端用测试名称作为随机种子初始化模拟数据生成器，因此每次运行同一个测试都会生成相同的数据。
 
-如果您希望在测试之外使用相同的值，例如在构建演示数据库的数据填充器中，请为工厂提供一个带有您自己的`Seed`到`factory.WithFaker`的模拟者：
+如果你希望在测试之外使用相同的值（例如，在构建演示数据库的播种器中），请为工厂提供一个带有你自己的`Seed`到`factory.WithFaker`的模拟者：
 
 ```go
 ctx = factory.WithFaker(ctx, &factory.Faker{Hasher: hash.From(ctx), Seed: 42})
@@ -446,7 +454,7 @@ import (
 func TestUsersCanDeleteTheirPosts(t *testing.T) {
 	client := tests.New(t)
 	user := client.Create(factories.User)
-	post := client.Create(factories.Post.For("user", user))
+	post := client.Create(factories.Post.For(user))
 
 	client.ActingAs(&user).Delete(fmt.Sprintf("/posts/%d", post.ID)).AssertRedirect("/posts")
 

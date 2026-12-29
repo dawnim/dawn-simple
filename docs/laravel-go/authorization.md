@@ -21,7 +21,7 @@
 
 [身份认证](authentication.md)标识当前用户是谁，而授权则确定他们被允许执行哪些操作。例如，在博客应用程序中，任何用户都可以阅读已发布的帖子，而只有其作者可以编辑或删除它。
 
-Laravel 将授权规则组织成策略。策略是一组函数，每个函数对应一种能力（例如更新或删除帖子），每个函数返回一个针对给定用户决定的`auth.Ability`。因为您在检查能力时调用策略函数本身，所以在编译应用程序时会捕获拼写错误的名称或错误类型的记录：
+Laravel 将授权规则组织成策略。策略是一组函数，每个函数对应一种能力（例如，更新或删除帖子），每个函数返回一个为给定用户决定的`auth.Ability`。因为你在检查能力时调用策略函数本身，所以在编译应用时会捕获拼写错误的名称或错误类型的记录：
 
 ```go
 if err := auth.Authorize(r, policies.UpdatePost(&post)); err != nil {
@@ -32,7 +32,7 @@ if err := auth.Authorize(r, policies.UpdatePost(&post)); err != nil {
 <a name="writing-policies"></a>
 ## 撰写策略
 
-将您的策略放入`policies`包中，并为每个模型提供一个自己的文件。每个函数获取决策所需的记录并返回`auth.Ability`。该能力是一个函数，它接收登录用户并返回`nil`以允许该操作，或者返回拒绝以拒绝该操作。
+将你的策略放入`policies`包中，并为每个模型提供一个自己的文件。每个函数获取决策所需的记录并返回`auth.Ability`。该能力是一个函数，它接收上下文和登录用户并返回`nil`以允许该操作，或返回拒绝以拒绝该操作。
 
 例如，假设每个`Post`模型存储其作者的`UserID`。 `policies/post.go`中的该策略仅允许作者更新或删除帖子：
 
@@ -40,19 +40,21 @@ if err := auth.Authorize(r, policies.UpdatePost(&post)); err != nil {
 package policies
 
 import (
+	"context"
+
 	"go.laravel.com/auth"
 
 	"app/models"
 )
 
 func UpdatePost(post *models.Post) auth.Ability[models.User] {
-	return func(user *models.User) error {
+	return func(_ context.Context, user *models.User) error {
 		return auth.Allow(user.ID == post.UserID)
 	}
 }
 
 func DeletePost(post *models.Post) auth.Ability[models.User] {
-	return func(user *models.User) error {
+	return func(_ context.Context, user *models.User) error {
 		return auth.Allow(user.ID == post.UserID)
 	}
 }
@@ -66,13 +68,13 @@ func DeletePost(post *models.Post) auth.Ability[models.User] {
 
 ```go
 func UpdatePost(post *models.Post) auth.Ability[models.User] {
-	return func(user *models.User) error {
+	return func(_ context.Context, user *models.User) error {
 		return auth.Allow(ownsPost(user, post))
 	}
 }
 
 func DeletePost(post *models.Post) auth.Ability[models.User] {
-	return func(user *models.User) error {
+	return func(_ context.Context, user *models.User) error {
 		return auth.Allow(ownsPost(user, post))
 	}
 }
@@ -89,7 +91,7 @@ func ownsPost(user *models.User, post *models.Post) bool {
 
 ```go
 func UpdatePost(post *models.Post) auth.Ability[models.User] {
-	return func(user *models.User) error {
+	return func(_ context.Context, user *models.User) error {
 		if user.ID != post.UserID {
 			return auth.Deny("You do not own this post.")
 		}
@@ -99,11 +101,11 @@ func UpdatePost(post *models.Post) auth.Ability[models.User] {
 }
 ```
 
-当您想对未经授权的用户隐藏是否存在记录时，例如另一个团队的私人项目，请返回`auth.DenyAsNotFound()`，它会返回`404`状态而不是`403`：
+当你想对未经授权的用户（比如另一个团队的私人项目）隐藏是否存在记录时，返回`auth.DenyAsNotFound()`，它会返回`404`状态而不是`403`：
 
 ```go
 func ViewProject(project *models.Project) auth.Ability[models.User] {
-	return func(user *models.User) error {
+	return func(_ context.Context, user *models.User) error {
 		if user.TeamID != project.TeamID {
 			return auth.DenyAsNotFound()
 		}
@@ -113,7 +115,7 @@ func ViewProject(project *models.Project) auth.Ability[models.User] {
 }
 ```
 
-如果您需要完全不同的 HTTP 状态代码，请调用`auth.DenyWithStatus`，它会以该状态代码及其标准文本进行响应，例如`401`表示“未授权”：
+如果你需要完全不同的 HTTP 状态代码，请调用`auth.DenyWithStatus`，它会以该状态代码及其标准文本进行响应（例如`401`的“未经授权”）：
 
 ```go
 return auth.DenyWithStatus(401)
@@ -126,25 +128,27 @@ return auth.DenyWithStatus(401)
 
 ```go
 func CreatePost() auth.Ability[models.User] {
-	return func(user *models.User) error {
+	return func(_ context.Context, user *models.User) error {
 		return auth.Allow(user.EmailVerifiedAt != nil)
 	}
 }
 ```
 
-不涉及特定模型的功能（例如查看管理仪表板）位于其自己的文件中，例如`policies/admin.go`。例如，假设您的用户有一个`IsAdmin`字段：
+不涉及特定模型的功能（例如查看管理控制台）将放入其自己的文件中（例如`policies/admin.go`）。例如，假设你的用户有一个`IsAdmin`字段：
 
 ```go
 package policies
 
 import (
+	"context"
+
 	"go.laravel.com/auth"
 
 	"app/models"
 )
 
 func ViewAdminDashboard() auth.Ability[models.User] {
-	return func(user *models.User) error {
+	return func(_ context.Context, user *models.User) error {
 		return auth.Allow(user.IsAdmin)
 	}
 }
@@ -157,7 +161,7 @@ func ViewAdminDashboard() auth.Ability[models.User] {
 
 ```go
 func ViewPost(post *models.Post) auth.GuestAbility[models.User] {
-	return func(user *models.User) error {
+	return func(_ context.Context, user *models.User) error {
 		return auth.Allow(post.Published || user != nil && user.ID == post.UserID)
 	}
 }
@@ -170,17 +174,17 @@ func ViewPost(post *models.Post) auth.GuestAbility[models.User] {
 
 ```go
 func orAdmin(ability auth.Ability[models.User]) auth.Ability[models.User] {
-	return func(user *models.User) error {
+	return func(ctx context.Context, user *models.User) error {
 		if user.IsAdmin {
 			return nil
 		}
 
-		return ability(user)
+		return ability(ctx, user)
 	}
 }
 
 func UpdatePost(post *models.Post) auth.Ability[models.User] {
-	return orAdmin(func(user *models.User) error {
+	return orAdmin(func(_ context.Context, user *models.User) error {
 		return auth.Allow(user.ID == post.UserID)
 	})
 }
@@ -189,7 +193,7 @@ func UpdatePost(post *models.Post) auth.Ability[models.User] {
 包装器在其包装的功能之前运行，并以以下三种方式之一进行决定：
 
 - 返回`nil`立即授予权限，而不运行包装的能力。
-- 返回拒绝，例如暂停用户的`auth.Deny("Your account is suspended.")`，会立即拒绝权限。
+- 返回拒绝（例如暂停用户的`auth.Deny("Your account is suspended.")`）会立即拒绝权限。
 - 调用包裹的异能让它自行决定。
 
 因为 Laravel 在`auth.Ability`运行之前拒绝访客，所以`orAdmin`永远不会收到`nil`用户。 `auth.GuestAbility`需要一个自己的包装器来首先检查`nil`。
@@ -198,7 +202,7 @@ func UpdatePost(post *models.Post) auth.Ability[models.User] {
 
 ```go
 func ForceDeletePost(post *models.Post) auth.Ability[models.User] {
-	return func(user *models.User) error {
+	return func(_ context.Context, user *models.User) error {
 		return auth.Allow(user.ID == post.UserID)
 	}
 }
@@ -207,7 +211,7 @@ func ForceDeletePost(post *models.Post) auth.Ability[models.User] {
 <a name="abilities-that-query-the-database"></a>
 ### 需要查询数据库的授权规则
 
-当授权检查需要查询数据库时，将`context.Context`作为策略函数的第一个参数并用它运行查询。例如，此策略允许作者仅在没有评论的情况下删除帖子：
+因为每个能力都会收到请求的`context.Context`，所以策略可以查询数据库、读取时钟或调用应用的服务，而无需更改其构造函数签名。例如，此策略允许作者仅在没有评论的情况下删除帖子：
 
 ```go
 package policies
@@ -221,13 +225,13 @@ import (
 	"app/models"
 )
 
-func DeletePost(ctx context.Context, post *models.Post) auth.Ability[models.User] {
-	return func(user *models.User) error {
+func DeletePost(post *models.Post) auth.Ability[models.User] {
+	return func(ctx context.Context, user *models.User) error {
 		if user.ID != post.UserID {
 			return auth.Deny("You do not own this post.")
 		}
 
-		commented, err := model.Query[models.Comment]().Where("post_id", "=", post.ID).Exists(ctx)
+		commented, err := model.Query[models.Comment]().WhereEq("post_id", post.ID).Exists(ctx)
 		if err != nil {
 			return err
 		}
@@ -241,7 +245,7 @@ func DeletePost(ctx context.Context, post *models.Post) auth.Ability[models.User
 }
 ```
 
-处理函数将`r`作为上下文传递，如`policies.DeletePost(r, &post)`中所示。如果该功能返回的错误不是拒绝，例如来自失败的数据库查询，Laravel 会因`500`服务器错误而使请求失败，而不是将其视为授权拒绝。
+调用者检查它的方式与任何其他策略相同，用`auth.Authorize(r, policies.DeletePost(&post))`。如果该功能返回不是拒绝的错误，例如失败的数据库查询，则 Laravel 使请求失败并出现`500`服务器错误，而不是将其视为授权拒绝。
 
 <a name="checking-abilities"></a>
 ## 检查权限
@@ -264,7 +268,7 @@ import (
 )
 
 func Edit(r *web.Request) *web.Response {
-	post, err := model.FromRoute[models.Post](r, "post")
+	post, err := model.FromRoute[models.Post](r)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -277,7 +281,7 @@ func Edit(r *web.Request) *web.Response {
 }
 
 func Show(r *web.Request) *web.Response {
-	post, err := model.FromRoute[models.Post](r, "post")
+	post, err := model.FromRoute[models.Post](r)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -291,7 +295,7 @@ func Show(r *web.Request) *web.Response {
 }
 ```
 
-当用户可以采取行动时，`auth.Authorize`返回`nil`，否则返回拒绝，因此将其错误传递给`web.Fail`，以[拒绝的状态和消息](#denying-with-a-message)响应。 `auth.Can`返回`bool`，这样您就可以自己分支，并且仅在失败时返回错误，例如失败的查询，而不会在拒绝时返回错误。
+当用户可以采取行动时，`auth.Authorize`返回`nil`，否则返回拒绝，因此将其错误传递给`web.Fail`，以[拒绝的状态和消息](#denying-with-a-message)响应。`auth.Can`返回`bool`，这样你就可以自己分支，并且仅在意外失败（例如失败的查询）时返回错误，而不会在拒绝时返回错误。
 
 对于不记录的能力，例如`CreatePost`，调用不带参数的策略函数：
 
@@ -305,7 +309,7 @@ func Create(r *web.Request) *web.Response {
 }
 ```
 
-这两个函数都从上下文中读取用户，就像[`auth.User`](authentication.md#retrieving-the-logged-in-user)一样，因此它们在客人可能访问的路由上的工作方式相同。客人从`auth.Authorize`中获得`403`，从`auth.Can`中获得`false`，除非该能力是[`GuestAbility`](#guests)。您的处理函数调用的函数也可以使用它接收到的`ctx`来检查能力，如`auth.Authorize(ctx, policies.UpdatePost(&post))`中所示。
+这两个函数都从上下文中读取用户，就像[`auth.User`](authentication.md#retrieving-the-logged-in-user)一样，因此它们在客人可能访问的路由上的工作方式相同。客人从`auth.Authorize`中获得`403`，从`auth.Can`中获得`false`，除非该能力是[`GuestAbility`](#guests)。你的处理函数调用的函数也可以用它收到的`ctx`来检查能力：`auth.Authorize(ctx, policies.UpdatePost(&post))`。
 
 <a name="passing-more-arguments"></a>
 ### 传递更多参数
@@ -314,7 +318,7 @@ func Create(r *web.Request) *web.Response {
 
 ```go
 func MovePost(post *models.Post, category *models.Category) auth.Ability[models.User] {
-	return func(user *models.User) error {
+	return func(_ context.Context, user *models.User) error {
 		return auth.Allow(user.ID == post.UserID && !category.Locked)
 	}
 }
@@ -352,7 +356,7 @@ type UpdatePost struct {
 }
 
 func (UpdatePost) Authorize(r *web.Request) error {
-	post, err := model.FromRoute[models.Post](r, "post")
+	post, err := model.FromRoute[models.Post](r)
 	if err != nil {
 		return err
 	}
@@ -385,22 +389,22 @@ func Update(r *web.Request) *web.Response {
 
 ```go
 func CreateProject() auth.Ability[models.Team] {
-	return func(team *models.Team) error {
+	return func(_ context.Context, team *models.Team) error {
 		return auth.Allow(team.ProjectsCount < team.ProjectLimit)
 	}
 }
 ```
 
-`auth.Authorize`和`auth.Can`只检查已登录的用户，因此要检查团队，请使用该团队调用能力。该能力返回其拒绝，并以`403`及其消息进行响应，例如在路由`/teams/{team}/projects`的处理函数中：
+`auth.Authorize`和`auth.Can`只检查登录用户，因此要检查团队，请传递给`auth.AuthorizeFor`。它返回该能力的拒绝，并以`403`及其消息进行响应，并以访客身份处理`nil`主体。这是路由`/teams/{team}/projects`的处理函数：
 
 ```go
 func Store(r *web.Request) *web.Response {
-	team, err := model.FromRoute[models.Team](r, "team")
+	team, err := model.FromRoute[models.Team](r)
 	if err != nil {
 		return web.Fail(err)
 	}
 
-	if err := policies.CreateProject()(&team); err != nil {
+	if err := auth.AuthorizeFor(r, &team, policies.CreateProject()); err != nil {
 		return web.Fail(err)
 	}
 
@@ -408,13 +412,13 @@ func Store(r *web.Request) *web.Response {
 }
 ```
 
-您也可以致电`auth.AuthorizeFor(&team, policies.CreateProject())`来获得相同的拒绝错误（以访客身份处理`nil`主题），或者如果您希望获得`bool`，则致电`auth.Allows(&team, policies.CreateProject())`。两者还检查登录用户以外的用户，例如团队的每个成员。
+如果你希望获得`bool`，请调用`auth.Allows(r, &team, policies.CreateProject())`。两者还检查登录用户以外的用户，例如团队的每个成员。
 
-处理函数外部的代码通过调用该用户的功能来检查作为参数接收的用户，就像上面的处理函数与团队一起调用它一样。然后检查在任务或命令以及处理函数中进行：
+处理函数外部的代码也会使用`auth.AuthorizeFor`检查它接收到的作为参数的用户。然后检查在任务或命令以及处理函数中进行：
 
 ```go
 func Publish(ctx context.Context, author *models.User, post *models.Post) error {
-	if err := policies.UpdatePost(post)(author); err != nil {
+	if err := auth.AuthorizeFor(ctx, author, policies.UpdatePost(post)); err != nil {
 		return err
 	}
 
@@ -441,28 +445,19 @@ func Publish(ctx context.Context, author *models.User, post *models.Post) error 
 <a name="sharing-abilities-with-inertia"></a>
 ### 使用 Inertia
 
-使用[Inertia](inertia.md)，检查处理函数中的能力并将结果作为属性传递：
+要仅显示用户可以使用的按钮，请将每个能力的`Allowed`方法作为[懒惰 Inertia 道具](inertia.md#lazy-deferred-and-other-props)传递。Inertia 仅在页面请求 prop 时调用该方法，因此`post`的部分重新加载会跳过这两项检查：
 
 ```go
 func Show(r *web.Request) *web.Response {
-	post, err := model.FromRoute[models.Post](r, "post")
-	if err != nil {
-		return web.Fail(err)
-	}
-
-	canUpdate, err := auth.Can(r, policies.UpdatePost(&post))
-	if err != nil {
-		return web.Fail(err)
-	}
-
-	canDelete, err := auth.Can(r, policies.DeletePost(&post))
+	post, err := model.FromRoute[models.Post](r)
 	if err != nil {
 		return web.Fail(err)
 	}
 
 	return inertia.Render("Posts/Show", inertia.Props{
-		"post": post,
-		"can":  map[string]bool{"update": canUpdate, "delete": canDelete},
+		"post":       post,
+		"can.update": policies.UpdatePost(&post).Allowed,
+		"can.delete": policies.DeletePost(&post).Allowed,
 	})
 }
 ```
@@ -471,15 +466,10 @@ func Show(r *web.Request) *web.Response {
 
 ```go
 func share(r *web.Request) (inertia.Props, error) {
-	canCreatePosts, err := auth.Can(r, policies.CreatePost())
-	if err != nil {
-		return nil, err
-	}
-
 	return inertia.Props{
 		"name":                         config.From(r).App.Name,
 		"auth.user":                    models.CurrentUser(r),
-		"auth.permissions.post.create": canCreatePosts,
+		"auth.permissions.post.create": policies.CreatePost().Allowed,
 	}, nil
 }
 ```
@@ -526,4 +516,4 @@ func TestOnlyTheAuthorMayUpdateAPost(t *testing.T) {
 }
 ```
 
-能力是一个普通的函数，因此单元测试也可以直接使用您在测试中构建的记录来调用它，如`policies.UpdatePost(&post)(&user)`。像`orAdmin`这样的包装器也在直接调用中运行。
+能力是一个普通的函数，因此单元测试也可以直接使用你在测试中构建的记录来调用它（`policies.UpdatePost(&post)(t.Context(), &user)`）。像`orAdmin`这样的包装器也在直接调用中运行。

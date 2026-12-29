@@ -55,7 +55,7 @@ pub async fn store(Valid(input): Valid<NewPost>) -> laravel::Result<Redirect> {
 
 每个处理函数只接受它需要的参数，Laravel 在请求到来时提供它们：
 
-- `show`接[发布路由的 URI 名称](models.md#route-model-binding)，如42号接`/posts/42`。如果没有帖子具有该 ID，Laravel 将响应`404`页面，并且`show`永远不会运行。
+- `show`接收[路由 URI 指定的文章](models.md#route-model-binding)，例如`/posts/42`对应 ID 为 42 的文章。如果找不到该文章，Laravel 会返回`404`页面，不会执行`show`。
 - `store`在[已验证](validation.md)之后获取表单的输入。如果输入无效，Laravel 会将用户发送回带有错误的表单。否则，`store`创建帖子并重定向到新帖子的页面。
 
 每个处理函数返回`laravel::Result`，因此它可以在任何错误上使用`?`。当处理函数返回错误时，Laravel [渲染](errors.md)将错误作为响应，例如错误页面。
@@ -69,7 +69,7 @@ pub mod posts;
 <a name="handlers-and-routes"></a>
 ### 处理函数和路由
 
-编写完处理函数后，在路由文件中为其指定一条路由，例如`src/routes/web.rs`。当请求与路由的 URI 匹配时，Laravel 会根据请求构建处理函数的参数并调用处理函数：
+编写完处理函数后，在路由文件中将路由指向它，例如`src/routes/web.rs`。当请求与路由的 URI 匹配时，Laravel 根据请求构建处理函数的参数并调用处理函数：
 
 ```rust
 use laravel::prelude::*;
@@ -83,9 +83,9 @@ pub fn routes(route: &mut Router) {
 }
 ```
 
-由于每个路由都由其处理函数标识，因此您可以通过命名其处理函数来链接到路由。例如，`route!(posts::show, &post)?`返回帖子的URL，例如`http://example.com/posts/42`。要了解更多信息，请查看路由指南的[链接到路由](routing.md#routes-are-identified-by-their-handlers)部分。
+由于每个路由都由其处理函数标识，因此你可以通过命名其处理函数来链接到路由。例如，`route!(posts::show, &post)?`返回帖子的 URL (`http://example.com/posts/42`)。要了解更多信息，请查看路由指南的[链接到路由](routing.md#routes-are-identified-by-their-handlers)部分。
 
-某些处理函数应仅针对某些用户运行，例如创建帖子的处理函数，只有登录用户才能访问。要在处理函数运行之前检查请求，请将[中间件](middleware.md)附加到处理函数的路由中。例如，`Authenticate`将访客重定向到您的登录页面：
+一些处理函数应该只为某些用户运行；例如，只有登录用户才能创建帖子。要在处理函数运行之前检查请求，请将[中间件](middleware.md)附加到处理函数的路由中。例如，`Authenticate`将访客重定向到你的登录页面：
 
 ```rust
 use laravel::auth::Authenticate;
@@ -104,7 +104,7 @@ route.post("/posts", posts::store).middleware(Authenticate);
 
 | 论证 | 它是什么 |
 | --- | --- |
-| 一个模型，如`Post` | 以它发现的[路由参数](models.md#route-model-binding)命名的模型。 |
+| 模型（如`Post`） | 以它发现的[路由参数](models.md#route-model-binding)命名的模型。|
 | `Authenticated<User>` | [登录用户](authentication.md#retrieving-the-logged-in-user)。它将访客重定向到您的登录页面。 |
 | `Auth<User>` | [认证](authentication.md)状态，用于登录和注销用户，以及访客也可以看到的页面。 |
 | `Valid<T>` | 请求的输入，[已验证](validation.md)变为`T`。 |

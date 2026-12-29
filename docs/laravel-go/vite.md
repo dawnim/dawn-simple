@@ -6,6 +6,7 @@
 - [处理静态资源](#processing-static-assets)
     - [在 JavaScript 和 CSS 中](#in-javascript-and-css)
     - [在视图中](#in-views)
+- [通过 CDN 提供静态资源](#serving-assets-from-a-cdn)
 - [环境变量](#environment-variables)
 - [内容安全策略](#content-security-policy)
     - [子资源完整性](#subresource-integrity)
@@ -105,6 +106,23 @@ laravel({
 
 当开发服务器运行时，`viteAsset`返回文件的服务器 URL。如果构建没有该文件，例如`assets`之外的文件或自上次构建以来添加的文件，渲染将失败并出现命名该文件的错误。 `viteAsset`不需要请求，因此它也适用于[邮件视图](mail.md#mail-views)和任务渲染的视图。
 
+<a name="serving-assets-from-a-cdn"></a>
+## 通过 CDN 提供静态资源
+
+要从 CDN 为你的 Vite 构建提供服务，请在运行`npm run build`的位置和运行应用的位置设置`ASSET_URL`：
+
+```ini
+ASSET_URL=https://cdn.example.com
+```
+
+然后将`public/build`作为`/build`上传到 CDN，并将清单也保留在你的服务器上。你的页面从 CDN 加载每个文件：
+
+```text
+https://cdn.example.com/build/assets/app-4f2a.js
+```
+
+CDN 必须允许来自你的应用的跨源请求，否则浏览器将无法运行你的脚本。
+
 <a name="environment-variables"></a>
 ## 环境变量
 
@@ -164,7 +182,7 @@ Middleware: func(m *laravel.Middleware, cfg *config.Config) {
 },
 ```
 
-`vite`和`viteReactRefresh`写入的标签现在带有随机数，如`<script type="module" src="/build/assets/app-4f2a.js" nonce="...">`中所示，因此您的页面和Inertia根视图会继续加载其脚本。使用`'strict-dynamic'`，浏览器还会运行您的入口点导入的脚本。
+`vite`和`viteReactRefresh`写入的标签现在带有随机数，如`<script type="module" src="/build/assets/app-4f2a.js" nonce="...">`中所示，因此你的页面和 Inertia 根视图会继续加载其脚本。Laravel 的内置错误页面也将随机数放在其内联样式和脚本上。使用`'strict-dynamic'`，浏览器还会运行你的入口点导入的脚本。
 
 您在视图中编写的脚本也需要随机数，例如布局中的脚本在页面绘制之前应用访问者的深色主题。 `cspNonce`在任意视图下返回请求的nonce：
 

@@ -26,21 +26,22 @@
 
 | 路径 | 它包含什么 |
 | --- | --- |
-| `Cargo.toml` | 您的项目名称、依赖项以及框架的[Cargo 特点](database.md#drivers)，例如数据库驱动程序。 |
-| `build.rs` | 添加迁移时重建应用程序，因为您的迁移会编译到二进制文件中。 |
+| `Cargo.toml` | 你的项目名称、依赖项和[货物特点](database.md#drivers)（包括数据库驱动）。|
+| `build.rs` | 添加新数据库迁移时触发重建的 Cargo 构建脚本。|
 | `.env` | 您的[环境配置](configuration.md#environment-configuration)，例如您的数据库URL和加密密钥。 |
-| `package.json` | 你的前端依赖和npm脚本，例如`npm run dev`。 |
-| `vite.config.ts` | Vite 的配置：它的插件、前端的入口点以及`npm run check`适用的格式和 lint 规则。 |
-| `database/migrations/` | 您的[迁移](migrations.md)，每次更改一个Rust个文件。 |
-| `database/seeders/` | 你的[数据填充器](seeding.md)，用行填充数据库。 |
+| `package.json` | 你的前端依赖项和 npm 脚本（例如`npm run dev`）。|
+| `vite.config.ts` | Vite 的配置，包括插件、前端入口点以及`npm run check`应用的格式和 lint 规则。|
+| `database/migrations/` | 你的申请是[数据库迁移](migrations.md)。|
+| `database/seeders/` | 你的应用的[数据库播种机](seeding.md)用于填充初始或测试数据。|
 | `src/` | 您的申请是[Rust 代码](#the-src-directory)。 |
-| `resources/` | 你的[前端的源码](#the-resources-directory)，比如页面组件和样式。 |
-| `public/` | 您的应用程序按原样使用的文件，例如`favicon.ico`和`public/build/`中的资源。 |
-| `storage/` | [您的应用程序写入的文件](#the-storage-directory)运行时，例如上传和日志。 |
+| `resources/` | 你的[前端源码](#the-resources-directory)，包括页面组件、视图和样式。|
+| `lang/` | 你的[翻译](localization.md)。新应用不包含此目录，因此在添加语言时创建它。|
+| `public/` | 公开提供的静态资源，包括`favicon.ico`和`public/build/`中编译的 Vite 包。|
+| `storage/` | [生成的应用文件](#the-storage-directory)喜欢上传和日志。|
 | `bootstrap/ssr/` | `npm run build:ssr`构建的[服务器端渲染](inertia.md#server-side-rendering)包。 |
 | `tests/` | 你的[测试](#the-tests-directory)。 |
 
-您可以在`Cargo.toml`的`[package]`部分重命名您的项目。不过，保留`[lib]`名称`app`，因为 Laravel 和您的测试通过该名称找到您的代码，如`use app::models::User`中所示。
+你可以在`Cargo.toml`的`[package]`部分重命名你的项目。不过，保留`[lib]`名称`app`，因为 Laravel 和你的测试会在该名称下导入你的代码（例如，`use app::models::User`）。
 
 <a name="the-resources-directory"></a>
 ### `resources`目录
@@ -53,7 +54,6 @@
 | `resources/js/pages/` | 您的[Inertia](inertia.md)页组件。处理函数按名称渲染一个，因此`inertia::render("Welcome", ...)`渲染`Welcome.tsx`。 `Error.tsx`呈现您的应用程序的[错误页面](inertia.md#error-pages)。 |
 | `resources/views/app.html` | [根视图](inertia.md#the-root-view)，每个页面呈现的 HTML 文档。您的另一个[视图](views.md)也位于`resources/views`中。 |
 | `resources/css/app.css` | 您的风格，导入 Tailwind。 |
-| `resources/images/` | 您的页面导入的图像。 Vite 将它们与您的其他资源捆绑在一起。 |
 
 <a name="the-storage-directory"></a>
 ### `storage`目录
@@ -79,7 +79,7 @@
 
 `src/app.rs`配置您的应用程序。它的`configure`功能会注册您的迁移、您的包的[服务提供商](packages.md#service-providers)、您的[认证](authentication.md)守卫、您的路由文件和您的[中间件](middleware.md)。每当您注册新内容时，您都会回到它。
 
-`src/main.rs`运行该配置。如果没有参数，它会为您的应用程序提供服务，并且使用命令名称（例如`laravel migrate`），它会运行[控制台命令](console.md)。
+`src/main.rs`运行该配置。不带任何参数，它为你的应用提供服务，并使用命令名称（如`laravel migrate`），它运行[控制台命令](console.md)。
 
 `src/testing.rs`从相同的`configure`函数开始，因此您的测试运行您发布的应用程序。它调用`for_testing`来读取`.env.testing`或`.env`，应用您的测试环境覆盖，并启用`refresh_database`，这为每个测试提供了自己的数据库。 `#[laravel::test]`调用其`create`函数，因此在那里添加仅测试覆盖，如[配置您的测试](testing.md#configuring-your-tests)所述。
 
@@ -90,7 +90,7 @@
 
 `src/routes`目录存放着你的路由文件。大多数路由属于`web.rs`，其路由以会话、加密cookie、[CSRF保护](csrf.md)和Inertia运行。 `api.rs`中的路由是无状态的，Laravel 在其 URI 中添加`/api`前缀，因此`api.rs`中的`/version`路由在`/api/version`处响应。 `channels.rs`决定谁可以订阅您的私人信息和状态[广播频道](broadcasting.md)。 [路由](routing.md#the-default-route-files)详细介绍了路由文件。
 
-路由指向[处理函数](handlers.md)，`src/http/handlers`中的异步函数将请求转换为响应。为每个资源提供自己的模块，例如`handlers::posts`用于列出、显示和存储帖子的路由。 `src/http/middleware`保存您的[中间件](middleware.md)，包括`HandleInertiaRequests`，每页都有[共享数据](inertia.md#shared-data)，以及您可以替换的示例`#[middleware]`功能。
+路由指向[处理函数](handlers.md)，`src/http/handlers`中的异步函数将请求转换为响应。为每个资源提供自己的模块，例如`handlers::posts`用于列出、显示和存储帖子的路由。`src/http/middleware`保存你的[中间件](middleware.md)，包括`HandleInertiaRequests`，每页都有[共享数据](inertia.md#shared-data)，以及你可以替换的示例`#[middleware]`功能。
 
 <a name="models"></a>
 ### 模型
@@ -100,7 +100,7 @@
 <a name="config-files"></a>
 ### 配置文件
 
-`src/config`目录保存着你的[配置文件](configuration.md#config-files)。大多数设置来自您的`.env`文件，因此新应用程序只有三个：`database.rs`用于您的数据库连接，`cors.rs`用于[跨域请求](routing.md#cors)，`services.rs`用于[你自己的部分](configuration.md#your-own-config-sections)，例如您的Sentry DSN。当您需要更改环境变量无法表达的内容时，例如添加缓存存储，您可以在此处添加文件。
+`src/config`目录保存着你的[配置文件](configuration.md#config-files)。大多数设置来自你的`.env`文件，因此新应用只有三个：`database.rs`用于你的数据库连接，`cors.rs`用于[跨域请求](routing.md#cors)，`services.rs`用于[你自己的部分](configuration.md#your-own-config-sections)，就像你的 Sentry DSN 一样。当你需要更改环境变量无法表达的内容（例如，添加缓存存储）时，你可以在这里添加文件。
 
 <a name="console-commands-and-the-schedule"></a>
 ### 控制台命令和时间表
@@ -112,7 +112,7 @@
 <a name="events-and-listeners"></a>
 ### 事件和监听器
 
-`src/events`目录保存你的[事件](events.md)，描述你的应用程序所做的事情的结构，例如`UserRegistered`。 `src/listeners`目录保存着对其做出响应的`#[listener]`函数。例如，`send_welcome_email`听众可能会向每个新用户发送电子邮件。您的应用程序从`ExampleEvent`和`handle_example`中的每一个开始，以显示它们的形状。
+`src/events`目录保存你的[事件](events.md)，描述你的应用所做的事情的结构（如`UserRegistered`）。`src/listeners`目录保存着对其做出响应的`#[listener]`函数。例如，`send_welcome_email`监听器可能会向每个新用户发送邮件。你的应用从`ExampleEvent`和`handle_example`中的每一个开始，以显示它们的形状。
 
 <a name="adding-your-own-modules"></a>
 ### 添加您自己的模块

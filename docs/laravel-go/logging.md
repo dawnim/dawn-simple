@@ -40,7 +40,7 @@ Laravel 在配置日志记录时读取这些环境变量：
 | --- | --- | --- |
 | `LOG_LEVEL` | 要写入的消息的[水平](#log-levels)，以及可选的每个包覆盖，例如`info,sms=debug` | `info` |
 | `LOG_FORMAT` | [格式](#formats)：`text`或`json` | `text` |
-| `LOG_CHANNEL` | 写入的[渠道](#channels)，如`stderr,daily` | `stderr` |
+| `LOG_CHANNEL` | 要写入的[渠道](#channels)（例如`stderr,daily`） | `stderr` |
 | `LOG_DAILY_LEVEL`, `LOG_STDERR_LEVEL`, `LOG_STDOUT_LEVEL` | 一个[渠道自身水平](#channel-levels-and-formats) | `LOG_LEVEL` |
 | `LOG_DAILY_FORMAT`, `LOG_STDERR_FORMAT`, `LOG_STDOUT_FORMAT` | 一个[频道自己的格式](#channel-levels-and-formats) | `LOG_FORMAT` |
 | `LOG_DAILY_DAYS` | `daily`通道保留多少天的文件，或`0`保留全部文件 | `14` |
@@ -94,7 +94,7 @@ LOG_FORMAT=json
 | --- | --- |
 | `stderr` | 标准错误，进程管理器和容器收集日志。默认。 |
 | `stdout` | 标准输出。 |
-| `daily` | `storage/logs`中每一天的一个文件，如`laravel-2026-11-12.log`。 |
+| `daily` | `storage/logs`中每天的一个文件（如`laravel-2026-11-12.log`）。|
 
 如需一次写入多个通道，请在`LOG_CHANNEL`中用逗号分隔通道名称。
 
@@ -131,7 +131,7 @@ slog.WarnContext(ctx, "The mail provider is slow.")
 slog.ErrorContext(ctx, "The welcome email couldn't be sent.")
 ```
 
-将请求`r`作为处理函数中的上下文传递，并且您的代码在其他地方接收`ctx`。然后，每条消息都会自动包含活动请求、命令或任务的[上下文](#request-context)，因此您无需手动记录请求 ID。没有上下文记录的消息（例如使用`slog.Info`）不会携带它，因此请始终使用名称以`Context`结尾的函数。
+将请求`r`作为处理函数中的上下文传递，并且你的代码在其他地方接收`ctx`。然后，每条消息都会自动包含活动请求、命令或任务的[上下文](#request-context)，因此你无需手动记录请求 ID。没有上下文（例如，带有`slog.Info`）记录的消息不携带它，因此始终使用名称以`Context`结尾的函数。
 
 <a name="structured-fields"></a>
 ### 结构化字段
@@ -174,7 +174,7 @@ func Store(r *web.Request) *web.Response {
 time=2026-11-10T03:53:15.478Z level=INFO msg="Order placed." order=1042 total=4999 request_id=ab42b08da41e7b2ddd21a1bf552b06d7
 ```
 
-要将多个字段嵌套在一个键下，例如客户 ID 和电子邮件地址，请使用`slog.Group`。在`text`格式中，组的名称作为其每个键的前缀，如`customer.id=7`所示：
+要将多个字段嵌套在一个键下（例如客户 ID 和邮箱地址），请使用`slog.Group`。在`text`格式中，组的名称作为其每个键的前缀（`customer.id=7`）：
 
 ```go
 slog.InfoContext(r, "Order placed.",
@@ -273,11 +273,11 @@ LOG_LEVEL=debug
 
 | 留言 | 等级 | 它记录什么 |
 | --- | --- | --- |
-| 方法、路径、状态，如`GET /users/7 200` | `info`本地，`debug`否则 | 每个已完成的请求，包括`status`和`duration_ms`。对[健康路由](routing.md#the-health-route)的请求始终记录在`debug`。 |
+| 方法、路径和状态（例如`GET /users/7 200`） | `info`本地，`debug`否则 | 每个已完成的请求，包括`status`和`duration_ms`。对[健康路由](routing.md#the-health-route)的请求始终记录在`debug`。|
 | `command finished` | `debug` | 每项完成[控制台命令](console.md)，其中`exit_code`和`duration_ms` |
 | 任务或任务的错误 | `error` | 每次尝试失败的[队列任务](queues.md)，包括`attempt`，以及每次失败的[计划任务](scheduling.md) |
 | `a workflow step failed and will be tried again` | `warning` | 每次失败的[工作流程](workflows.md)步尝试将重试，包括`workflow`、`workflow_run`、`step`、`attempt`和`error` |
-| 方法、URL、状态，如`GET https://api.example.com/rates 200` | `debug` | 每个完成[传出请求](http-client.md#logging)，包括`status`或`error`和`duration_ms` |
+| 方法、URL 和状态（例如`GET https://api.example.com/rates 200`） | `debug` | 每个完成[传出请求](http-client.md#logging)，包括`status`或`error`和`duration_ms` |
 | `cache hit`, `cache missed`, `cache written`, `cache forgotten` | `debug` | [缓存](cache.md#logging)读取、写入或删除的每个键 |
 | `mail sent` | `debug` | [邮寄者](mail.md#tracing-and-logging)发送的每封邮件，包括`mailer`、`id`、`mailable` |
 | `SMS sent` | `debug` | 每条短信由[短信](sms.md)个发件人发送，包括`sender`和`id` |
@@ -315,13 +315,15 @@ Logger: slog.New(web.LogHandler(slog.NewJSONHandler(os.Stdout, nil))),
 <a name="sentry"></a>
 ### Sentry
 
-要将错误发送到[Sentry](https://sentry.io)，请将 Sentry 的 Go SDK 及其`slog`处理函数添加到您的应用程序中：
+要将错误和日志发送到[哨兵](https://sentry.io)，请将 Sentry 的 GoSDK、其`slog`处理函数及其 OpenTelemetry 模块添加到你的应用中：
 
 ```shell
-go get github.com/getsentry/sentry-go github.com/getsentry/sentry-go/slog
+go get github.com/getsentry/sentry-go \
+    github.com/getsentry/sentry-go/slog \
+    github.com/getsentry/sentry-go/otel
 ```
 
-然后初始化Sentry，并用`bootstrap/app.go`中的`LogHandler`选项注册其错误处理函数：
+然后初始化 Sentry，并将其`slog`处理函数注册到`bootstrap/app.go`中的`LogHandler`：
 
 ```go
 package bootstrap
@@ -332,16 +334,19 @@ import (
 	"time"
 
 	"github.com/getsentry/sentry-go"
+	sentryotel "github.com/getsentry/sentry-go/otel"
 	sentryslog "github.com/getsentry/sentry-go/slog"
 
 	laravel "go.laravel.com"
 	"go.laravel.com/config"
+	"go.laravel.com/log"
 	"go.laravel.com/web"
 )
 
 func Options() laravel.Options {
 	return laravel.Options{
 		LogHandler: errorTracking,
+		Errors:     web.Errors{Report: reportError},
 
 		// ...
 	}
@@ -352,42 +357,34 @@ func errorTracking(next slog.Handler, env *config.Env) (slog.Handler, error) {
 	transport.Timeout = 3 * time.Second
 
 	err := sentry.Init(sentry.ClientOptions{
-		Dsn:         env.String("SENTRY_DSN", ""),
+		Dsn:         env.String("SENTRY_DSN"),
 		Environment: env.String("APP_ENV", "production"),
 		Transport:   transport,
+		Integrations: func(integrations []sentry.Integration) []sentry.Integration {
+			return append(integrations, sentryotel.NewOtelIntegration())
+		},
 	})
 	if err != nil {
 		return nil, err
 	}
 
-	errors := sentryslog.Option{
-		LogLevel: []slog.Level{slog.LevelError},
+	logs := sentryslog.Option{
+		LogLevel: []slog.Level{slog.LevelInfo, slog.LevelWarn, slog.LevelError},
 	}.NewSentryHandler(context.Background())
 
-	return slog.NewMultiHandler(next, web.LogHandler(errors)), nil
+	return slog.NewMultiHandler(next, web.LogHandler(logs)), nil
 }
 ```
 
-在`LogHandler`而不是`services.New`中初始化Sentry。 Laravel 在服务之前构建记录器，Sentry 的处理函数通过创建处理函数时存在的客户端进行发送。该函数接收`.env`文件的值，因此从那里读取`SENTRY_DSN`。当`SENTRY_DSN`为空时（如在开发和测试中），Sentry 不会发送任何内容，并且无效的`SENTRY_DSN`会阻止您的应用程序启动。
+在`LogHandler`而不是`services.New`中初始化 Sentry，因为 Laravel 在你的服务之前构建你的记录器。当`SENTRY_DSN`为空时（例如在开发和测试中），Sentry 不发送任何内容。用`web.LogHandler`包装 Sentry 的`slog`处理函数，将请求 ID、命令、任务或任务以及任何[上下文值](#adding-context)附加到每个日志行。
 
-由于错误处理函数会在`error`级别记录每个服务器故障，因此故障会与您自己记录的错误一起作为日志行到达 Sentry。用`web.LogHandler`包裹 Sentry 的处理函数，为每一行提供请求 ID、任务或任务以及[您添加到请求上下文的值](#adding-context)。
-
-要同时为每个服务器错误打开一个具有堆栈的Sentry问题，请从您的[报告钩子](errors.md#reporting-errors)发送错误。 Laravel 对请求、`r.Report`或`laravel.Report`报告的每个服务器错误以及命令、队列任务或计划任务失败的错误调用钩子。此钩子使用请求的 ID 和您添加到请求上下文的值来标记错误：
+Sentry 的`slog`处理函数仅记录日志行，不打开问题。要为每个报告的故障打开 Sentry 问题，请从上面连线的[报告挂钩](errors.md#reporting-errors)转发错误：
 
 ```go
-package bootstrap
-
-import (
-	"context"
-
-	"github.com/getsentry/sentry-go"
-
-	"go.laravel.com/log"
-	"go.laravel.com/web"
-)
-
 func reportError(ctx context.Context, err error) {
-	sentry.WithScope(func(scope *sentry.Scope) {
+	hub := sentry.CurrentHub()
+
+	hub.WithScope(func(scope *sentry.Scope) {
 		if id := web.RequestID(ctx); id != "" {
 			scope.SetTag("request_id", id)
 		}
@@ -395,9 +392,9 @@ func reportError(ctx context.Context, err error) {
 			scope.SetTag(attr.Key, attr.Value.String())
 		}
 
-		sentry.CaptureException(err)
+		hub.Client().CaptureException(err, &sentry.EventHint{Context: ctx}, scope)
 	})
 }
 ```
 
-然后用`Errors: web.Errors{Report: reportError}`将钩子置于`bootstrap/app.go`处。同步传输会在钩子返回之前发送每个问题，因此当部署在其之后立即停止服务器时，错误不会丢失。要将跟踪也导出到 Sentry，请查看跟踪指南的[Sentry](tracing.md#sentry)部分。
+在`EventHint`中传递`ctx`可以让 OpenTelemetry 集成在你[将痕迹导出到 Sentry](tracing.md#sentry)时将每个问题链接到失败请求、命令或任务的跟踪。使用`NewHTTPSyncTransport`可确保每个问题在钩子返回之前完成发送，因此在关闭或部署期间不会丢失错误。

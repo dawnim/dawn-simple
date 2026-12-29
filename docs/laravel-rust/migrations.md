@@ -46,9 +46,9 @@ laravel make:migration create_posts_table
 
 ```rust
 // database/migrations/2026_10_27_143000_create_posts_table.rs
-use laravel::db::AnyTransaction;
+use laravel::db::Transaction;
 
-pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     tx.schema()
         .create("posts", |table| {
             table.id();
@@ -63,9 +63,9 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
 }
 ```
 
-要查看表蓝图上可用的每个列类型、索引和约束，请查看[架构生成器](schema.md)指南。迁移还可以使用与应用程序其余部分相同的[查询接口](database.md#raw-queries)执行查询，例如运行`db::query!`来回填新列。由于`migrate`在您的应用程序上下文中运行，因此`config()`和容器服务也可用。
+要查看表蓝图上可用的每个列类型、索引和约束，请查看[架构生成器](schema.md)指南。迁移还可以使用与应用其余部分相同的[查询接口](database.md#raw-queries)执行查询（例如，运行`db::query!`来回填新列）。由于`migrate`在你的应用上下文中运行，因此`config()`和容器服务也可用。
 
-当`migrate`接受`&mut AnyTransaction<'_>`时，Laravel 会将您的迁移及其在`migrations`表中的条目包装在单个事务中。在 PostgreSQL 和 SQLite 上，失败的迁移会干净地回滚，而不会留下部分架构更改，因此您可以修复文件并重新运行`migrate`。在迁移连接上执行的任何查询都会自动参与事务。
+当`migrate`接受`&mut Transaction<'_>`时，Laravel 会将你的迁移及其在`migrations`表中的条目包装在单个事务中。在 PostgreSQL 和 SQLite 上，失败的迁移会干净地回滚，而不会留下部分架构更改，因此你可以修复文件并重新运行`migrate`。在迁移连接上执行的任何查询都会自动参与事务。
 
 每当 DDL 语句（例如`CREATE TABLE`）运行时，MySQL 和 MariaDB 都会发出隐式提交，因此这些引擎上的失败迁移可能会应用较早的语句。为了避免 MySQL 和 MariaDB 上的半应用迁移，请将每个表更改保留在其自己的迁移文件中。
 
@@ -81,24 +81,25 @@ laravel::cache::tables!();
 
 | 宏 | 创造 |
 | --- | --- |
+| `laravel::auth::tokens_table!()` | [个人访问令牌](api-authentication.md#the-tokens-table)表 |
 | `laravel::cache::tables!()` | [缓存存储的](cache.md#the-database-store)`cache`和`cache_locks`表 |
 | `laravel::feature::table!()` | [特色旗舰店](feature-flags.md#the-features-table)`features`表 |
 | `laravel::queue::tables!()` | [队列的](queues.md#the-jobs-table)、`jobs`、`failed_jobs`、`job_batches`、`job_batch_jobs`表 |
 | `laravel::session::table!()` | [会话驱动程序](session.md#the-database-session-table)`sessions`表 |
 | `laravel::workflow::tables!()` | [工作流程存储后端的](workflows.md#the-workflow-tables)五个`workflow_*`表 |
 
-每个宏定义了迁移的`migrate`函数并在事务中运行它。如果您想稍后更改其中一个表，例如重命名它或添加列，请将宏替换为其指南显示的迁移并进行编辑。已运行的迁移不会再次运行，因此请对新迁移中已存在的表进行更改。
+每个宏定义了迁移的`migrate`函数并在事务中运行它。如果你想稍后更改其中一个表（例如重命名或添加列），请将宏替换为其指南显示的迁移并进行编辑。已运行的迁移不会再次运行，因此请对新迁移中已存在的表进行更改。
 
 <a name="changing-a-migration-that-has-run"></a>
 ### 更改已运行的迁移
 
-迁移是仅向前的：没有`down`功能或回滚命令。在生产中回滚架构更改通常是不安全的，因为删除表或列可能会丢失实时数据，因此在实时应用程序中修改或撤消先前的迁移是通过编写新的前向迁移来完成的（例如删除之前添加的列）：
+迁移是仅向前的：没有`down`功能或回滚命令。在生产中回滚架构更改通常是不安全的，因为删除表或列可能会丢失实时数据，因此在实时应用中修改或撤消先前的迁移是通过编写新的前向迁移来完成的（例如，删除之前添加的列）：
 
 ```rust
 // database/migrations/2026_11_02_090000_drop_posts_published_at.rs
-use laravel::db::AnyTransaction;
+use laravel::db::Transaction;
 
-pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     tx.schema()
         .alter("posts", |table| {
             table.drop_column("published_at");
@@ -115,13 +116,13 @@ Laravel 通过文件名跟踪每次迁移（不带`.rs`）。一旦迁移在共�
 <a name="running-a-migration-without-a-transaction"></a>
 ### 在没有事务的情况下运行迁移
 
-有些语句无法在事务内部执行，例如 PostgreSQL 上构建的[`online`](schema.md#changing-large-tables)并发索引，并且大数据回填通常需要批量提交，而不是保存单个长时间运行的事务。要选择退出自动事务，请接受`&AnyConnection`而不是`&mut AnyTransaction<'_>`：
+有些语句无法在事务内部执行，例如[`online`](schema.md#changing-large-tables)并发索引构建在 PostgreSQL 上，而大数据回填往往需要批量提交，而不是保存单个长时间运行的事务。要选择退出自动事务，请接受`&Connection`而不是`&mut Transaction<'_>`：
 
 ```rust
 // database/migrations/2026_10_27_160000_index_posts_slug.rs
-use laravel::db::AnyConnection;
+use laravel::db::Connection;
 
-pub async fn migrate(db: &AnyConnection) -> laravel::Result<()> {
+pub async fn migrate(db: &Connection) -> laravel::Result<()> {
     // A failed concurrent build leaves an invalid index behind, so drop it before trying again.
     db.query("DROP INDEX CONCURRENTLY IF EXISTS posts_slug_index").statement().await?;
 
@@ -135,7 +136,7 @@ pub async fn migrate(db: &AnyConnection) -> laravel::Result<()> {
 }
 ```
 
-每条语句都会立即提交，一旦`migrate`返回`Ok(())`，Laravel 就会记录迁移。如果非事务性迁移中途失败，已经运行的语句仍然适用，并且下一个`migrate`运行将从顶部开始执行该文件，因此将这些迁移编写为幂等的（例如使用上面的`IF EXISTS`）。
+每条语句立即提交，一旦`migrate`返回`Ok(())`，Laravel 记录迁移。如果非事务性迁移中途失败，则已运行的语句仍然适用，并且下一个`migrate`运行将从顶部开始执行该文件，因此将这些迁移写入幂等（例如，使用上面的`IF EXISTS`）。
 
 <a name="supporting-several-databases"></a>
 ### 支持多种数据库
@@ -144,9 +145,9 @@ pub async fn migrate(db: &AnyConnection) -> laravel::Result<()> {
 
 ```rust
 // database/migrations/2026_10_28_090000_index_published_posts.rs
-use laravel::db::{AnyTransaction, Driver};
+use laravel::db::{Transaction, Driver};
 
-pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     // MySQL and MariaDB have no partial indexes, so they index every row...
     let sql = match tx.driver() {
         Driver::Postgres | Driver::Sqlite => {
@@ -208,7 +209,7 @@ Migration                                  Batch  Status
 laravel migrate:fresh
 ```
 
-`migrate:fresh`删除数据库中的所有表，包括在 Laravel 迁移之外创建的表，因此避免针对与其他应用程序共享的数据库运行它。在 PostgreSQL 上，它还会删除搜索路径上模式中的函数、过程、自定义类型（包括枚举）、域和序列，同时保持已安装的扩展（例如`citext`）及其对象完好无损。
+`migrate:fresh`删除数据库中的所有表，包括在 Laravel 迁移之外创建的表，因此避免针对与其他应用共享的数据库运行它。在 PostgreSQL 上，它还会删除搜索路径上模式中的物化视图、外部表、函数、过程、聚合、自定义类型（包括枚举）、域和序列，同时保持已安装的扩展（如`citext`或 PostGIS）及其对象完好无损。
 
 要在重建数据库后立即数据填充数据库，请传递`--seed`来运行[默认数据填充器](seeding.md)，或传递`--seeder=posts`来运行特定的数据填充器：
 
@@ -248,14 +249,16 @@ laravel migrate --database reporting
 use laravel::Application;
 use laravel::foundation::ApplicationBuilder;
 
+laravel::db::migrations!(fn migrations = "database/migrations");
+
 pub fn configure() -> ApplicationBuilder {
     Application::configure()
-        .with_migrations(laravel::db::migrations!("database/migrations"))
+        .with_migrations(migrations())
         // ...
 }
 ```
 
-`migrations!`宏在编译时读取该目录，并将每个`.rs`文件直接嵌入其中。子目录不会被扫描，因此将所有迁移文件直接保留在`database/migrations`中。
+`migrations!`宏在编译时读取该目录，将每个`.rs`文件直接嵌入其中，并定义返回它们的`migrations`函数。子目录不会被扫描，因此将所有迁移文件直接保留在`database/migrations`中。
 
 <a name="rebuilding-after-adding-a-migration"></a>
 ### 添加迁移后重建
@@ -278,9 +281,14 @@ fn main() {
 
 ```rust
 use laravel::container::Registrar;
+use laravel::foundation::ServiceProvider;
 
-fn register(&self, app: &mut Registrar) {
-    app.migrations().add(laravel::db::migrations!("database/migrations"));
+laravel::db::migrations!(fn migrations = "database/migrations");
+
+impl ServiceProvider for InspireServiceProvider {
+    fn register(&self, app: &mut Registrar) {
+        app.migrations().add(migrations());
+    }
 }
 ```
 
@@ -312,9 +320,11 @@ laravel migrate:fresh --schema-path=database/schema/archive-schema.sql
 
 ```rust
 // src/app.rs
+laravel::db::migrations!(fn migrations = "database/migrations");
+
 pub fn configure() -> ApplicationBuilder {
     Application::configure()
-        .with_migrations(laravel::db::migrations!("database/migrations"))
+        .with_migrations(migrations())
         .with_schema(laravel::db::schema!("database/schema"))
         // ...
 }

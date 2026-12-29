@@ -14,6 +14,7 @@
 - [请求中的授权和规则](#request-hooks)
     - [授权请求](#authorizing-the-request)
     - [从请求中添加规则](#adding-rules-from-the-request)
+- [使用 Precognition 实时验证](#precognition)
 - [在处理函数中验证](#validating-in-a-handler)
     - [在处理函数中添加规则](#adding-rules-in-the-handler)
     - [验证后添加错误](#adding-errors-after-validation)
@@ -124,7 +125,7 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	return web.RedirectRoute("posts.show", "post", post.ID)
+	return web.RedirectRoute("posts.show", &post)
 }
 ```
 
@@ -135,7 +136,7 @@ func Store(r *web.Request) *web.Response {
 <a name="optional-fields"></a>
 ### 可选字段
 
-如果用户可以将字段留空，例如帖子的摘录，请省略`rule.Required`。 Laravel 默认的`TrimStrings`和`ConvertEmptyStrings`[中间件](middleware.md#laravels-default-middleware)在验证运行之前将空文本输入转换为`null`。如果用户确实填写了该字段，该字段的其他规则仍会检查该值：
+如果用户可以将字段留空（例如帖子的摘录），请省略`rule.Required`。Laravel 的默认`TrimStrings`和`ConvertEmptyStrings`[中间件](middleware.md#laravels-default-middleware)在验证运行之前将空文本输入转换为`null`。如果用户确实填写了该字段，该字段的其他规则仍会检查该值：
 
 ```go
 type StorePost struct {
@@ -151,7 +152,7 @@ func (f *StorePost) Rules() validation.Rules {
 }
 ```
 
-普通规则，例如`Max`和`Date`，会跳过缺失、空白或`null`的字段。当空值应该失败时添加`rule.Required`。如果您的处理函数需要告诉用户从空字符串中留空的字段，请将该字段声明为指针，如`Excerpt`所示。当用户将该字段留空时，指针为`nil`。
+像`Max`和`Date`这样的普通规则会跳过缺失、空白或`null`的字段。当空值应该失败时添加`rule.Required`。如果你的处理函数需要告诉用户从空字符串中留空的字段，请将该字段声明为指针，如`Excerpt`所示。当用户将该字段留空时，指针为`nil`。
 
 <a name="fields-a-request-may-leave-out"></a>
 ### 请求可能省略的字段
@@ -210,12 +211,12 @@ func Update(r *web.Request) *web.Response {
 | 将`bio`发送为`null`或空白 | 不存在 | 现在，`nil` |
 | 将`name`发送为`null`或空白 | 失败：“名称字段是必需的。” | 不存在 |
 
-因此，`Sometimes`字段上的`rule.Required`表示“如果已发送，则不为空”。当请求发送`null`时，无法容纳`null`的字段（例如`Sometimes[int]`数量）将按要求失败，因为否则规则将跳过`null`，并且您的处理函数将写入`Min`从未检查过的`0`。如果`null`应该清除该字段，请将其声明为指针，如`Bio`一样。您可以将`Sometimes`字段直接传递到[`db.Values`](models.md#updating-only-the-fields-a-request-sends)：Laravel 写入请求发送的字段并忽略未发送的字段。当你需要自己检查某个字段时，`Get`返回它的值以及请求是否发送了它。当`Sometimes`字段保存一个结构体时，缺失的字段也会跳过该结构体的规则，因此`Address`的规则仅在请求发送`address`时适用。
+因此，`Sometimes`字段上的`rule.Required`表示“如果已发送，则不为空”。当请求发送`null`时，无法容纳`null`（例如，`Sometimes[int]`数量）的字段将按要求失败，因为否则规则将跳过`null`，并且你的处理函数将写入`Min`从未检查过的`0`。如果`null`应该清除该字段，请将其声明为指针，如`Bio`一样。你可以将`Sometimes`字段直接传递到[`db.Values`](models.md#updating-only-the-fields-a-request-sends)：Laravel 写入请求发送的字段，并省略未发送的字段。当你需要自己检查某个字段时，`Get`返回它的值以及请求是否发送了它。当`Sometimes`字段保存一个结构体时，缺失的字段也会跳过该结构体的规则，因此`Address`的规则仅在请求发送`address`时适用。
 
 <a name="transforming-input-fields"></a>
 ### 转换输入字段
 
-有时，您需要在验证或存储字段之前规范化字段的大小写，例如小写的电子邮件地址，以便无论用户如何键入它们，数据库唯一索引都会匹配，或者大写的国家/地区和优惠券代码。您可以将`transform:"lowercase"`或`transform:"uppercase"`标签添加到输入结构上的任何字符串字段：
+有时，你需要在验证或存储字段之前规范化字段的大小写：小写邮箱地址，以便数据库唯一索引匹配，无论用户如何键入它们，或者大写国家/地区和优惠券代码。你可以将`transform:"lowercase"`或`transform:"uppercase"`标签添加到输入结构上的任何字符串字段：
 
 ```go
 package auth
@@ -250,7 +251,7 @@ Laravel 在将请求绑定到结构体时运行`transform`标签，在`Rules`之
 <a name="bail"></a>
 ### 在某个领域的第一次失败时停止
 
-有时，您会希望在第一次失败后停止检查字段，例如跳过对已经太长的标题的数据库查询。为此，请将`rule.Bail`放在字段规则的第一位。在此示例中，如果标题长度超过 255 个字符，则`Unique`规则从不查询数据库：
+有时，你会希望在第一次失败后停止检查字段，以跳过对已经太长的标题的数据库查询。为此，请将`rule.Bail`放在字段规则的第一位。在此示例中，如果标题长度超过 255 个字符，则`Unique`规则从不查询数据库：
 
 ```go
 rule.Field(&f.Title,
@@ -363,12 +364,12 @@ func Create(r *web.Request) *web.Response {
 
 如果您需要处理函数中的错误或旧输入，`r.Session().Errors("")`返回错误，`r.Session().OldInput("title")`返回字段的提交值以及请求是否发送它。
 
-旧输入从不包含密码或上传的文件，因此用户再次输入这些内容。 Laravel 省略了任何名为`password`、`password_confirmation`或`current_password`的字段。要将其他字段排除在会话之外，例如卡号，请将它们列在[`DontFlash`](errors.md#keeping-input-out-of-old-input)中。
+旧输入从不包含密码或上传的文件，因此用户再次输入这些内容。Laravel 省略任何名为`password`、`password_confirmation`或`current_password`的字段。要将其他字段排除在会话之外（例如卡号），请将它们列在[`DontFlash`](errors.md#keeping-input-out-of-old-input)中。
 
 <a name="pages-with-several-forms"></a>
 ### 具有多种表单的页面
 
-当一个页面有两个具有相同字段的表单时，例如登录表单和注册表单都具有`email`字段，请为每个表单的错误提供一个单独的包以将它们分开。使用`r.ValidateIn`和包名进行验证：
+当页面有两个具有相同字段的表单时（例如，登录表单和注册表单都具有`email`字段），请为每个表单的错误提供一个单独的包以将它们分开。使用`r.ValidateIn`和包名进行验证：
 
 ```go
 form, err := r.ValidateIn[Login]("login")
@@ -379,7 +380,7 @@ if err != nil {
 
 #### Inertia
 
-Inertia页面在其名称下接收命名包的错误，例如`errors.login.email`。将`errorBag`传递给`<Form>`，使其`errors`渲染属性自动限定为该形式：
+Inertia 页收到指定包名称下的错误（例如`errors.login.email`）。将`errorBag`传递给`<Form>`，使其`errors`渲染属性自动限定为该形式：
 
 ```tsx
 import { Form } from "@inertiajs/react";
@@ -433,7 +434,7 @@ export default function LoginForm() {
 
 #### 动态表单名称
 
-当页面每个项目重复一个表单（例如每个评论的内联编辑表单）时，请包含一个隐藏的`_form`输入，并具有唯一的名称（如`comment-42`）。 `r.Validate`自动使用`_form`作为错误包，并将其排除在旧输入之外。 JSON 响应并没有命名包。
+当页面每个项目重复一个表单（例如，每个评论的内联编辑表单）时，请包含一个隐藏的`_form`输入，并具有唯一的名称（如`comment-42`）。`r.Validate`自动使用`_form`作为错误包，并将其排除在旧输入之外。JSON 响应并没有命名包。
 
 <a name="request-hooks"></a>
 ## 请求中的授权和规则
@@ -487,7 +488,7 @@ func Update(r *web.Request) *web.Response {
 }
 ```
 
-两种方法都是可选的，一个表单有一个`Rules`方法，要么接受请求，要么什么也不接受。当`Rules`无法构建规则时，例如查询失败时，它会返回错误，`Validate`也会返回该错误。
+两种方法都是可选的，一个表单有一个`Rules`方法，要么接受请求，要么什么也不接受。当`Rules`无法构建规则时（例如，当查询失败时），它返回错误，`Validate`也返回该错误。
 
 <a name="authorizing-the-request"></a>
 ### 授权请求
@@ -498,7 +499,7 @@ func Update(r *web.Request) *web.Response {
 
 ```go
 func (RenameTeam) Authorize(r *web.Request) error {
-	team, err := model.FromRoute[models.Team](r, "team")
+	team, err := model.FromRoute[models.Team](r)
 	if err != nil {
 		return err
 	}
@@ -512,7 +513,7 @@ func (RenameTeam) Authorize(r *web.Request) error {
 }
 ```
 
-如果任何登录用户都可以提交表单，例如评论表单，则返回`auth.Authenticated(r)`。访客获得与[`auth.Authenticate` 中间件](authentication.md#redirecting-guests)相同的响应：重定向到登录页面，或针对需要 JSON 的请求获得`401`：
+如果任何登录用户可以提交表单（如评论表单），则返回`auth.Authenticated(r)`。访客获得与[`auth.Authenticate` 中间件](authentication.md#redirecting-guests)相同的响应：重定向到登录页面，或针对需要 JSON 的请求获得`401`：
 
 ```go
 func (StoreComment) Authorize(r *web.Request) error {
@@ -527,7 +528,7 @@ func (StoreComment) Authorize(r *web.Request) error {
 
 ```go
 func (UpdatePost) Authorize(r *web.Request) error {
-	post, err := model.FromRoute[models.Post](r, "post")
+	post, err := model.FromRoute[models.Post](r)
 	if err != nil {
 		return err
 	}
@@ -560,7 +561,7 @@ type StoreOrder struct {
 }
 
 func (f *StoreOrder) Rules(r *web.Request) (validation.Rules, error) {
-	product, err := model.FromRoute[models.Product](r, "product")
+	product, err := model.FromRoute[models.Product](r)
 	if err != nil {
 		return validation.Rules{}, err
 	}
@@ -593,6 +594,164 @@ func (f *StoreMonitor) Rules() validation.Rules {
 }
 ```
 
+<a name="precognition"></a>
+## 使用 Precognition 实时验证
+
+如果你的应用使用[Inertia](inertia.md)、Laravel，预识别可让你在用户填写表单时即时验证字段。例如，当有人写帖子时，你可以在写完正文之前让他们知道标题已被占用，根据`StorePost`上的规则进行检查，而不保存帖子。
+
+<a name="enabling-precognition-on-a-route"></a>
+#### 在路由上启用 Precognition
+
+在`routes/web.go`中，在处理表单的路由上调用`Precognitive`：
+
+```go
+route.Post("/posts", posts.Store).Precognitive()
+```
+
+你也可以在[路由组](routing.md#route-groups)上调用`Precognitive`来为组中的每路由启用实时验证：
+
+```go
+route.Precognitive().Group(func(route *routing.Router) {
+	route.Post("/posts", posts.Store)
+	route.Patch("/posts/{post}", posts.Update)
+})
+```
+
+当你的前端发送实时验证请求（由`Precognition: true`消息头标识）时，Laravel 匹配路由，运行其中间件，并像正常提交一样进入你的处理函数。在处理函数内，`r.Validate`运行任何授权检查并评估正在检查的字段的验证规则。
+
+即使这些字段通过，`r.Validate`也会在实时检查期间返回一个非零标记错误，因此你的处理函数会在将任何内容保存到数据库之前停止。将该错误传递给`web.Fail(err)`会将通过的检查变成空的`204 No Content`响应，并将失败的检查变成包含错误消息的`422` JSON 响应，以便 Inertia 可以将它们显示在表单输入旁边：
+
+```go
+form, err := r.Validate[StorePost]()
+if err != nil {
+	return web.Fail(err)
+}
+
+// Store the post using form.Title and form.Body...
+```
+
+> [!WARNING]
+> `r.Validate`或`r.ValidateInto`之前的代码在每次实时检查时运行。在错误检查后保留数据库写入和其他副作用，并且仅当组中的每个处理函数都遵循此模式时才在[路由组](routing.md#route-groups)上调用`Precognitive`。
+
+<a name="validating-form-fields"></a>
+#### 验证表单字段
+
+Inertia 的[`useForm`](https://laravel.com/inertia/docs/forms)助手内置了对预识别的支持，因此你不需要额外的 JavaScript 包来实时验证字段。将 HTTP 方法和端点 URL 传递给`useForm`，然后在你想要根据后端规则检查该字段时使用字段名称调用`form.validate`。例如，你可以在用户按 Tab 键退出输入后立即验证帖子的标题：
+
+```tsx
+import { useForm } from "@inertiajs/react";
+
+export default function PostTitle() {
+	const form = useForm("post", "/posts", { title: "", body: "" });
+
+	return (
+		<label>
+			Title
+			<input
+				value={form.data.title}
+				onChange={event => form.setData("title", event.target.value)}
+				onBlur={() => form.validate("title")}
+			/>
+			{form.errors.title && <span>{form.errors.title}</span>}
+		</label>
+	);
+}
+```
+
+当`form.validate("title")`运行时，Inertia 将表单的当前值连同`Precognition-Validate-Only: title`标题发送到`/posts`。发送表单数据的其余部分意味着依赖于其他字段的规则（例如密码确认或条件规则）仍然有效，而标题告诉 Laravel 仅报告你询问的字段的错误。你也可以传递像`items.*.sku`这样的嵌套路径，当用户最终提交表单时，Laravel 照常验证每个字段。确保路由使用`POST`、`PUT`或`PATCH`，因为`GET`和`DELETE`请求将其数据放在查询字符串而不是请求正文中。
+
+请记住，即使用户到目前为止只填写了一个字段，Laravel 仍然会在实时检查期间运行你的[`Rules`方法](#adding-rules-from-the-request)。如果表单结构上的另一个字段仍然为空或尚未完成输入，则当你的`Rules`方法运行时，该字段可能会保持其零值，例如对于空整数输入的`0`。
+
+<a name="handling-file-uploads"></a>
+#### 处理文件上传
+
+Inertia 默认情况下会忽略实时验证请求中的文件输入，因此每次用户在字段之间切换时不会发送大量上传。如果你的表单需要上传的文件（例如帖子的封面图片），请在[`Rules`方法](#adding-rules-from-the-request)中使用`r.IsPrecognitive()`，这样只有在实际提交表单时才需要该文件：
+
+```go
+package posts
+
+import (
+	"go.laravel.com/validation"
+	"go.laravel.com/validation/rule"
+	"go.laravel.com/web"
+)
+
+type StorePost struct {
+	Title string      `json:"title"`
+	Cover *web.Upload `json:"cover"`
+}
+
+func (f *StorePost) Rules(r *web.Request) (validation.Rules, error) {
+	return validation.For(f,
+		rule.Field(&f.Title, rule.Required, rule.Max(255)),
+		rule.Field(&f.Cover,
+			rule.When(!r.IsPrecognitive(), rule.Required),
+			rule.Image,
+			rule.Max(2048),
+		),
+	), nil
+}
+```
+
+如果你确实想实时验证上传的文件（例如，在用户提交表单之前检查图像的文件类型或大小），请在 Inertia 表单上调用`validateFiles`：
+
+```tsx
+const form = useForm("post", "/posts", {
+	title: "",
+	cover: null as File | null,
+});
+
+form.validateFiles();
+```
+
+<a name="managing-middleware-side-effects"></a>
+#### 管理中间件的副作用
+
+由于预识别会在停止之前运行路由的中间件，因此你应该检查是否有任何中间件执行了实时验证期间不应发生的副作用，例如记录用户活动或增加分析计数器。在路由中间件中，调用`r.IsPrecognitive()`可以跳过该工作：
+
+```go
+package activity
+
+import "go.laravel.com/web"
+
+type RecordActivity struct{}
+
+func (RecordActivity) Handle(r *web.Request, next web.Next) *web.Response {
+	if !r.IsPrecognitive() {
+		// Record the user's activity...
+	}
+
+	return next(r)
+}
+```
+
+全局中间件在 Laravel 匹配路由之前运行，因此`r.IsPrecognitive()`还不知道。在全局中间件中，改为调用`r.IsAttemptingPrecognition()`来检查客户端是否发送了`Precognition: true`消息头（尽管消息头本身并不能保证匹配的路由启用预识别）。
+
+<a name="testing-precognition"></a>
+#### 测试 Precognition
+
+你可以通过在测试客户端上调用`WithPrecognition`来在[HTTP 测试](testing.md)中测试实时验证。调用`WithPrecognition`会附加`Precognition: true`和`Accept: application/json`消息头，与 Inertia 从浏览器发送的内容相匹配。
+
+要验证单个字段是否通过验证而表单的其余部分仍为空，请包含`Precognition-Validate-Only`消息头并调用`AssertSuccessfulPrecognition()`。该断言确认 Laravel 响应了`204 No Content`以及`Precognition: true`和`Precognition-Success: true`消息头，这意味着该字段通过了验证并且处理函数的其余部分没有运行：
+
+```go
+client.WithPrecognition().
+	WithHeader("Precognition-Validate-Only", "title").
+	PostJSON("/posts", map[string]string{"title": "A day in Kyoto", "body": ""}).
+	AssertSuccessfulPrecognition()
+```
+
+当已检查的字段验证失败时，Laravel 返回仅包含所请求字段的错误的`422`响应，而将未触及字段的错误保留在响应之外：
+
+```go
+client.WithPrecognition().
+	WithHeader("Precognition-Validate-Only", "title").
+	PostJSON("/posts", map[string]string{"title": "", "body": ""}).
+	AssertStatus(422).
+	AssertInvalid("title").
+	AssertValid("body")
+```
+
 <a name="validating-in-a-handler"></a>
 ## 在处理函数中验证
 
@@ -623,48 +782,41 @@ func Apply(r *web.Request) *web.Response {
 }
 ```
 
-`InputError`的`Fields`保存字段错误，其`Bag`命名表单的[包](#pages-with-several-forms)。将`WithErrors`链接到重定向会将这些错误闪现到会话中以进行下一个请求。任何其他错误都意味着验证无法完成，例如[`Unique`规则](#database-records)期间数据库中断。将该错误传递给`web.Fail`，以便 Laravel 报告该错误。
+`InputError`的`Fields`保存字段错误，其`Bag`命名表单的[包](#pages-with-several-forms)。将`WithErrors`链接到重定向会将这些错误闪现到会话中以进行下一个请求。任何其他错误都意味着验证无法完成（例如，[`Unique`规则](#database-records)期间数据库中断）。将该错误传递给`web.Fail`，以便 Laravel 报告该错误。
 
 <a name="adding-rules-in-the-handler"></a>
 ### 在处理函数中添加规则
 
-有时，规则需要只有处理函数具有的值，例如处理函数加载的团队。为表单提供一个未导出的值字段，将该字段设置为结构体值，并将其指针传递给`r.ValidateInto`。绑定输入不会影响未导出的字段，因此`Rules`会读取您设置的值。例如，此表单在检查名称是否唯一时忽略团队自己的行：
+有时，规则需要只有处理函数具有的值，例如处理函数加载的团队，或者小型端点不需要包级表单结构。将`rule.Field`参数直接传递给`r.ValidateInto`，以使用捕获处理函数值的规则来验证内联结构。例如，在检查新名称是否唯一时，这里理函数会忽略团队自己的行：
 
 ```go
 package teams
 
 import (
 	"go.laravel.com/model"
-	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
 
 	"app/models"
 )
 
-type RenameTeam struct {
-	Name string `json:"name"`
-	team models.Team
-}
-
-func (f *RenameTeam) Rules() validation.Rules {
-	return validation.For(f,
-		rule.Field(&f.Name,
-			rule.Required,
-			rule.Max(255),
-			model.Unique[models.Team]().Ignore(f.team),
-		),
-	)
-}
-
 func Rename(r *web.Request) *web.Response {
-	team, err := model.FromRoute[models.Team](r, "team")
+	team, err := model.FromRoute[models.Team](r)
 	if err != nil {
 		return web.Fail(err)
 	}
 
-	form := RenameTeam{team: team}
-	if err := r.ValidateInto(&form); err != nil {
+	var form struct {
+		Name string `json:"name"`
+	}
+	err = r.ValidateInto(&form,
+		rule.Field(&form.Name,
+			rule.Required,
+			rule.Max(255),
+			model.Unique[models.Team]().Ignore(team),
+		),
+	)
+	if err != nil {
 		return web.Fail(err)
 	}
 
@@ -674,7 +826,9 @@ func Rename(r *web.Request) *web.Response {
 }
 ```
 
-`ValidateInto`仍然首先运行表单的`Authorize`方法。如果验证失败，Laravel 会将浏览器重定向回包含错误和用户输入的表单，并向 API 客户端提供列出错误的`422` JSON 响应。 （`ValidateInInto`为命名包提供相同的指针形式。）
+当你更喜欢具有自己的`Rules`和`Authorize`方法的命名表单结构体时，请为加载的值添加一个未导出的字段，将其设置在结构体上，然后在没有额外参数的情况下调用`r.ValidateInto(&form)`。绑定只会留下未导出的字段，因此`Authorize`和`Rules`读取你设置的内容。（`ValidateIntoBag`在[命名错误包](#pages-with-several-forms)的指针之前接受一个包名称，`r.QueryInto`以同样的方式接受内联`rule.Field`参数。）
+
+如果验证失败，Laravel 会将浏览器重定向回包含错误和用户输入的表单，并向 API 客户端提供列出错误的`422`JSON 响应。
 
 <a name="adding-errors-after-validation"></a>
 ### 验证后添加错误
@@ -735,7 +889,7 @@ func Store(r *web.Request) *web.Response {
 }
 ```
 
-要向嵌套字段添加错误，请按字段的路径命名该字段，并在其级别之间使用点，例如`items.0.quantity`。
+要向嵌套字段添加错误，请按点分隔的路径命名字段（例如`items.0.quantity`）。
 
 如果您想随时收集错误，请声明`validation.Errors`并使用字段路径和针对您发现的每个问题的消息调用`Add`。一个字段可能会收到多条消息。将收集到的错误传递给`web.InvalidErrors`，Laravel 会将用户重定向回包含您添加的每个错误的表单，或者向 API 客户端提供列出错误的`422` JSON 响应。
 
@@ -773,14 +927,14 @@ func Store(r *web.Request) *web.Response {
 }
 ```
 
-如果页面有[几种形式](#pages-with-several-forms)，则将错误的`Bag`设置到表单的包中，如`&web.InputError{Bag: "booking", Fields: invalid}`。
+如果页面有[几种形式](#pages-with-several-forms)，则将错误的`Bag`设置为表单的包：`&web.InputError{Bag: "booking", Fields: invalid}`。
 
 要验证查询字符串参数（例如删除错误值的搜索过滤器，或所需的 OAuth 回调参数），请使用[`r.Query`](requests.md#query-string-input)。
 
 <a name="rules"></a>
 ## 可用规则
 
-下面的部分列出了 Laravel 包含的每条规则，并按每条规则检查的值类型进行分组。规则在`go.laravel.com/validation/rule`包中。您调用将设置作为函数的规则，例如`rule.Max(100)`，并使用不带设置的规则作为值，例如`rule.Required`：
+下面的部分列出了 Laravel 包含的每个规则，并按每个规则检查的值类型进行分组。规则在`go.laravel.com/validation/rule`包中。你调用将设置作为函数的规则（`rule.Max(100)`），并使用没有设置的规则作为值（`rule.Required`）：
 
 ```go
 func (f *StorePost) Rules() validation.Rules {
@@ -802,10 +956,10 @@ func (f *StorePost) Rules() validation.Rules {
 | `Max(255)` | 对于`string`字段，最多 255 个字符的文本 |
 | `In("draft", "published")` | 选择之一。当每个项目都是一个时，列表就通过了 |
 | `NotIn("admin", "root")` | 没有一个选择 |
-| `Confirmed` | 与`<name>_confirmation`字段相同，如`password_confirmation` |
+| `Confirmed` | 与`<name>_confirmation`字段相同（例如`password_confirmation`） |
 | `Same(&f.Email)` | 与其他字段相同 |
 | `Different(&f.Username)` | 与其他领域不同 |
-| `Alpha` | 仅限字母，任何语言，例如`José` |
+| `Alpha` | 仅限任何语言的字母（例如`José`） |
 | `AlphaNum` | 任何语言的字母和数字 |
 | `AlphaDash` | 任何语言的字母、数字、破折号和下划线 |
 | `ASCII` | 仅限 ASCII 字符。添加到`AlphaDash`作为用户名，例如`jane_doe` |
@@ -823,7 +977,7 @@ func (f *StorePost) Rules() validation.Rules {
 
 长度计算字符而不是字节，并且限制包括在内。
 
-`In`和`NotIn`也取枚举类型的常量，如`rule.In(StatusDraft, StatusPublished)`。这些规则按照请求发送的方式比较每个常量，因此没有`MarshalText`方法的`int`枚举接受`0`和`1`。如果您选择的是`[]string`，则将切片展开到`In`，如`rule.In(kinds...)`。
+`In`和`NotIn`也取枚举类型的常量：`rule.In(StatusDraft, StatusPublished)`。这些规则按照请求发送的方式比较每个常量，因此没有`MarshalText`方法的`int`枚举接受`0`和`1`。如果你选择的是`[]string`，则将切片与`rule.In(kinds...)`一起铺入`In`。
 
 <a name="sizes-and-numbers"></a>
 ### 尺寸和数量
@@ -910,10 +1064,10 @@ func (f *StoreProduct) Rules() validation.Rules {
 
 | 规则 | 当值为 |
 | --- | --- |
-| `Date` | 真实的日历日期，例如`2024-02-29` |
-| `DateTime` | 带有秒数和 UTC 偏移量的时间戳，例如`2024-02-29T09:30:00Z` |
+| `Date` | 真实的日历日期（例如`2024-02-29`） |
+| `DateTime` | 带有秒数和 UTC 偏移量的时间戳（例如`2024-02-29T09:30:00Z`） |
 | `DateFormat("02/01/2006")` | 其中一种布局中的文本 |
-| `Timezone` | 时区名称，如`America/Chicago` |
+| `Timezone` | 时区名称（例如`America/Chicago`） |
 | `After(&f.StartsOn)` | 在另一个字段的日期或时间之后，或者在固定的`date.Date`或`time.Time`之后 |
 | `AfterOrEqual(&f.StartsOn)` | 在另一个字段的日期或时间或固定的`date.Date`或`time.Time`之后 |
 | `Before(&f.EndsOn)` | 在另一个字段的日期或时间之前，或在固定的`date.Date`或`time.Time`之前 |
@@ -955,7 +1109,7 @@ func (f *StoreBooking) Rules() validation.Rules {
 <a name="date-times"></a>
 #### 日期时间
 
-`DateTime`需要带有秒数和 UTC 偏移量的 RFC 3339 时间戳，例如`2024-02-29T09:30:00Z`或`2024-02-29T09:30:00-05:00`。正如`DateTime`规则一样，`time.Time`字段会自行检查此格式，并且您的处理函数会及时接收该值所描述的时刻。当诸如`After`之类的规则比较两个时间戳时，它比较的是它们所描述的时刻，而不是所写的时钟时间。例如，`2024-02-29T09:30:00-05:00`在`2024-02-29T10:00:00Z`之后，因为纽约的 9:30 是 UTC 的 14:30：
+`DateTime`需要带有秒的 RFC 3339 时间戳和 UTC 偏移量（`2024-02-29T09:30:00Z`或`2024-02-29T09:30:00-05:00`）。正如`DateTime`规则一样，`time.Time`字段会自行检查此格式，并且你的处理函数会及时接收该值所描述的时刻。当像`After`这样的规则比较两个时间戳时，它比较的是它们所描述的时刻，而不是所写的时钟时间。例如，`2024-02-29T09:30:00-05:00`在`2024-02-29T10:00:00Z`之后，因为纽约的 9:30 是 UTC 的 14:30：
 
 ```go
 type StoreAppointment struct {
@@ -972,12 +1126,12 @@ func (f *StoreAppointment) Rules() validation.Rules {
 ```
 
 > [!NOTE]
-> HTML`<input type="datetime-local">`提交的时间没有偏移量，例如`2024-02-29T09:30`，因此`time.Time`字段无法读取它。用`rule.DateFormat("2006-01-02T15:04")`将字段声明为`string`，并用`time.ParseInLocation`和您选择的时区在处理函数中解析它。
+> HTML`<input type="datetime-local">`提交一个没有偏移量的时间（如`2024-02-29T09:30`），因此`time.Time`字段无法读取它。用`rule.DateFormat("2006-01-02T15:04")`将字段声明为`string`，并用`time.ParseInLocation`和你选择的时区在处理函数中解析它。
 
 <a name="date-formats"></a>
 #### 日期格式
 
-`Date`和`DateTime`规则仅接受浏览器日期输入和大多数API发送的标准格式，例如`2024-02-29`。有时日期会以另一种格式出现，例如用户在纯文本输入中键入`29/02/2024`的生日。对于这些字段，请使用`DateFormat`，并按照您期望的布局，如[`time.Parse`](https://pkg.go.dev/time#pkg-constants)那样编写，例如`02/01/2006`。文本必须是完全符合该布局的真实日期，因此`02/01/2006`会拒绝`29/02/2023`和`1/02/2024`。
+`Date`和`DateTime`规则仅接受浏览器日期输入和大多数 API 发送的标准格式（`2024-02-29`）。有时日期会以另一种格式出现，例如用户在纯文本输入中输入`29/02/2024`的生日。对于这些字段，请使用`DateFormat`，并使用你期望的布局，为[`time.Parse`](https://pkg.go.dev/time#pkg-constants)编写（例如，`02/01/2006`）。文本必须是完全符合该布局的真实日期，因此`02/01/2006`会拒绝`29/02/2023`和`1/02/2024`。
 
 由于文本不是标准格式，因此将该字段声明为`string`，并在验证后将其解析为日期：
 
@@ -1019,7 +1173,21 @@ func Update(r *web.Request) *web.Response {
 }
 ```
 
-日期比较规则，如`After`和`TodayOrAfter`，只理解标准格式。因此，要比较以另一种格式到达的日期，请在处理函数中解析它并在那里进行比较。
+日期比较规则，包括`After`和`TodayOrAfter`，读取其自己的`DateFormat`中的字段，因此你也可以比较以其他格式到达的日期：
+
+```go
+type StoreBooking struct {
+	StartsOn string `json:"starts_on"`
+	EndsOn   string `json:"ends_on"`
+}
+
+func (f *StoreBooking) Rules() validation.Rules {
+	return validation.For(f,
+		rule.Field(&f.StartsOn, rule.Required, rule.DateFormat("02/01/2006")),
+		rule.Field(&f.EndsOn, rule.Required, rule.DateFormat("02/01/2006"), rule.After(&f.StartsOn)),
+	)
+}
+```
 
 <a name="formats"></a>
 ### 格式
@@ -1118,7 +1286,7 @@ func (f *Register) Rules() validation.Rules {
 <a name="database-records"></a>
 ### 数据库记录
 
-`model.Unique`检查[模型的](models.md)表中的行是否已包含提交的值，例如已使用的 slug 或电子邮件地址。 `model.Exists`检查模型表的某些行是否具有提交的值，例如用户选择的类别的ID：
+`model.Unique`检查[模型的](models.md)表中没有行已经具有提交的值（例如，已使用的 slug 或邮箱地址）。`model.Exists`检查模型表的某些行是否具有提交的值（例如用户选择的类别的 ID）：
 
 ```go
 type StorePost struct {
@@ -1156,7 +1324,7 @@ rule.Field(&f.CategoryID, rule.Required, rule.Exists("categories", "id")),
 
 每条规则检查一个值。要检查列表中的每个 ID，请将`model.Exists`放在`rule.Each`内，如本例中的`TagIDs`所示。这对每个项目运行一个查询，因此用`rule.Max`限制列表可以容纳的项目数量。
 
-比较遵循列的排序规则。当行具有`taylor@example.com`时，具有不区分大小写排序规则的 MySQL 列会找到`Taylor@example.com`，而 PostgreSQL 和 SQLite 会精确比较文本。对于在验证和存储之前需要标准化大小写的字段（例如电子邮件地址），请按照[转换输入字段](#transforming-input-fields)的描述添加`transform:"lowercase"`。如果您想保留用户的原始大小写（例如用户名或显示名称），同时仍拒绝每个数据库中不区分大小写的重复项，请在`model.Unique`或`rule.Unique`上调用`IgnoreCase()`：
+比较遵循列的排序规则。当行具有`taylor@example.com`时，具有不区分大小写排序规则的 MySQL 列会找到`Taylor@example.com`，而 PostgreSQL 和 SQLite 会精确比较文本。对于在验证和存储之前要标准化大小写的字段（例如邮箱地址），请添加`transform:"lowercase"`，如[转换输入字段](#transforming-input-fields)所述。如果你想保留用户的原始大小写（例如，用户名或显示名称），同时仍拒绝每个数据库中不区分大小写的重复项，请在`model.Unique`或`rule.Unique`上调用`IgnoreCase()`：
 
 ```go
 rule.Field(&f.Username, rule.Required, model.Unique[models.User]().IgnoreCase())
@@ -1313,7 +1481,7 @@ return laravel.Options{
 | `Numbers()` | 至少一个数字 |
 | `Symbols()` | 至少一个符号、标点字符或空格 |
 
-如果特定表单需要与应用程序默认值不同的要求，例如需要 12 个字符和一个符号的管理员密码，请将这些方法直接链接到该字段上的`rule.Password`：
+如果特定表单需要的要求与应用默认要求不同（例如，管理员密码需要 12 个字符和一个符号），请将这些方法直接链接到该字段上的`rule.Password`：
 
 ```go
 rule.Field(&f.Password, rule.Required, rule.Password.Min(12).Symbols(), hash.Password, rule.Confirmed)
@@ -1406,20 +1574,20 @@ func Update(r *web.Request) *web.Response {
 }
 ```
 
-当请求不发送文件时，`*web.Upload`字段为`nil`，所以可选的`Resume`字段不需要额外的规则。对于`<input type="file" name="photos[]" multiple>`，将该字段声明为`[]*web.Upload`。 `rule.Each`外的规则对文件进行计数，`rule.Each`内的规则对每个文件进行检查，如`rule.Field(&f.Photos, rule.Max(5), rule.Each(rule.Image, rule.Max(5120)))`。
+当请求不发送文件时，`*web.Upload`字段为`nil`，所以可选的`Resume`字段不需要额外的规则。对于`<input type="file" name="photos[]" multiple>`，将该字段声明为`[]*web.Upload`。`rule.Each`外的规则统计文件，`rule.Each`内的规则检查每个文件：`rule.Field(&f.Photos, rule.Max(5), rule.Each(rule.Image, rule.Max(5120)))`。
 
 | 规则 | 当字段为时通过 |
 | --- | --- |
 | `File` | 上传的文件 |
 | `Image` | JPEG、PNG、GIF、BMP 或 WebP 图像 |
-| `Mimes("pdf", "video/*")` | 这些类型之一的文件，按扩展名命名，例如`pdf`，或按 MIME 类型命名，例如任何视频的`video/*` |
+| `Mimes("pdf", "video/*")` | 这些类型之一的文件，按扩展名 (`pdf`) 或 MIME 类型命名（`video/*`对于任何视频） |
 | `Extensions("csv")` | 名称具有以下扩展名之一的文件 |
 | `Min(10)` | 至少 10 KB 的文件 |
 | `Max(2048)` | 最多 2,048 KB 的文件 |
 
 `Image`和`Mimes`检查文件的内容，而不是用户指定的名称或浏览器声明的类型，因此重命名的可执行文件会失败`Image`。 SVG 失败了`Image`，因为 SVG 可以携带脚本。
 
-`Extensions`只查看文件名的末尾，例如`.csv`，因此无法判断名为`contacts.csv`的文件是否真的是CSV。当格式很重要时，将`Extensions`与`Mimes`配对。
+`Extensions`只查看文件名的末尾（`.csv`），因此无法判断名为`contacts.csv`的文件是否真的是 CSV。当格式很重要时，将`Extensions`与`Mimes`配对。
 
 默认情况下，请求最多可达 16 MiB，最多上传 20 个文件，Laravel 在验证读取之前会拒绝较大的表单。要在路由上接受较大的文件，请查看路由指南的[请求限制](routing.md#request-limits)部分。
 
@@ -1446,7 +1614,7 @@ func (f *StoreShipment) Rules() validation.Rules {
 
 `rule.When`仅当条件为`true`时才应用其规则，当条件为`false`时跳过它们。您可以向`rule.When`传递多个规则，包括`rule.Bail`或`rule.Each`，并为条件编写任意 Go 表达式。
 
-因为`r.Bind`将表单复选框（`"on"`、`"yes"`、`"1"`）和JSON布尔值解码为`bool`字段，所以您可以直接检查复选框字段，如`rule.When(f.Gift, rule.Required)`所示。要检查某个字段是否已发送，请将其声明为[`validation.Sometimes`](#fields-a-request-may-leave-out)并检查`f.Email.Present`。要检查可选嵌套结构指针内的字段，请首先防范`nil`：
+由于`r.Bind`将表单复选框（`"on"`、`"yes"`、`"1"`）和 JSON 布尔值解码为`bool`字段，因此你可以直接使用`rule.When(f.Gift, rule.Required)`检查复选框字段。要检查某个字段是否已发送，请将其声明为[`validation.Sometimes`](#fields-a-request-may-leave-out)并检查`f.Email.Present`。要检查可选嵌套结构指针内的字段，请首先防范`nil`：
 
 ```go
 rule.Field(&f.Phone,
@@ -1457,7 +1625,7 @@ rule.Field(&f.Phone,
 <a name="nested-objects"></a>
 ## 嵌套对象
 
-有时，请求将相关字段嵌套在对象内，例如结帐的送货地址和帐单地址。 JSON 客户端将每个地址作为对象发送，如`{"shipping": {"city": "Chicago"}}`中，HTML 表单用括号命名地址的字段，如`<input name="shipping[city]">`中。 Laravel 将两者读入同一个结构中。
+有时，请求会将相关字段嵌套在对象内，例如结帐的送货地址和帐单地址。JSON 客户端将每个地址作为对象 (`{"shipping": {"city": "Chicago"}}`) 发送，HTML 表单用括号 (`<input name="shipping[city]">`) 命名地址的字段。Laravel 将两者读入同一个结构体中。
 
 要验证嵌套对象，请将其声明为自己的结构，并为该结构提供自己的`Rules`方法。 Laravel 使用这些规则以及表单自己的`Rules`方法检查已验证表单中的每个`Address`：
 
@@ -1491,12 +1659,12 @@ func (a *Address) Rules() validation.Rules {
 }
 ```
 
-如果送货地址缺少其城市，Laravel 会在`shipping.city`下报告错误，因此您的表单可以将其显示在正确的输入旁边。 Laravel 在每个绑定地址上运行`Address`的`Rules`方法，因此`a.Country == "US"`检查该地址所在的国家/地区。 `Billing`是一个指针，因此客户可以省略帐单地址，例如在送货地址处帐单。当请求确实包含帐单地址时，Laravel 使用相同的`Address`规则进行检查。
+如果送货地址缺少其城市，Laravel 会在`shipping.city`下报告错误，因此你的表单可以将其显示在正确的输入旁边。Laravel 在每个绑定地址上运行`Address`的`Rules`方法，因此`a.Country == "US"`检查该地址所在的国家。`Billing`是一个指针，因此客户可以在送货地址处省略帐单地址。当请求确实包含帐单地址时，Laravel 会使用相同的`Address`规则对其进行检查。
 
 <a name="validating-lists"></a>
 ## 验证列表
 
-许多表单都会发送列表，例如订单中的项目或帖子上的标签。具有自己的`Rules`方法的结构体切片，例如`[]OrderItem`，使用这些规则验证每个项目。对于文本、数字或其他单个值的列表，将每个项目的规则放在`rule.Each`内：
+许多表单都会发送列表，例如订单中的项目或帖子上的标签。具有自己的`Rules`方法（如`[]OrderItem`）的结构体切片会使用这些规则验证每个项目。对于文本、数字或其他单个值的列表，将每个项目的规则放在`rule.Each`内：
 
 ```go
 type StoreOrder struct {
@@ -1530,7 +1698,7 @@ func (i *OrderItem) Rules() validation.Rules {
 }
 ```
 
-`rule.Each`之外的规则适用于列表本身，因此`rule.Max(10)`限制它拥有的标签数量，而`rule.Required`将拒绝空列表。 Laravel 以“点”表示法报告项目的错误，并附上该项目在列表中的位置，例如`items.2.quantity`表示第三个项目的数量，或`tags.3`表示第四个标签。表单提交带括号的列表，如`tags[]=go`或`items[0][quantity]=2`，JSON客户端发送数组。
+`rule.Each`之外的规则适用于列表本身，因此`rule.Max(10)`限制它拥有的标签数量，而`rule.Required`将拒绝空列表。Laravel 以“点”表示法报告项目的错误，以及该项目在列表中的位置（`items.2.quantity`表示第三个项目的数量，或`tags.3`表示第四个标签）。表单提交带括号（`tags[]=go`或`items[0][quantity]=2`）的列表，JSON 客户端发送数组。
 
 `OrderItem`规则中的`GT(&i.Cost)`将每个商品的价格与该商品本身的成本进行比较。
 
@@ -1590,7 +1758,7 @@ func (f *UpdateRoles) Rules() validation.Rules {
 <a name="custom-messages-and-labels"></a>
 ## 自定义消息和标签
 
-每个内置规则都有一条英文消息，其中填写了字段名称，例如“电子邮件字段为必填项”。要在消息中显示不同的名称，例如“电子邮件地址”而不是“电子邮件”，请将`Label`链接到`rule.Field`。要替换规则的消息，请将`Message`链接到规则本身：
+每个内置规则都有一条英文消息，其中填写了字段名称，例如“邮件字段为必填项”。要在消息中显示不同的名称（“邮箱地址”而不是“邮件”），请将`Label`链接到`rule.Field`。要替换规则的消息，请将`Message`链接到规则本身：
 
 ```go
 type StoreUser struct {
@@ -1607,7 +1775,7 @@ func (f *StoreUser) Rules() validation.Rules {
 }
 ```
 
-现在，丢失的电子邮件显示为“请输入您的电子邮件地址。”，无效的电子邮件显示为“电子邮件地址字段必须是有效的电子邮件地址”。标签仅更改消息，而不更改`errors`中的字段键。
+现在，丢失的邮件显示为“请输入你的邮箱地址。”，无效的邮件显示为“邮箱地址字段必须是有效的邮箱地址”。标签仅更改消息，而不更改`errors`中的字段键。要以用户的语言显示消息和标签，请按照[本地化](localization.md#validation-messages)指南所述添加其翻译。
 
 当规则的消息提到另一个字段时，它也会使用该字段的标签。例如，如果`StartsOn`有`Label("arrival date")`，`EndsOn`有`Label("departure date")`，则`EndsOn`的`After(&f.StartsOn)`规则失败，并显示“出发日期字段必须是到达日期之后的日期”。
 
@@ -1706,9 +1874,10 @@ rule.Field(&f.Username, rule.Func(func(ctx context.Context, field validation.Fie
 `validation.Field`给出了规则需要检查的内容：
 
 - `Value`是结构体上绑定的 Go 值，`validation.File`表示上传，或者`nil`（当字段缺失）或`null`。当编写处理多种字段类型的规则时，您也可以用`String`、`Number`或`File`来阅读。
-- `Path`为字段路径，如`items.7.slug`。
+- `Path`是字段的路径（例如`items.7.slug`）。
 - `Other("country")`返回同一结构的另一个字段。在[嵌套结构的规则](#nested-objects)、`Other("country")`中读取同一地址的国家。使用“点”表示法来访问嵌套对象，如`Other("shipping.country")`中所示。
-- `Input()`返回整个请求的输入，用于读取当前结构之外的字段，例如订单项规则内部的顶级`currency`。
+- `Rules()`返回该字段声明的规则。
+- `Input()`返回整个请求的输入，用于读取当前结构之外的字段（如订单项规则内部的顶级`currency`）。
 
 `Fail`的消息可以使用`:attribute`作为字段标签，使用`:index`和`:position`作为列表中的项目。要替换特定字段上的自定义规则的消息，请用`rule.Message(rules.Slug{}, "Choose a valid :attribute.")`将规则括起来。要添加您自己的占位符，请返回一个`*validation.Failure`，由`Replace`填充它们：
 
@@ -1757,7 +1926,7 @@ func (ValidCoupon) Validate(ctx context.Context, field validation.Field) error {
 }
 ```
 
-`db.Table`在请求的事务中有一个时，在请求的事务内查询请求的数据库。首先放置廉价规则并添加`rule.Bail`，这样已经无效的输入永远不会到达查询。按原样返回除`field.Fail`之外的任何错误，例如失败的查询。它会停止验证并到达错误处理函数，而不是显示为字段错误。
+`db.Table`在请求的事务中有一个时，在请求的事务内查询请求的数据库。首先放置廉价规则并添加`rule.Bail`，这样已经无效的输入永远不会到达查询。按原样返回除`field.Fail`之外的任何错误（例如，失败的查询）。它会停止验证并到达错误处理函数，而不是显示为字段错误。
 
 <a name="validating-data-without-a-request"></a>
 ## 无需请求即可验证数据
@@ -1810,7 +1979,7 @@ failed, err := validation.Validate(ctx, &user,
 )
 ```
 
-`Validate`按照结构声明的顺序返回失败的字段，并在行通过时返回一个空列表。非零`err`表示规则无法完成，例如数据库查询失败，而不是无效数据。如果没有请求数据，零值（例如空字符串、`nil`指针或切片）或零`time.Time`将被视为缺少`rule.Required`。
+`Validate`按照结构声明的顺序返回失败的字段，并在行通过时返回一个空列表。非零`err`意味着规则无法完成（例如失败的数据库查询），而不是无效数据。如果没有请求数据，零值（例如空字符串、`nil`指针或切片）或零`time.Time`将被视为缺少`rule.Required`。
 
 要检查命令或后台任务中的失败，请循环`failed.All`以按顺序访问每个字段及其消息，或调用`failed.Messages`以读取单个字段的消息：
 

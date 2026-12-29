@@ -22,7 +22,7 @@
 
 [身份认证](authentication.md)标识当前用户是谁，而授权则确定他们被允许执行哪些操作。例如，在博客应用程序中，任何用户都可以阅读已发布的帖子，而只有其作者可以编辑或删除它。
 
-Laravel 将授权规则组织成策略。每个策略都是一个结构体，其方法定义特定模型或资源的能力（例如`update`或`delete`）。因为您在检查能力时传递了策略方法本身，所以在编译时会捕获拼写错误的名称或不匹配的模型类型：
+Laravel 将授权规则组织成策略。每个策略都是一个结构，其方法定义特定模型或资源的能力，例如`update`或`delete`。因为你在检查能力时传递了策略方法本身，所以在编译时会捕获拼写错误的名称或不匹配的模型类型：
 
 ```rust
 user.authorize(PostPolicy::update, &post).await?;
@@ -210,7 +210,7 @@ impl PostPolicy {
 
 - 返回`Some(true)`立即授予权限，而不运行请求的能力方法。
 - 返回`Some(false)`立即拒绝许可。
-- 返回`None`会跳转到所请求的能力方法（例如`update`或`delete`），因此它可以自行决定。
+- 返回`None`会跳转到所请求的能力方法（`update`、`delete`等），因此它可以自行决定。
 
 由于`before`接收`&User`，因此对于未经身份验证的来宾，它会被跳过，从而允许接受`Option<&User>`的来宾可访问方法直接评估来宾。
 
@@ -259,7 +259,7 @@ impl PostPolicy {
 }
 ```
 
-如果异步策略方法返回`Err`（例如来自失败的数据库查询），Laravel 会因`500`服务器错误而使请求失败，而不是将其视为授权拒绝。
+如果异步策略方法返回`Err`（例如，从失败的数据库查询），则 Laravel 使请求失败并出现`500`服务器错误，而不是将其视为授权拒绝。
 
 <a name="checking-abilities"></a>
 ## 检查权限
@@ -298,7 +298,7 @@ pub async fn show(
 
 两种方法都来自[预导入模块](prelude.md)导入的`Authorizable`trait，并为每个`Authenticatable`模型自动实现。
 
-对于不采用模型或用户之外的任何附加参数（例如`PostPolicy::create`）的能力，传递`()`作为第二个参数：
+对于不采用模型或用户之外的任何其他参数的功能，例如`PostPolicy::create`，请传递`()`作为第二个参数：
 
 ```rust
 pub async fn create(user: Authenticated<User>) -> laravel::Result<Page> {
@@ -365,7 +365,7 @@ user.authorize(PostPolicy::move_to, (&post, &category)).await?;
 <a name="authorizing-a-form"></a>
 ### 表单请求授权
 
-[表单类型](validation.md#authorizing-the-request)可以使用`#[validate(authorize(..))]`自动授权传入的请求，因此您的处理函数不需要调用`authorize`本身。当策略方法需要模型时（例如`/posts/{post}`路由上的`Post`），传递`route("post")`来解析该路由参数并将模型传递给策略：
+[表格类型](validation.md#authorizing-the-request)可以使用`#[validate(authorize(..))]`自动授权传入的请求，因此你的处理函数不需要调用`authorize`本身。当策略方法需要模型时，例如`/posts/{post}`路由上的`Post`，请传递`route("post")`来解析该路由参数并将模型传递给策略：
 
 ```rust
 use laravel::prelude::*;
@@ -389,7 +389,19 @@ pub async fn update(post: Post, Valid(input): Valid<UpdatePost>) -> laravel::Res
 
 `Valid<UpdatePost>`在验证输入之前检查当前用户的`PostPolicy::update`。可能不会更新帖子的用户会收到拒绝响应，而不是验证错误。
 
-对于没有记录的能力，省略参数，如`#[validate(authorize(PostPolicy::create))]`。按照方法的顺序列出几条记录，如`authorize(PostPolicy::move_to, route("post"), route("category"))`。
+如果路由参数与蛇形模型名称匹配，则可以写`route`而不是`route("post")`。这里，Laravel 寻找`{post}`，因为`PostPolicy::update`期望`Post`：
+
+```rust
+#[validate(authorize(PostPolicy::update, route))]
+```
+
+要对多个记录进行授权，请按方法的参数顺序列出它们。例如，在`/posts/{post}/categories/{destination}`上，Laravel 可以推断出`{post}`，但是你需要告诉它哪个参数命名了目标类别：
+
+```rust
+#[validate(authorize(PostPolicy::move_to, route, route("destination")))]
+```
+
+对于没有记录的能力，省略参数：`#[validate(authorize(PostPolicy::create))]`。
 
 <a name="checking-types-other-than-users"></a>
 ### 检查用户以外的类型
@@ -560,4 +572,4 @@ async fn only_the_author_may_update_a_post(app: Application) -> laravel::Result<
 }
 ```
 
-策略方法是一个普通的函数，因此单元测试也可以使用您在测试中构建的记录直接调用它，如`PostPolicy::update(&user, &post)`。 `before`也在直接调用中运行。
+策略方法是一个普通的函数，因此单元测试也可以直接使用你在测试中构建的记录来调用它，例如`PostPolicy::update(&user, &post)`。`before`也在直接调用中运行。

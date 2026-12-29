@@ -18,6 +18,7 @@
     - [数据库事务](#jobs-and-database-transactions)
     - [同步派发](#synchronous-dispatching)
     - [批量派发任务](#dispatching-jobs-in-bulk)
+    - [唯一任务](#unique-jobs)
     - [去抖任务](#debounced-jobs)
 - [重试和超时](#job-options)
     - [限制错误](#limiting-errors)
@@ -160,12 +161,12 @@ cfg.Queue.Connections["redis"] = redisQueue
 
 | 变量 | 描述 | 默认 |
 | --- | --- | --- |
-| `AWS_DEFAULT_REGION` | AWS 区域 | 其中[AWS 发现的区域](filesystem.md#aws-credentials)，如`AWS_REGION` |
-| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN` | AWS 凭证 | [默认凭证链](filesystem.md#aws-credentials)，如容器的IAM角色 |
-| `SQS_PREFIX` | 您的队列的基础 URL，例如`https://sqs.us-east-1.amazonaws.com/123456789012` | 按名称查找每个队列的 URL |
-| `SQS_SUFFIX` | 每个队列名称后添加后缀，如`-production` | 无 |
+| `SQS_REGION` | 你的队列的 AWS 区域 | `AWS_DEFAULT_REGION`，然后[AWS 发现的区域](filesystem.md#aws-credentials)（例如`AWS_REGION`） |
+| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN` | AWS 凭证 | [默认凭证链](filesystem.md#aws-credentials)（就像容器的 IAM 角色） |
+| `SQS_PREFIX` | 你的队列的基本 URL (`https://sqs.us-east-1.amazonaws.com/123456789012`) | 按名称查找每个队列的 URL |
+| `SQS_SUFFIX` | 每个队列名称附加后缀（`-production`） | 无 |
 | `SQS_QUEUE` | 连接的默认队列 | `default` |
-| `AWS_ENDPOINT_URL_SQS` | 自定义 SQS 端点，例如本地模拟器 | 该区域的 AWS 终端节点 |
+| `AWS_ENDPOINT_URL_SQS` | 自定义 SQS 端点（如本地模拟器） | 该区域的 AWS 终端节点 |
 | `SQS_OVERFLOW_ENABLED`, `SQS_OVERFLOW_STORE` | 将超出 SQS 限制的有效负载存储在缓存存储中 | 关闭，使用默认缓存存储 |
 
 每个队列名称直接映射到一个 SQS 队列。通过上面的前缀和后缀，`emails`队列解析为`https://sqs.us-east-1.amazonaws.com/123456789012/emails-production`。由于 Laravel 不创建 SQS 队列，因此请先在 AWS 中创建它们。要启用长轮询以便空闲工作人员高效等待新任务，请在 AWS 中将每个队列的接收消息等待时间设置为最多 20 秒。
@@ -179,7 +180,7 @@ cfg.Queue.Connections["redis"] = redisQueue
 
 ```go
 func Ship(r *web.Request) *web.Response {
-	order, err := model.FromRoute[models.Order](r, "order")
+	order, err := model.FromRoute[models.Order](r)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -197,7 +198,7 @@ func Ship(r *web.Request) *web.Response {
 
 与`OnGroup`一起调度的[链条](#job-chains)或[批次](#job-batches)将其每一项任务都放入该组中。
 
-SQS FIFO 队列会删除重复数据删除 ID 与过去五分钟内调度的另一个任务匹配的任何任务。默认情况下，Laravel 为每个调度生成一个唯一的 ID，因此重复的调度会单独运行。要对任务进行重复数据删除，例如当客户单击发货按钮两次时，请传递您自己的`DeduplicationID`：
+SQS FIFO 队列会删除重复数据删除 ID 与过去五分钟内调度的另一个任务匹配的任何任务。默认情况下，Laravel 为每个调度生成唯一的 ID，因此重复的调度会单独运行。要对任务进行重复数据删除（例如，当客户单击发货按钮两次时），请传递你自己的`DeduplicationID`：
 
 ```go
 _, err := queue.OnQueue("orders.fifo").
@@ -224,7 +225,7 @@ SQS 消息限制为 1 MiB，分派更大的任务会返回错误。如需支持�
 <a name="defining-your-own-connections"></a>
 ### 定义您自己的连接
 
-当您需要额外的连接时，例如将任务存储在`reporting`[数据库连接](database.md#using-more-than-one-database)上的`report_jobs`表中的`reports`连接，请将其添加到选项[`configure`功能](configuration.md#changing-laravels-configuration)中的`cfg.Queue.Connections`中。 Laravel 调用`configure`，默认连接已就位，用于您的应用程序及其测试，并且多个连接可能共享具有不同设置的相同驱动程序：
+当你需要额外的连接时（例如，将其任务存储在`reporting`[数据库连接](database.md#using-more-than-one-database)上的`report_jobs`表中的`reports`连接），请将其添加到选项[`configure`功能](configuration.md#changing-laravels-configuration)中的`cfg.Queue.Connections`中。Laravel 使用已就位的默认连接调用`configure`，用于你的应用及其测试，并且多个连接可能共享具有不同设置的相同驱动：
 
 ```go
 // bootstrap/app.go
@@ -299,7 +300,7 @@ laravel make:job store.FulfillOrder
 
 因为队列将任务的导出字段存储为 JSON，直到工作人员运行它，所以任务应该携带纯数据或[模型](#models-in-jobs)，而不是数据库连接或打开的文件。 `json`标签重命名字段，`json:"-"`则省略一个。
 
-`Handle`执行成功时返回`nil`，返回错误则表示任务失败。`ctx`携带应用实例，因此即使没有 HTTP 请求、会话或登录用户，任务也能像命令一样通过`ctx`访问数据库、缓存、队列和配置。Laravel 会将派发任务时上下文中的[记录值](context.md#adding-to-the-context)（例如当前租户）传入任务的`ctx`。
+任务执行成功时，`Handle`返回`nil`，返回错误则表示任务失败。虽然任务没有 HTTP 请求、会话或登录用户，但`ctx`中包含应用实例，因此任务可以像命令一样通过`ctx`访问数据库、缓存、队列和配置。Laravel 还会把派发任务时上下文中的[日志字段](context.md#adding-to-the-context)（例如当前租户）传入任务的`ctx`。
 
 <a name="models-in-jobs"></a>
 ### 任务中的模型
@@ -327,9 +328,9 @@ func (j SendWelcomeEmail) Handle(ctx context.Context) error {
 }
 ```
 
-传递一个你在调度时保存的模型，如`jobs.SendWelcomeEmail{User: user}`，因为没有ID的模型调度失败。 `*models.User`字段也只存储用户的ID，并且可以为零，而`[]models.User`字段存储每个用户的ID。关系不会被存储，因此加载`Handle`需要的任何关系，例如`model.Load(ctx, &j.User, "posts")`。
+传一个你派发时保存的模型（`jobs.SendWelcomeEmail{User: user}`），因为没有 ID 的模型派发失败。`*models.User`字段也只存储用户的 ID，并且可以为零，而`[]models.User`字段存储每个用户的 ID。关系不会被存储，因此用`model.Load(ctx, &j.User, "posts")`加载`Handle`需要的任何关系。
 
-如果模型位于[另一个数据库](database.md#using-more-than-one-database)中，例如报告数据库，则在标签中命名其连接：
+如果模型位于[另一个数据库](database.md#using-more-than-one-database)（如报告数据库），则在标签中命名其连接：
 
 ```go
 type SummarizeRegion struct {
@@ -356,7 +357,7 @@ func (ChargeInvoice) JobOptions() queue.Options {
 <a name="services-in-jobs"></a>
 ### 任务中使用服务
 
-任务的字段保存数据和模型，因此需要您自己的服务的任务（例如支付提供商的客户）无法承载它。它从`ctx`到达您的应用程序的[服务](services.md)，用`services.From`：
+任务的字段保存数据和模型，因此需要你自己的服务（例如支付服务商的客户）的任务无法承载它。它从`ctx`到达你的应用的[服务](services.md)，用`services.From`：
 
 ```go
 // jobs/charge_invoice.go
@@ -384,7 +385,7 @@ func (j ChargeInvoice) Handle(ctx context.Context) error {
 <a name="job-names"></a>
 ### 任务名称
 
-Laravel 将每个任务的名称记录在队列有效负载中，并在工作线程运行任务时通过该名称查找任务的类型。默认情况下，名称是类型的包路径和名称，例如`app/jobs.ProcessPodcast`。如果重命名或移动类型，队列中已有的任务将没有类型可运行。为了在重构过程中保持任务名称的稳定性，请为其提供`JobName`方法：
+Laravel 在队列载荷中记录每个任务的名称，并在工作线程运行时通过该名称查找任务的类型。默认情况下，名称是类型的包路径和名称（例如`app/jobs.ProcessPodcast`）。如果重命名或移动类型，队列中已有的任务将没有类型可运行。为了在重构过程中保持任务名称的稳定性，请为其提供`JobName`方法：
 
 ```go
 func (ProcessPodcast) JobName() string { return "podcasts.process" }
@@ -439,7 +440,7 @@ func Store(r *web.Request) *web.Response {
 }
 ```
 
-`Dispatch`返回任务的`queue.JobID`，与`queue.AttemptOf(ctx).ID()`返回的ID和[失败的任务](#failed-jobs)命令显示的ID相匹配。您可以从处理函数、命令、计划任务、监听器或其他任务中分派任务。一名处理员传递`r`，其他人传递他们收到的`ctx`。
+`Dispatch`返回任务的`queue.JobID`，或者当[唯一任务](#unique-jobs)已经锁定时返回空的`queue.JobID`。你可以从处理函数、命令、计划任务、监听器或其他任务中派发任务。一名处理员传递`r`，其他人传递他们收到的`ctx`。
 
 <a name="connections-queues-and-delays"></a>
 ### 连接、队列和延迟
@@ -462,7 +463,7 @@ _, err := queue.DelayUntil(event.StartsAt.Add(-time.Hour)).
 
 已经过去的时间会立即运行该任务，而无需等待。 `sync`连接忽略延迟并立即运行任务。
 
-如果要将任务的每次调度默认路由到特定队列，请在任务本身上设置[`Queue`选项](#job-options)，例如`queue.Options{Queue: "podcasts"}`。在调度时调用`OnQueue`会覆盖该默认值。
+要将任务的每次调度默认路由到特定队列，请在任务本身上设置[`Queue`选项](#job-options)（`queue.Options{Queue: "podcasts"}`）。在调度时调用`OnQueue`会覆盖该默认设置。
 
 <a name="jobs-and-database-transactions"></a>
 ### 数据库事务
@@ -489,7 +490,7 @@ err := db.Transaction(r, func(ctx context.Context) error {
 <a name="synchronous-dispatching"></a>
 ### 同步派发
 
-如果您想在当前进程中立即执行任务而不是将其推送到队列中，例如在手动运行的命令中并希望观察完成情况，请调用`queue.DispatchSync`：
+如果你想在当前进程中立即执行任务，而不是将其推送到队列中（例如，在你手动运行并希望观看完成的命令中），请调用`queue.DispatchSync`：
 
 ```go
 err := queue.DispatchSync(r, jobs.ProcessPodcast{PodcastID: podcast.ID})
@@ -500,7 +501,7 @@ err := queue.DispatchSync(r, jobs.ProcessPodcast{PodcastID: podcast.ID})
 <a name="dispatching-jobs-in-bulk"></a>
 ### 批量派发任务
 
-要一次将多个任务排队，例如为每个播客订阅者分配一个任务，请将它们或其中的一部分传递给`queue.Bulk`。 Laravel 向它们发送尽可能少的后端请求，而不是单独推送每个任务：
+要一次将多个任务排入队列（例如每个播客的订阅者都有一个任务），请将它们或其中的一部分传递给`queue.Bulk`。Laravel 向它们发送尽可能少的后端请求，而不是单独推送每个任务：
 
 ```go
 subscriberIDs, err := db.Table("subscribers").
@@ -521,6 +522,59 @@ if _, err := queue.OnQueue("notifications").Bulk(r, notify); err != nil {
 ```
 
 `Bulk`按顺序返回任务ID。如果推送中途失败，则较早的任务可能已经排队。当您需要一起跟踪一组任务或在它们完成后运行回调时，请改用[任务批次](#job-batches)。
+
+<a name="unique-jobs"></a>
+### 唯一任务
+
+有时你希望确保在任何给定时间队列中只有一个任务实例。在`JobOptions`中设置`Unique: true`，以防止现有实例在等待或运行时重复调度：
+
+```go
+type UpdateSearchIndex struct{}
+
+func (UpdateSearchIndex) JobOptions() queue.Options {
+	return queue.Options{Unique: true}
+}
+
+func (UpdateSearchIndex) Handle(ctx context.Context) error {
+	// Update the search index...
+
+	return nil
+}
+```
+
+当`UpdateSearchIndex`排队或运行时，Laravel 默默地忽略所有连接和队列上的额外调度。一旦任务完成或永久失败，锁就会自动释放。
+
+> [!WARNING]
+> 唯一任务依赖于[原子缓存锁](cache.md#atomic-locks)，因此所有调度器和工作进程必须共享相同的默认缓存存储（例如`database`或`redis`）。
+
+<a name="unique-id-and-lock-duration"></a>
+#### 唯一标识与锁的有效期
+
+默认情况下，唯一性适用于整个任务类型。如果要允许不同记录的并发任务（例如同时更新不同产品的搜索索引），请定义`UniqueID() string`方法。你也可以设置`UniqueFor`而不是`Unique`来限制锁定的时间：
+
+```go
+type UpdateSearchIndex struct {
+	ProductID int64
+}
+
+func (UpdateSearchIndex) JobOptions() queue.Options {
+	return queue.Options{UniqueFor: time.Hour}
+}
+
+func (j UpdateSearchIndex) UniqueID() string {
+	return strconv.FormatInt(j.ProductID, 10)
+}
+
+func (j UpdateSearchIndex) Handle(ctx context.Context) error {
+	// Update the product's search index...
+
+	return nil
+}
+```
+
+使用`UniqueFor: time.Hour`、Laravel 会忽略同一产品的重复调度，直到任务完成、永久失败或一小时过去（包括延迟和重试）。设置锁定持续时间还可以防止丢失或清除的任务无限期地持有锁定。
+
+在[链条](#job-chains)内调度的任务在调度链中的下一个任务之前释放其锁；如果下一个任务的锁已被持有，则跳过链的其余部分。[批次](#job-batches)中的任务和直接`DispatchSync`调用会绕过唯一性。如果你想保留*最新*调度而不是第一个，请使用[去抖任务](#debounced-jobs)代替。
 
 <a name="debounced-jobs"></a>
 ### 去抖任务
@@ -583,10 +637,11 @@ func (ProcessPodcast) JobOptions() queue.Options {
 | `Timeout` | 单次尝试的最长持续时间 | 60秒 |
 | `RetryFor` | 调度后的时间窗口，在此期间可以重试任务，替换`Tries` | 无限制 |
 | `MaxErrors` | [停止重试](#limiting-errors)之前的最大失败尝试次数 | 受`Tries`管辖 |
+| `Unique`, `UniqueFor` | 忽略[唯一任务](#unique-jobs)的重复发送 | 接受重复项 |
 | `DebounceFor`, `MaxWait` | [防抖任务](#debounced-jobs)的重复数据删除窗口 | 未去抖 |
 | `FailWhenMissingModels` | 当[缺少模型行](#models-in-jobs)时任务失败 | 删除任务 |
 
-工作线程在从队列中读取的任务上调用`JobOptions`，因此在部署新代码后，更新该方法适用于队列中已经存在的任务。因为该方法接收任务，所以它还可能从任务字段返回选项，例如调度代码选择的`Tries`。
+工作线程在从队列中读取的任务上调用`JobOptions`，因此在部署新代码后，更新该方法适用于队列中已经存在的任务。由于该方法接收任务，因此它还可能从任务字段返回选项，例如调度代码选择的`Tries`值。
 
 当任务超过其`Timeout`时，工作人员结束尝试的`ctx`并以`*queue.TimeoutError`失败尝试。 Go 无法从外部停止 Goroutine，因此将`ctx`传递给您的任务发出的查询和请求，它们会在上下文结束时停止。
 
@@ -595,7 +650,7 @@ func (ProcessPodcast) JobOptions() queue.Options {
 <a name="limiting-errors"></a>
 ### 限制错误
 
-重复[释放自己](#releasing-deleting-and-failing)的任务（例如等待外部速率限制的任务）可能需要多次尝试，但如果发生意外错误，仍然会很快失败。将`RetryFor`与`MaxErrors`配对，这样任务就可以在时间窗口内持续发布，但在出现一定数量的错误后永久失败：
+重复[释放自己](#releasing-deleting-and-failing)的任务（例如，等待外部速率限制的任务）可能需要多次尝试，但如果发生意外错误，仍然会很快失败。将`RetryFor`与`MaxErrors`配对，这样任务就可以在时间窗口内持续发布，但在出现一定数量的错误后永久失败：
 
 ```go
 func (SyncContacts) JobOptions() queue.Options {
@@ -704,7 +759,7 @@ func MailRateLimit(ctx context.Context, next func(ctx context.Context) error) er
 
 `next(ctx)`运行任务的其余部分并返回其错误，允许中间件在`Handle`之前和之后运行代码，或者完全跳过它。中间件的`ctx`是任务的，因此它可能调用`queue.AttemptOf(ctx)`并像`Handle`一样返回`queue.Release`、`queue.Delete`或`queue.Fail`。
 
-要将数据从任务传递到中间件（例如用户 ID），请编写一个函数来获取数据并返回`queue.Middleware`。然后，当[将中间件分配给任务](#assigning-middleware-to-jobs)时，您可以使用任务的字段来调用它，例如`SkipUnverifiedUsers(j.UserID)`。例如，当用户尚未验证其电子邮件地址时，此中间件会删除任务：
+要将数据从任务传递到中间件（例如用户 ID），请编写一个函数来获取数据并返回`queue.Middleware`。然后，当[将中间件分配给任务](#assigning-middleware-to-jobs)：`SkipUnverifiedUsers(j.UserID)`时，你可以使用任务字段来调用它。例如，当用户尚未验证其邮箱地址时，此中间件会删除任务：
 
 ```go
 func SkipUnverifiedUsers(userID int64) queue.Middleware {
@@ -800,7 +855,7 @@ func (j SendNewsletter) Middleware() []queue.Middleware {
 
 ```go
 func Publish(r *web.Request) *web.Response {
-	podcast, err := model.FromRoute[models.Podcast](r, "podcast")
+	podcast, err := model.FromRoute[models.Podcast](r)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -999,7 +1054,7 @@ func (c ImportFinished) Catch(ctx context.Context, err error) error {
 }
 ```
 
-当回调需要批次的任务计数时，例如记录失败的任务数量，其方法也可能在`ctx`后加上`*queue.Batch`。该批次反映了回调运行时的状态：
+当回调需要批次的任务计数时（例如，记录失败的任务数量），其方法也可能在`ctx`之后采用`*queue.Batch`。该批次反映了回调运行时的状态：
 
 ```go
 func (c ImportFinished) Finally(ctx context.Context, batch *queue.Batch) error {
@@ -1040,7 +1095,7 @@ _, err := queue.NewChain(
 ).Dispatch(r)
 ```
 
-如果批次被取消，例如当其中一项任务失败时，外链也会停止。
+如果批量被取消（例如，当其中一个任务失败时），外链也会停止。
 
 <a name="adding-jobs-and-cancelling-batches"></a>
 ### 添加任务和取消批次
@@ -1082,7 +1137,7 @@ func (j SplitImport) Handle(ctx context.Context) error {
 <a name="inspecting-batches"></a>
 ### 检验批次
 
-使用`queue.FindBatch`按 ID 查找批次并报告其进度，例如在导入页面上。如果不存在匹配批次，则报告 false：
+使用`queue.FindBatch`按 ID 查找批次并在导入状态页面上报告其进度。如果不存在匹配批次，则报告 false：
 
 ```go
 func Show(r *web.Request) *web.Response {
@@ -1103,7 +1158,7 @@ func Show(r *web.Request) *web.Response {
 <a name="batch-failures"></a>
 ### 批量失败
 
-默认情况下，当批次中的任何任务永久失败时，Laravel 会取消该批次，调用其`Catch`回调，并跳过剩余的任务。要继续处理剩余任务，即使某些任务失败，例如应保持导入的每一行干净的导入，请调用`AllowFailures`：
+默认情况下，当批次中的任何任务永久失败时，Laravel 会取消该批次，调用其`Catch`回调，并跳过剩余任务。要继续处理剩余的任务，即使某些任务失败（例如导入时应保持导入的每一行干净），请调用`AllowFailures`：
 
 ```go
 _, err := queue.NewBatch(importJobs).
@@ -1236,7 +1291,7 @@ laravel queue:restart
 <a name="pausing-queues"></a>
 ### 暂停队列
 
-要阻止工作人员从特定队列中获取任务而不关闭工作人员（例如在维护期间），请暂停队列。指定`connection:queue`，或者仅传递队列名称来定位默认连接：
+要阻止工作进程从特定队列申请任务而不关闭工作进程（例如，在维护期间），请暂停队列。指定`connection:queue`，或者仅传递队列名称来定位默认连接：
 
 ```shell
 laravel queue:pause database:emails
@@ -1254,7 +1309,7 @@ laravel queue:continue database:emails
 <a name="counting-jobs"></a>
 ### 统计任务数
 
-要监控队列深度，请在应用程序的队列上调用`Sizes`，例如从计划的运行状况检查中调用，该检查会在队列备份时提醒您：
+要监控队列深度，请在应用的队列上调用`Sizes`（例如，从计划的运行状况检查中调用，该检查会在队列备份时提醒你）：
 
 ```go
 sizes, ok, err := queue.From(ctx).Sizes(ctx, "database", "emails")
@@ -1289,6 +1344,8 @@ laravel queue:retry 01a1cd68-56b9-7d71-b378-e1ee2d238aa1
 laravel queue:retry all
 ```
 
+当你重试[唯一任务](#unique-jobs)时，Laravel 会重新获得锁定。如果另一个调度持有锁定，`queue:retry`会将失败的任务保留在原处，以便你稍后重试。
+
 要删除单个失败的任务，请将其 ID 传递给`queue:forget`。要清除整个表，请运行`queue:flush`，或通过`--hours=48`仅删除超过 48 小时前失败的任务。您可以[时间表](scheduling.md)`queue:flush`保持表易于管理：
 
 ```shell
@@ -1296,11 +1353,13 @@ laravel queue:forget 01a1cd68-56b9-7d71-b378-e1ee2d238aa1
 laravel queue:flush --hours=48
 ```
 
-要从队列中删除所有待处理的任务，例如错误排队的电子邮件，请运行`queue:clear`：
+要从队列中删除所有待处理的任务（例如错误排队的邮件），请运行`queue:clear`：
 
 ```shell
 laravel queue:clear database --queue=emails
 ```
+
+由于清除无法撤消，`queue:clear`要求生产中确认。通过`--force`跳过提示。
 
 > [!NOTE]
 > 当使用[Laravel Cloud 管理的队列](#laravel-cloud)时，永久失败的任务将在 Laravel Cloud 仪表板而不是数据库的`failed_jobs`表中进行跟踪。您可以检查错误详细信息和有效负载，重试单个或批量失败的任务，以及直接从仪表板删除失败的记录，而无需对服务器运行命令。
@@ -1310,7 +1369,7 @@ laravel queue:clear database --queue=emails
 
 工作进程在处理任务时调度[事件](events.md)，因此您可以记录任务需要多长时间或向您自己的服务报告失败的任务。 `queue.JobProcessed`和`queue.JobFailed`都有一个描述任务的`queue.JobInfo`类型的`Job`字段：其`ID`、`Name`、`Connection`、`Queue`和`Attempt`号，从1开始。
 
-每次尝试使用`Duration`和`Outcome`后都会触发`JobProcessed`，这是`queue.Succeeded`、`queue.Released`、`queue.Deleted`、`queue.Debounced`、`queue.MissingModels`、`queue.Retrying`或`queue.Failed`之一。由于[模型的行被删除](#models-in-jobs)报告`queue.MissingModels`而被工作人员删除的任务，因此您可以对这些任务进行计数或发出警报，而不会导致它们失败。例如，只要任务时间超过 30 秒，此监听器就会记录警告：
+每次尝试使用`Duration`和`Outcome`后都会触发`JobProcessed`，这是`queue.Succeeded`、`queue.Released`、`queue.Deleted`、`queue.Debounced`、`queue.MissingModels`、`queue.Retrying`或`queue.Failed`之一。对于`queue.Retrying`和`queue.Failed`结果，以及对于`queue.Released`，当速率限制释放任务时，`Err`因该错误而非零。否则，`Err`就是`nil`。由于[模型的行被删除](#models-in-jobs)报告`queue.MissingModels`而被工作进程删除的任务，因此你可以对这些任务进行计数或发出警报，而不会失败。例如，只要任务时间超过 30 秒，此监听器就会记录警告：
 
 ```go
 // listeners/warn_about_slow_jobs.go
@@ -1543,8 +1602,8 @@ func (j *Job) ack(ctx context.Context, body map[string]any) (ackResult, error) {
 Register: func(app *laravel.Registrar) error {
 	app.QueueConnection("cloudflare", queue.Connection{
 		Driver: cloudflare.New(
-			app.Env().String("CLOUDFLARE_ACCOUNT_ID", ""),
-			app.Env().String("CLOUDFLARE_API_TOKEN", ""),
+			app.Env().String("CLOUDFLARE_ACCOUNT_ID"),
+			app.Env().String("CLOUDFLARE_API_TOKEN"),
 		),
 		Queue: "emails-queue-id",
 	})
@@ -1618,9 +1677,9 @@ func TestUploadingAPodcastQueuesItForProcessing(t *testing.T) {
 }
 ```
 
-匹配函数接收`queuetest.Job`，它将任务及其`ID`、`Connection`、`Queue`和`Delay`保存在`Job`中。 `Connection`反映了调度时请求的连接，`Delay`是`time.Duration`，所以可以直接比较，如`job.Delay == 10*time.Minute`。您还可以使用`AssertNotPushed[T]()`进行断言，它采用相同的可选匹配函数，并且`AssertNothingPushed()`和`Pushed[T]()`返回某种类型的记录任务。
+匹配函数接收`queuetest.Job`，它将任务及其`ID`、`Connection`、`Queue`和`Delay`保存在`Job`中。`Connection`反映了调度时请求的连接，`Delay`是`time.Duration`，所以可以直接比较（`job.Delay == 10*time.Minute`）。你还可以使用`AssertNotPushed[T]()`进行断言，它采用相同的可选匹配函数，并且`AssertNothingPushed()`和`Pushed[T]()`返回某种类型的记录任务。
 
-测试替身只在提交后尊重数据库事务并记录任务。它还像队列一样存储和读回每个任务，因此队列无法存储的任务会立即导致测试失败。
+模拟对象只在提交后尊重数据库事务并记录任务。它还会在不锁定应用缓存的情况下跟踪[唯一任务](#unique-jobs)，并像队列一样存储和读回每个任务，因此队列无法存储的任务会立即使你的测试失败。
 
 要仅模拟特定的工作类型，或模拟除某些工作之外的所有内容，请传递`queuetest.Only`或`queuetest.Except`以及每种类型的值。不模拟的工作正常调度：
 
@@ -1718,6 +1777,19 @@ queued.AssertBatched(func(batch queue.Batched) bool {
 ```
 
 在 match 函数中，您还可以检查批次的`Then`、`Catch`、`Finally`回调和`AllowFailures`。致电`queued.AssertBatchCount(n)`查看已发送了多少批次，或致电`queued.AssertNothingBatched()`确认没有发送任何批次。
+
+当你想要对批次内的任务进行断言而不索引到`batch.Jobs`或手动展开链时，请使用`AssertBatchedJob`或`AssertBatchedJobTimes`。这些断言搜索每个已分派的批次并展平批次内的任何链：
+
+```go
+queued.AssertBatchedJob[jobs.ImportCsv]()
+queued.AssertBatchedJobTimes[jobs.ImportCsv](3)
+
+queued.AssertBatchedJob(func(job jobs.ImportCsv) bool {
+	return job.From == 1 && job.To == 100
+})
+```
+
+你也可以调用`BatchedJobs[T]()`来检索派单中每一个类型的批量任务。
 
 测试替身不会执行批次回调。测试回调时，可使用`client.Context()`直接调用对应方法；如果该方法需要`*queue.Batch`，则自己构造一个：
 

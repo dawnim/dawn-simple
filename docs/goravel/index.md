@@ -1,8 +1,8 @@
 # Goravel
 
-本目录收录 Goravel v1.18 官方简体中文文档，可通过语言菜单切换到同一篇英文原文。
+本目录收录 Goravel v1.19 官方简体中文文档，可通过语言菜单切换到同一篇英文原文。
 
-[Goravel](https://www.goravel.dev/zh_CN/) · [本版源文件](https://github.com/goravel/docs/tree/539ef7a1ea274b8a61f1fe6e41b58fd99b0bcd1e/zh_CN) · [MIT License](/licenses/goravel.txt) · © Goravel
+[Goravel](https://www.goravel.dev/zh_CN/) · [本版源文件](https://github.com/goravel/docs/tree/3c0ee16c07570556282423c6afbe12a3a17bad32/zh_CN) · [MIT License](/licenses/goravel.txt) · © Goravel
 
 ## 序言
 
@@ -14,6 +14,7 @@
 
 ## 升级
 
+- [从 v1.18 升级到 v1.19](upgrade/v1.19.md)
 - [从 v1.17 升级到 v1.18](upgrade/v1.18.md)
 - [从 v1.16 升级到 v1.17](upgrade/v1.17.md)
 - [历史](upgrade/history.md)
@@ -57,6 +58,7 @@
 - [请求](the-basics/request.md)
 - [响应](the-basics/response.md)
 - [视图](the-basics/views.md)
+- [资源打包](the-basics/vite.md)
 - [Grpc](the-basics/grpc.md)
 - [会话](the-basics/session.md)
 - [验证](the-basics/validation.md)
@@ -67,8 +69,10 @@
 - [Artisan 命令行](digging-deeper/artisan-console.md)
 - [缓存](digging-deeper/cache.md)
 - [事件](digging-deeper/event.md)
+- [广播](digging-deeper/broadcasting.md)
 - [文件存储](digging-deeper/filesystem.md)
 - [邮件](digging-deeper/mail.md)
+- [通知](digging-deeper/notifications.md)
 - [队列](digging-deeper/queues.md)
 - [任务调度](digging-deeper/task-scheduling.md)
 - [本地化](digging-deeper/localization.md)

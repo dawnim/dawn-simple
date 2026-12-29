@@ -258,6 +258,19 @@ let response = client::get("https://api.example.com/events")
     .await?;
 ```
 
+有些服务直接在 URL 路径中放置密钥，例如 Discord 或 Slack 传入的 webhooks。调用`redact_url`，以便跟踪、调试日志、调试输出和错误消息仅保留 URL 的方案和主机（例如`https://discord.com`），而不记录路径：
+
+```rust
+use laravel::http::client;
+use serde_json::json;
+
+client::post(webhook_url)
+    .redact_url()
+    .json(json!({ "content": "Deployed to production." }))
+    .ensure_successful()
+    .await?;
+```
+
 在生产应用程序中，将 API 密钥和令牌存储在[自定义配置部分](configuration.md#your-own-config-sections)中并将该部分注入到您的处理函数或服务中，从而使 API 密钥和令牌远离您的源代码：
 
 ```rust
@@ -336,7 +349,7 @@ client::get("https://api.github.com/repos/{owner}/{repo}")
     .await?;
 ```
 
-`url_parameters`接受对或像`query`这样的`Serialize`结构。使用`{+name}`来扩展不带路径段编码的参数，例如完整的基础 URL。
+`url_parameters`接受对或像`query`这样的`Serialize`结构。使用`{+name}`扩展不带路径段编码的参数（例如，完整的基本 URL）。
 
 <a name="timeouts"></a>
 ### 超时
@@ -462,15 +475,15 @@ the HTTP request to https://api.example.com/users returned 404 Not Found: {"mess
 <a name="concurrent-requests"></a>
 ## 并发请求
 
-当需要多个独立端点的响应时，通过调用`.send()`与[`task::try_join!`](tasks.md#concurrent-operations)同时发送，以获得每个请求的未来：
+当需要多个独立端点响应时，将请求传递给[`task::try_join!`](tasks.md#concurrent-operations)并发发送：
 
 ```rust
 use laravel::http::client;
 use laravel::task;
 
 let (repository, release) = task::try_join!(
-    client::get("https://api.github.com/repos/laravel/framework").send(),
-    client::get("https://api.github.com/repos/laravel/framework/releases/latest").send(),
+    client::get("https://api.github.com/repos/laravel/framework"),
+    client::get("https://api.github.com/repos/laravel/framework/releases/latest"),
 )?;
 ```
 

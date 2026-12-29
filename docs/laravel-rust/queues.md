@@ -17,6 +17,7 @@
     - [数据库事务](#database-transactions)
     - [同步派发](#synchronous-dispatching)
     - [批量派发任务](#dispatching-jobs-in-bulk)
+    - [唯一任务](#unique-jobs)
     - [去抖任务](#debounced-jobs)
 - [重试和超时](#job-options)
     - [限制错误](#limiting-errors)
@@ -46,6 +47,9 @@
     - [暂停队列](#pausing-queues)
     - [统计任务数](#counting-jobs)
 - [失败的任务](#failed-jobs)
+    - [重试失败的任务](#retrying-failed-jobs)
+    - [删除失败的任务](#deleting-failed-jobs)
+    - [清空队列](#clearing-queues)
 - [事件](#events)
 - [编写驱动程序](#writing-a-driver)
 - [测试](#testing)
@@ -66,7 +70,7 @@ Laravel 提供跨数据库、Redis、Amazon SQS 和 Laravel Cloud 托管队列�
 <a name="connections-and-queues"></a>
 ### 连接和队列
 
-在分派任务之前，了解连接和队列之间的区别非常重要。连接是保存任务的后端，例如数据库或 Redis 服务器。队列是连接上任务的命名列表，并且一个连接可以有任意数量的任务。
+在派发任务之前，了解连接和队列之间的区别非常重要。连接是保存任务的后端（例如数据库或 Redis 服务器）。队列是连接上任务的命名列表，并且一个连接可以有任意数量的任务。
 
 当您在未指定队列的情况下分派任务时，它将被推送到连接的`default`队列中。使用单独的队列可以让您确定工作的优先级。例如，您可以将紧急任务推送到`high`队列并指示您的工作进程首先处理它们：
 
@@ -124,18 +128,20 @@ laravel migrate
 
 ```rust
 // database/migrations/0001_01_01_000002_create_jobs_table.rs
-use laravel::db::AnyTransaction;
+use laravel::db::Transaction;
 
-pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     tx.schema()
         .create("jobs", |table| {
             table.id();
-            table.string("queue").index();
+            table.string("queue");
             table.long_text("payload");
             table.integer("attempts").default(0);
             table.timestamp("reserved_at").nullable();
             table.timestamp("available_at");
             table.timestamp("created_at");
+
+            table.index(["queue", "id"]);
         })
         .await?;
 
@@ -224,12 +230,12 @@ laravel-rust = { version = "0.1", features = ["database-postgres", "sqs"] }
 
 | 变量 | 描述 | 默认 |
 | --- | --- | --- |
-| `AWS_DEFAULT_REGION` | AWS 区域 | AWS SDK解析的区域，如`AWS_REGION` |
+| `SQS_REGION` | 你的队列的 AWS 区域 | `AWS_DEFAULT_REGION`，则 AWS SDK 找到的区域（例如，`AWS_REGION`） |
 | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN` | AWS 凭证 | 由 AWS SDK 解析的凭证，例如容器的 IAM 角色 |
-| `SQS_PREFIX` | 您的队列的基础 URL，例如`https://sqs.us-east-1.amazonaws.com/123456789012` | 按名称查找每个队列的 URL |
-| `SQS_SUFFIX` | 每个队列名称后添加后缀，如`-production` | 无 |
+| `SQS_PREFIX` | 你的队列的基本 URL (`https://sqs.us-east-1.amazonaws.com/123456789012`) | 按名称查找每个队列的 URL |
+| `SQS_SUFFIX` | 每个队列名称附加后缀（如`-production`） | 无 |
 | `SQS_QUEUE` | 连接的默认队列 | `default` |
-| `AWS_ENDPOINT_URL_SQS` | 自定义 SQS 端点，例如本地模拟器 | 该区域的 AWS 终端节点 |
+| `AWS_ENDPOINT_URL_SQS` | 自定义 SQS 端点（例如本地模拟器） | 该区域的 AWS 终端节点 |
 | `SQS_OVERFLOW_ENABLED`, `SQS_OVERFLOW_STORE` | 将超出 SQS 限制的有效负载存储在缓存存储中 | 关闭，使用默认缓存存储 |
 
 每个队列名称直接映射到一个 SQS 队列。通过上面的前缀和后缀，`emails`队列解析为`https://sqs.us-east-1.amazonaws.com/123456789012/emails-production`。由于 Laravel 不会自动创建 SQS 队列，因此请先在 AWS 中创建它们。要启用长轮询以便空闲工作进程有效地等待新任务，请将 AWS 中每个队列的接收消息等待时间配置为最多 20 秒。
@@ -284,7 +290,7 @@ SQS 消息限制为 1 MiB，分派更大的任务会返回错误。如需支持�
 <a name="defining-your-own-connections"></a>
 ### 定义您自己的连接
 
-当您需要额外的连接时，例如将其任务存储在`reporting`数据库连接上的`report_jobs`表中的`reports`连接，请创建`src/config/queue.rs`[配置文件](configuration.md#config-files)。从`Queue::from_env`开始继承默认连接并添加您自己的连接。多个连接可能共享具有不同设置的同一驱动程序：
+当你需要额外的连接时（例如，一个`reports`连接，将其任务存储在`reporting`数据库连接上的`report_jobs`表中），请创建`src/config/queue.rs`[配置文件](configuration.md#config-files)。从`Queue::from_env`开始继承默认连接并添加你自己的连接。多个连接可能共享具有不同设置的同一驱动：
 
 ```rust
 // src/config/queue.rs
@@ -318,7 +324,7 @@ mod queue;
 <a name="creating-jobs"></a>
 ## 创建任务
 
-任务是派生`Queueable`的结构体，与包含其`handle`方法的`#[job]`实现配对。您可以将任务放置在任意模块中，例如`src/jobs/`； Laravel 会自动发现它们，因此无需注册任何内容。
+任务是派生`Queueable`的结构体，与包含其`handle`方法的`#[job]`实现配对。你可以将文章放置在任意模块中（如`src/jobs/`）；Laravel 自动发现它们，因此无需注册。
 
 例如，考虑一个播客发布应用程序，该应用程序在发布每个上传的剧集之前对其进行处理。该任务接收播客的 ID 并在运行时加载`Podcast`模型：
 
@@ -396,13 +402,13 @@ impl ProcessPodcast {
 }
 ```
 
-调度时直接传模型即可，如`ProcessPodcast { podcast }.dispatch().await?`。 `Option<Podcast>`和`Vec<Podcast>`字段还存储密钥并在任务运行时重新加载模型。关系不是序列化的，因此加载`handle`需要的任何关系，例如`self.podcast.load(Podcast::episodes).await?`。
+发货时直接传模型（`ProcessPodcast { podcast }.dispatch().await?`）。`Option<Podcast>`和`Vec<Podcast>`字段还存储密钥并在任务运行时重新加载模型。关系不是序列化的，因此加载`handle`需要的任何关系，例如`self.podcast.load(Podcast::episodes).await?`。
 
 如果任务运行时模型的行不再存在，工作进程将删除该任务而不运行它。例如，没有理由处理其作者已删除的播客，并且重试该任务无论如何也无法恢复该记录。工作进程在`info`级别记录以这种方式删除的每个任务，命名丢失的模型及其键，并且该任务的[`JobProcessed`](#events)事件报告`MissingModels`结果。对于`Vec<Podcast>`字段，工作进程忽略已删除的记录并使用剩余模型运行任务。
 
 当删除的任务是[链条](#job-chains)的一部分时，链的其余部分不会运行，并且不会调用[链`catch`回调](#chain-failures)，因为没有任务失败。在[批次](#job-batches)中，任务及其链的其余部分被视为已跳过，因此该批处理仍然可以完成并运行其`then`回调。
 
-如果删除的记录意味着出现问题，例如发票永远不会消失的付款任务，或者必须撤消`catch`中先前步骤的链，请添加`fail_when_missing_models`以使任务永久失败，并出现`MissingModels`错误：
+如果删除的记录意味着出现问题（例如，发票永远不会消失的付款任务，或者必须撤消`catch`中先前步骤的链），请添加`fail_when_missing_models`以使任务永久失败，并出现`MissingModels`错误：
 
 ```rust
 #[job(fail_when_missing_models)]
@@ -416,7 +422,7 @@ impl ChargeInvoice {
 <a name="job-names"></a>
 ### 任务名称
 
-Laravel 将每个任务的名称记录在队列有效负载中，并在工作线程执行任务时通过该名称解析任务类型。默认情况下，名称是类型的模块路径，例如`app::jobs::ProcessPodcast`。如果重命名或移动结构，队列中已有的任务将无法解析。为了在重构过程中保持任务标识符的稳定性，请指定一个显式名称：
+Laravel 在队列载荷中记录每个任务的名称，并在工作进程执行该任务时通过该名称解析任务类型。默认情况下，名称是类型的模块路径（`app::jobs::ProcessPodcast`）。如果重命名或移动结构，队列中已有的任务将无法解析。为了在重构过程中保持任务标识符的稳定性，请指定一个显式名称：
 
 ```rust
 #[job(name = "podcasts.process")]
@@ -466,7 +472,7 @@ pub async fn store(Valid(form): Valid<NewPodcast>) -> laravel::Result<Redirect> 
 }
 ```
 
-等待`dispatch`返回任务的`JobId`，与`attempt.id()`和[失败的任务](#failed-jobs)命令公开的ID相匹配。您可以从路由处理函数、控制台命令、计划任务、事件监听器或其他任务分派任务。
+当任务被推送（或保持数据库事务提交）时，等待`dispatch`返回`Some(JobId)`，匹配`attempt.id()`和[失败的工作](#failed-jobs)命令公开的 ID，或者当[唯一任务](#unique-jobs)已经持有其锁时返回`None`。你可以从路由处理函数、控制台命令、计划任务、事件监听器或其他任务派发任务。
 
 <a name="connections-queues-and-delays"></a>
 ### 连接、队列和延迟
@@ -484,7 +490,7 @@ ProcessPodcast { podcast }
 
 `delay`接受持续时间跨度、`Timestamp`或`ZonedDateTime`。 `sync`连接忽略延迟并立即运行任务。
 
-如果要将任务的每次调度默认路由到特定队列，请在任务本身上设置[`queue`选项](#job-options)，例如`#[job(queue = "podcasts")]`。在调度时调用`on_queue`会覆盖该默认值。
+要将任务的每次调度默认路由到特定队列，请在任务本身上设置[`queue`选项](#job-options)（`#[job(queue = "podcasts")]`）。在调度时调用`on_queue`会覆盖该默认设置。
 
 <a name="database-transactions"></a>
 ### 数据库事务
@@ -541,7 +547,60 @@ let jobs = subscriber_ids.into_iter().map(|subscriber_id| NotifySubscriber {
 queue::bulk(jobs).on_queue("notifications").await?;
 ```
 
-`queue::bulk`接受单个任务、相同类型任务的迭代器或不同类型任务的元组，并按顺序返回它们的`JobId`。如果推送中途失败，则批处理中较早的任务可能已经排队。当您需要一起跟踪一组任务或在它们完成后运行回调时，请改用[任务批次](#job-batches)。
+`queue::bulk`接受单个任务、相同类型任务的迭代器或不同类型任务的元组，对于由于锁定而跳过的任何唯一任务，按顺序返回`Vec<Option<JobId>>`和`None`。如果推送中途失败，则批处理中较早的任务可能已经排队。当你需要一起跟踪一组任务或在它们完成后运行回调时，请改用[任务批次](#job-batches)。
+
+<a name="unique-jobs"></a>
+### 唯一任务
+
+有时你希望确保在任何给定时间队列中只有一个任务实例。将`unique`添加到`#[job]`属性中，以防止现有实例在等待或运行时重复调度：
+
+```rust
+use laravel::queue::{Queueable, job};
+
+#[derive(Queueable)]
+pub struct UpdateSearchIndex;
+
+#[job(unique)]
+impl UpdateSearchIndex {
+    async fn handle(self) {
+        // Update the search index...
+    }
+}
+```
+
+当`UpdateSearchIndex`排队或运行时，Laravel 默默地忽略所有连接和队列上的额外调度。一旦任务完成或永久失败，锁就会自动释放。
+
+> [!WARNING]
+> 唯一任务依赖于[原子缓存锁](cache.md#atomic-locks)，因此所有调度器和工作进程必须共享相同的默认缓存存储（例如`database`或`redis`）。
+
+<a name="unique-id-and-lock-duration"></a>
+#### 唯一标识与锁的有效期
+
+默认情况下，唯一性适用于整个任务类型。如果你希望允许不同记录的并发任务（例如，同时更新不同产品的搜索索引），请定义一个`unique_id`方法，返回实现`Display`的任何类型。你还可以通过`unique_for`而不是`unique`来限制锁定的持续时间：
+
+```rust
+use laravel::queue::{Queueable, job};
+
+#[derive(Queueable)]
+pub struct UpdateSearchIndex {
+    pub product_id: i64,
+}
+
+#[job(unique_for = 1.hours())]
+impl UpdateSearchIndex {
+    fn unique_id(&self) -> i64 {
+        self.product_id
+    }
+
+    async fn handle(self) {
+        // Update the product's search index...
+    }
+}
+```
+
+使用`unique_for = 1.hours()`、Laravel 会忽略同一产品的重复调度，直到任务完成、永久失败或一小时过去（包括延迟和重试）。设置锁定持续时间还可以防止丢失或清除的任务无限期地持有锁定。
+
+在[链条](#job-chains)内调度的任务在调度链中的下一个任务之前释放其锁；如果下一个任务的锁已被持有，则跳过链的其余部分。[批次](#job-batches)中的任务和直接`dispatch_sync`调用会绕过唯一性。如果你想保留*最新*调度而不是第一个，请使用[去抖任务](#debounced-jobs)代替。
 
 <a name="debounced-jobs"></a>
 ### 去抖任务
@@ -611,6 +670,7 @@ impl ProcessPodcast {
 | `timeout = 2.minutes()` | 单次尝试的最长持续时间 | 60秒 |
 | `retry_for = 1.hours()` | 调度后的时间窗口，在此期间可以重试任务，替换`tries` | 无限制 |
 | `max_errors = 3` | [停止重试](#limiting-errors)之前的最大失败尝试次数 | 受`tries`管辖 |
+| `unique`, `unique_for` | 忽略[唯一任务](#unique-jobs)的重复发送 | 接受重复项 |
 | `debounce_for`, `max_wait` | [防抖任务](#debounced-jobs)的重复数据删除窗口 | 未去抖 |
 | `name = "podcasts.process"` | 稳定[任务名称](#job-names)存储在队列有效负载中 | 类型的路径 |
 | `fail_when_missing_models` | 当[缺少模型行](#models-in-jobs)时任务失败 | 删除任务 |
@@ -745,7 +805,7 @@ pub async fn mail_rate_limit(next: Next) -> laravel::Result<()> {
 
 `next.run()`执行管道的其余部分并返回其结果，允许任务中间件在`handle`之前和之后运行代码，或者完全跳过它。在`next`之前，中间件函数可以接受`handle`接受的任何注入参数，包括`&Attempt`释放、删除或失败任务。
 
-要将任务中的数据（例如用户 ID）传递到中间件函数中，请在`next`后声明这些参数。 `next`之前的参数是 Laravel 注入的，而`next`之后的参数则成为你在[将中间件分配给任务](#assigning-middleware-to-jobs)时传递的参数，比如`skip_unverified_users(self.user_id)`。例如，当用户未验证其电子邮件地址时，此中间件会删除任务：
+要将数据从任务传递到中间件函数（如用户 ID），请在`next`后声明这些参数。`next`之前的参数由 Laravel 注入，而`next`之后的参数则成为[将中间件分配给任务](#assigning-middleware-to-jobs)时传递的参数，例如`skip_unverified_users(self.user_id)`。例如，当用户未验证其邮箱地址时，此中间件会删除任务：
 
 ```rust
 use laravel::queue::{Attempt, Next, middleware};
@@ -1096,7 +1156,7 @@ queue::chain(FlushPodcastCache)
     .await?;
 ```
 
-如果批次被取消，例如当其中一项任务失败时，外链也会停止。
+如果批量被取消（例如，当其中一个任务失败时），外链也会停止。
 
 <a name="adding-jobs-and-cancelling-batches"></a>
 ### 添加任务和取消批次
@@ -1236,7 +1296,7 @@ laravel queue:work --queue=high,default
 laravel queue:work --concurrency=8
 ```
 
-由于并发任务共享一个工作进程，因此并发最适合等待网络或数据库的 I/O 密集型任务。将 CPU 密集型或阻塞性工作（例如图像处理）卸载到[`task::spawn_blocking`](tasks.md#blocking-work)，这样就不会拖延其他任务。您还可以在一台或多台服务器上运行多个工作进程；每份工作仅由一名工作进程担任。
+由于并发任务共享一个工作进程，因此并发最适合等待网络或数据库的 I/O 密集型任务。将 CPU 密集型或阻塞性工作（如图像处理）卸载到[`task::spawn_blocking`](tasks.md#blocking-work)，这样就不会拖延其他任务。你还可以在一台或多台服务器上运行多个工作进程；每份工作仅由一名工作进程担任。
 
 <a name="running-workers-in-production"></a>
 ### 生产中运行工作进程
@@ -1285,7 +1345,7 @@ laravel queue:restart
 <a name="pausing-queues"></a>
 ### 暂停队列
 
-要阻止工作进程从特定队列中获取任务而不关闭工作进程（例如在维护期间），请暂停队列。指定`connection:queue`，或者仅传递队列名称来定位默认连接：
+要阻止工作进程从特定队列申请任务而不关闭工作进程（例如在维护期间），请暂停队列。指定`connection:queue`，或者仅传递队列名称来定位默认连接：
 
 ```shell
 laravel queue:pause database:emails
@@ -1303,7 +1363,7 @@ laravel queue:continue database:emails
 <a name="counting-jobs"></a>
 ### 统计任务数
 
-要监控队列深度，请在队列管理器上调用`sizes`，例如从计划的运行状况检查中调用，该检查会在队列备份时向您发出警报：
+要监控队列深度，请在队列管理器上调用`sizes`（例如，从计划的运行状况检查中调用，该检查会在队列备份时提醒你）：
 
 ```rust
 use laravel::queue;
@@ -1329,12 +1389,41 @@ if let Some(sizes) = queue::manager().sizes("database", "emails").await? {
 laravel queue:failed
 ```
 
+<a name="retrying-failed-jobs"></a>
+### 重试失败的任务
+
 要重试失败的任务，请将其 ID 传递给`queue:retry`，或传递`all`以重试每个失败的任务。重试的任务将被推回其原始连接和队列，并具有新的尝试计数：
 
 ```shell
 laravel queue:retry 0199f3c2-5b8d-7f3e-9a16-2d4b8e0c7f53
 laravel queue:retry all
 ```
+
+当你重试[唯一任务](#unique-jobs)时，Laravel 会重新获得锁定。如果另一个调度持有锁定，`queue:retry`会将失败的任务保留在原处，以便你稍后重试。
+
+<a name="retrying-from-application-code"></a>
+#### 在应用代码中重试
+
+有时你可能想在没有 shell 访问权限的情况下重试任务。例如，操作页面可能会在支持团队的“重试”按钮旁边列出失败的导入。在按钮的处理函数中，将任务的 ID 传递给`queue::retry`，当失败的任务没有该 ID 时（例如当队友已经重试时），它会返回`false`：
+
+```rust
+use laravel::queue::{self, JobId};
+
+pub async fn retry(Params(id): Params<JobId>) -> laravel::Result<Redirect> {
+    if !queue::retry(id).await? {
+        return Err(laravel::abort(404));
+    }
+
+    Ok(Redirect::back())
+}
+```
+
+要构建列表本身，请使用[query builder](queries.md)查询`failed_jobs`表。`job_id`列保存`queue::retry`期望的 ID。
+
+如果任务无法重试，`queue::retry`将返回错误并保留失败的任务。当另一个调度持有唯一任务的锁定时，或者当该任务属于已取消的[批次](#job-batches)（其中包括任何没有`allow_failures`的批次，一旦其中一个任务失败）时，就会发生这种情况。
+
+<a name="deleting-failed-jobs"></a>
+### 删除失败的任务
 
 要删除单个失败的任务，请将其 ID 传递给`queue:forget`。要清除整个表，请运行`queue:flush`，或通过`--hours=48`仅删除超过 48 小时前失败的任务。您可以安排`queue:flush`以保持桌子易于管理：
 
@@ -1343,14 +1432,19 @@ laravel queue:forget 0199f3c2-5b8d-7f3e-9a16-2d4b8e0c7f53
 laravel queue:flush --hours=48
 ```
 
+> [!NOTE]
+> 当使用[Laravel Cloud 管理的队列](#laravel-cloud)时，永久失败的任务将在 Laravel Cloud 仪表板而不是数据库的`failed_jobs`表中进行跟踪。您可以检查错误详细信息和有效负载，重试单个或批量失败的任务，以及直接从仪表板删除失败的记录，而无需对服务器运行 CLI 命令。
+
+<a name="clearing-queues"></a>
+### 清空队列
+
 要从队列中删除所有待处理任务，请运行`queue:clear`：
 
 ```shell
 laravel queue:clear redis --queue=emails
 ```
 
-> [!NOTE]
-> 当使用[Laravel Cloud 管理的队列](#laravel-cloud)时，永久失败的任务将在 Laravel Cloud 仪表板而不是数据库的`failed_jobs`表中进行跟踪。您可以检查错误详细信息和有效负载，重试单个或批量失败的任务，以及直接从仪表板删除失败的记录，而无需对服务器运行 CLI 命令。
+由于清除无法撤消，`queue:clear`要求生产中确认。通过`--force`跳过提示。
 
 <a name="events"></a>
 ## 事件
@@ -1359,7 +1453,7 @@ laravel queue:clear redis --queue=emails
 
 `JobProcessed`和`JobFailed`都包含描述任务的`JobInfo`类型的`event.job`字段：`id`、`name`、`connection`、`queue`和从 1 开始的`attempt`数字。
 
-每次尝试使用`event.duration`和`event.outcome`后都会触发`JobProcessed`，这是`Succeeded`、`Released`、`Deleted`、`Debounced`、`MissingModels`、`Retrying`或`Failed`之一。由于[模型的行被删除](#models-in-jobs)报告`MissingModels`而被工作进程删除的任务，因此您可以对这些任务进行计数或发出警报，而不会导致它们失败。例如，只要任务时间超过 30 秒，此监听器就会记录警告：
+每次尝试使用`event.duration`和`event.outcome`后都会触发`JobProcessed`，这是`Succeeded`、`Released`、`Deleted`、`Debounced`、`MissingModels`、`Retrying`或`Failed`之一。对于`Retrying`和`Failed`结果，以及对于`Released`，当速率限制释放任务时，`event.error`是`Some`，但有错误。否则，`event.error`就是`None`。由于[模型的行被删除](#models-in-jobs)报告`MissingModels`而被工作进程删除的任务，因此你可以对这些任务进行计数或发出警报，而不会失败。例如，只要任务时间超过 30 秒，此监听器就会记录警告：
 
 ```rust
 use laravel::event::{Event, listener};
@@ -1677,7 +1771,7 @@ async fn uploading_a_podcast_queues_it_for_processing(app: Application) {
 }
 ```
 
-谓词接收反序列化任务以及`id()`、`connection()`、`queue()`和`delay()`。 `connection()`反映调度时请求的连接，`delay()`直接与`job.delay() == 10.minutes()`等持续时间跨度进行比较。也可以用`assert_not_pushed::<T>()`、`assert_not_pushed_where`、`assert_nothing_pushed()`进行断言。
+谓词接收反序列化任务以及`id()`、`connection()`、`queue()`和`delay()`。`connection()`反映调度时请求的连接，`delay()`直接与持续时间跨度（`job.delay() == 10.minutes()`）进行比较。也可以用`assert_not_pushed::<T>()`、`assert_not_pushed_where`、`assert_nothing_pushed()`进行断言。
 
 测试替身只在提交后尊重数据库事务并记录任务。它还通过序列化往返每个任务，因此序列化错误会立即使您的测试失败。诸如`job.user`之类的模型字段在没有关系的情况下保留，并且不需要谓词内的数据库访问。
 
@@ -1688,7 +1782,7 @@ let queue = queue::fake().only::<ProcessPodcast>();
 let queue = queue::fake().except::<SendInvoice>();
 ```
 
-测试替身一直保持活动状态，直到其手柄掉落为止。
+模拟的跟踪[唯一任务](#unique-jobs)而不锁定你的应用的缓存。放下手柄即可移除模拟对象及其锁。
 
 <a name="testing-a-job"></a>
 ### 测试队列任务
@@ -1761,6 +1855,17 @@ queue.assert_batched(|batch| {
 ```
 
 在谓词内部，您还可以检查`then()`、`catch()`、`finally()`和`allows_failures()`。调用`queue.assert_nothing_batched()`确认没有发货批次。
+
+当你想要对批次内的任务进行断言而不索引到`batch.jobs()`或手动展开链时，请使用`assert_batched_job`、`assert_batched_job_times`或`assert_batched_job_where`。这些断言搜索每个已分派的批次并展平批次内的任何链：
+
+```rust
+queue.assert_batched_job::<ImportCsv>();
+queue.assert_batched_job_times::<ImportCsv>(3);
+
+queue.assert_batched_job_where::<ImportCsv>(|job| job.rows == (1..=100));
+```
+
+你也可以调用`batched_jobs::<T>()`来检索派单中每一个类型的批量任务。
 
 因为fake不执行批量回调，所以可以直接用`app.callback`测试回调。默认情况下，回调接收一个合成的单任务批次，您可以使用`total_jobs`、`failed_jobs`和相关构建器对其进行自定义：
 

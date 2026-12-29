@@ -210,6 +210,9 @@ public function withDelay(object $notifiable): array
 }
 ```
 
+> [!WARNING]
+> Amazon SQS 排队服务最长延迟时间为 15 分钟。
+
 <a name="customizing-the-notification-queue-connection"></a>
 #### 自定义通知队列连接
 

@@ -85,7 +85,7 @@ Laravel 的可预测包布局、显式接线和快速测试反馈循环为 AI �
 
 - `AGENTS.md`为编码代理提供应用程序布局、验证命令和约定的简明概述，包括面向资源的处理函数包、测试实践以及新包所属的位置。
 - `CLAUDE.md`导入`@AGENTS.md`，因此查找任一文件的工具都会读取相同的指令。
-- `.agents/skills/` 拥有七个[代理技巧](https://agentskills.io)，代理在处理应用程序的特定区域时按需加载：
+- `.agents/skills/`可容纳八个[智能体技能](https://agentskills.io)，智能体在处理应用的特定区域时按需加载：
     - `writing-laravel-go-apps`帮助代理找到已安装的框架文档，按域组织包，编写精益的 CRUD 处理函数包和子资源，提取`actions/`中可重用的操作函数，并遵循 Laravel for Go 习惯用法。
     - `database-and-models`涵盖模型结构、关系标签和预加载、`migrations.All`中注册的仅前向迁移、`database/factories/`中的框架表助手和工厂。
     - `validation-and-input`涵盖键入的正文验证（`r.Validate`和`r.Bind`）、查询结构（`r.Query`和`r.QueryInto`）、`validation.For`和`rule.Field`、`model.Unique`/`model.Exists`以及自定义规则。
@@ -93,6 +93,7 @@ Laravel 的可预测包布局、显式接线和快速测试反馈循环为 AI �
     - `queues-and-workflows`涵盖后台任务、队列任务、持久工作流程和事件/监听器之间的选择、`jobs.All`/`workflows.All`/`listeners.All`中的显式注册、确定性工作流程步骤和精简计划回调。
     - `testing-laravel-go-apps`指导代理在`tests/feature/`下编写HTTP功能测试，使用`laraveltest.RefreshDatabase`和工厂，伪造子系统，并直接用`client.Context()`测试任务，监听器和调度逻辑。
     - `inertia-frontend`指导代理构建 Inertia v3、React、TypeScript 和 Tailwind CSS v4 页面、表单、共享 props 和 Vite Plus 资源。
+    - `upgrading-laravel-go`指导智能体完成升级`go.laravel.com`、阅读新版本的捆绑`docs/upgrade.md`、应用适用的重大变更迁移以及验证测试。
 
 随着您的应用程序的增长，更新`AGENTS.md`和`.agents/skills/`。添加有关您的领域术语、`services/services.go`中的自定义服务以及内部约定的注释，以便每个代理会话都遵循您团队的模式。
 

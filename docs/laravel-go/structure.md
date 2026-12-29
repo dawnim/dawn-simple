@@ -27,23 +27,23 @@
 
 | 路径 | 它包含什么 |
 | --- | --- |
-| `go.mod`, `go.sum` | 您的模块的名称及其依赖项，包括 Laravel。 |
-| `main.go` | 您的程序的入口点，用于构建并运行您的应用程序。 |
-| `.env` | 您的[环境配置](configuration.md#environment-configuration)，例如您的数据库URL和加密密钥。 |
-| `package.json` | 你的前端依赖和npm脚本，例如`npm run dev`。 |
-| `vite.config.ts` | Vite 的配置：它的插件、前端的入口点以及`npm run check`适用的格式和 lint 规则。 |
-| `database/migrations/` | 你的[数据库迁移](migrations.md)，每次更改一个Go文件。 |
-| `database/schema/` | 你的[架构文件](migrations.md#squashing-migrations)，当你压缩迁移时，`schema:dump`会写入。 |
-| `database/seeders/` | 你的[数据填充器](seeding.md)，用行填充数据库。 |
-| `database/factories/` | 你的[模型工厂](factories.md)，为你的测试和数据填充器制作带有虚假值的模型。 |
+| `go.mod`, `go.sum` | 你的模块名称和依赖项，包括 Laravel。|
+| `main.go` | 你的程序的入口点，用于启动并运行你的应用。|
+| `.env` | 你的[环境配置](configuration.md#environment-configuration)，包括你的数据库 URL 和加密密钥。|
+| `package.json` | 你的前端依赖项和 npm 脚本（如`npm run dev`）。|
+| `vite.config.ts` | Vite 的配置，包括插件、前端入口点以及`npm run check`应用的格式和 lint 规则。|
+| `database/migrations/` | 你的申请是[数据库迁移](migrations.md)。|
+| `database/schema/` | 你的[模式转储](migrations.md#squashing-migrations)，是`schema:dump`在压缩迁移时生成的。|
+| `database/seeders/` | 你的应用的[数据库播种机](seeding.md)用于填充初始或测试数据。|
+| `database/factories/` | 你的[模型工厂](factories.md)用于生成测试和种子数据。|
 | `bootstrap/`、`routes/`、`handlers/`、`models/`等 | 您的申请是[去包](#your-applications-packages)。 |
-| `resources/` | 您的[前端的源码](#the-resources-directory)，例如页面组件和样式，以及您的视图。 |
-| `public/` | 您的应用程序按原样使用的文件，例如`favicon.ico`和`public/build/`中的资源。 |
-| `storage/` | [您的应用程序写入的文件](#the-storage-directory)运行时，例如上传和日志。 |
+| `resources/` | 你的[前端源码](#the-resources-directory)，包括页面组件、视图和样式。|
+| `public/` | 公开提供的静态资源，例如`favicon.ico`和`public/build/`中编译的 Vite 包。|
+| `storage/` | [生成的应用文件](#the-storage-directory)，比如上传和日志。|
 | `bootstrap/ssr/` | `npm run build:ssr`构建的[服务器端渲染](inertia.md#server-side-rendering)包。 |
 | `tests/` | 你的[测试](#the-tests-directory)。 |
 
-`go.mod`将您的模块命名为`app`，因此您的包通过以`app`开头的路径相互导入，如`app/models`所示。您添加的目录，例如`billing`，将成为包`app/billing`。
+`go.mod`将你的模块命名为`app`，因此你的包通过以`app`开头的路径（例如`app/models`）相互导入。你添加的目录，如`billing`，将成为包`app/billing`。
 
 <a name="the-resources-directory"></a>
 ### `resources`目录
@@ -56,7 +56,6 @@
 | `resources/js/pages/` | 您的[Inertia](inertia.md)页组件。处理函数按名称渲染一个，因此`inertia.Render("Welcome", ...)`渲染`Welcome.tsx`。 `Error.tsx`呈现您的应用程序的[错误页面](inertia.md#error-pages)。 |
 | `resources/views/app.html` | [根视图](inertia.md#the-root-view)，每个页面呈现的 HTML 文档。您的另一个[视图](views.md)也位于`resources/views`中。 |
 | `resources/css/app.css` | 您的风格，导入 Tailwind。 |
-| `resources/images/` | 您的页面导入的图像。 Vite 将它们与您的其他资源捆绑在一起。 |
 | `resources/resources.go` | `Views`变量，将`resources/views`嵌入到您的二进制文件中，因此您可以部署单个文件。 |
 
 <a name="the-storage-directory"></a>
@@ -66,24 +65,24 @@
 
 在生产中，您通常会将上传存储在对象存储中，因此每个服务器都会看到相同的文件，并且它们在重新部署后仍然存在。 [Laravel Cloud对象存储](filesystem.md#laravel-cloud-object-storage)开箱即用，无需安装任何东西，您也可以通过在`.env`文件中填写`AWS_*`变量来使用任何[S3兼容磁盘](filesystem.md#s3-compatible-disks)。
 
-`storage/logs/`保存`daily`[日志通道](logging.md#channels)的文件。新应用程序会记录到标准错误，并将每天的警告和错误写入文件。
+`storage/logs/`保存`daily`[日志通道](logging.md#channels)的文件。新的应用仅记录到标准错误，因此该目录保持为空，直到你在`.env`文件中将`daily`添加到`LOG_CHANNEL`。
 
 <a name="the-tests-directory"></a>
 ### `tests`目录
 
-`tests`目录保存着你的[测试](testing.md)。它们位于`feature_test`包中的`tests/feature`中，因此它们通过路径导入应用程序的包，就像其他包一样，例如`app/models`和`app/tests`。你的应用程序从两个开始：`welcome_test.go`测试欢迎页面，`api_test.go`测试`/api/version`路由。用`go test ./...`运行它们。正如[刷新数据库](testing.md#refreshing-the-database)所解释的，他们需要一个 PostgreSQL 数据库。
+`tests`目录保存着你的[测试](testing.md)。它们位于`tests/feature`中的`feature_test`包中，因此它们通过路径导入你的应用的包，就像你的其他包一样（`app/models`和`app/tests`）。你的应用从两个开始：`welcome_test.go`测试欢迎页面，`api_test.go`测试`/api/version`路由。用`go test ./...`运行它们。正如[刷新数据库](testing.md#refreshing-the-database)所解释的，他们需要一个 PostgreSQL 数据库。
 
 <a name="your-applications-packages"></a>
 ## 您的应用程序的包
 
-您的大部分代码都位于应用程序根目录下的 Go 包中。每个包都包含一种代码，例如`routes`代表您的路由文件，`models`代表您的模型。
+你的大部分代码都位于应用根目录下的 Go 包中。每个包都包含一种代码：`routes`为你的路由文件，`models`为你的模型，依此类推。
 
 <a name="configuring-your-application"></a>
 ### 配置您的应用程序
 
 `bootstrap/app.go`配置您的应用程序。它的`Options`功能命名您的路由文件、您的视图、您的[数据库驱动程序](database.md#drivers)和您的服务，并将[会话认证](authentication.md)和[Inertia中间件](inertia.md#the-inertia-middleware)添加到您的网络路由中。它还收集您其他包保留的列表，例如`migrations.All`和`commands.All`。每当您[更改默认中间件](middleware.md#customizing-the-defaults)或[自定义错误处理](errors.md#customizing-the-error-handler)时，您都会回到它。
 
-`main.go`用`laravel.Run(bootstrap.Options())`运行该配置。如果没有参数，它会为您的应用程序提供服务，并且使用命令名称（例如`laravel migrate`），它会运行[控制台命令](console.md)。
+`main.go`用`laravel.Run(bootstrap.Options())`运行该配置。不带任何参数，它为你的应用提供服务，并使用命令名称（如`laravel migrate`），它运行[控制台命令](console.md)。
 
 `tests/tests.go`从相同的`Options`函数开始，因此您的测试运行您发布的应用程序。它的`New`功能应用您的测试环境覆盖`laraveltest.Env`并添加`laraveltest.RefreshDatabase`，这为每个测试提供了自己的数据库。您的测试调用`tests.New(t)`，因此请在其中添加仅测试覆盖和选项，如[配置您的测试](testing.md#configuring-your-tests)所述。
 
@@ -94,7 +93,7 @@
 
 路由指向[处理函数](handlers.md)，`handlers`中的函数将请求转化为响应。为每个资源提供自己的包，例如`handlers/posts`用于列出、显示和存储帖子的路由，因此您的路由文件为`posts.Index`和`posts.Store`。您的应用程序以`welcome`包开始，其`Show`处理函数呈现欢迎页面。
 
-您的申请没有[中间件](middleware.md)的套餐。将每个中间件放入其所属功能的包中，例如`app/billing`中的`billing.Subscribed`。您自己的名为`middleware`的包将与 Laravel 的`middleware`包共享其名称，因此使用这两个包的每个文件都需要一个导入别名。每个页面的`share`功能在`bootstrap/app.go`[共享数据](inertia.md#shared-data)中，例如应用程序的名称和闪烁的状态消息。
+你的申请没有[中间件](middleware.md)的套餐。将每个中间件放入其所属功能的包中（例如`app/billing`中的`billing.Subscribed`）。你自己命名为`middleware`的包将与 Laravel 的`middleware`包共享其名称，因此使用这两个包的每个文件都需要一个导入别名。`bootstrap/app.go`[共享数据](inertia.md#shared-data)中的`share`功能每页都有，包括应用的名称和闪现的状态信息。
 
 <a name="models"></a>
 ### 模型
@@ -127,7 +126,7 @@ type Services struct {
 func New(env *config.Env, app *laravel.App) Services {
 	return Services{
 		Billing: billing.NewClient(
-			env.String("STRIPE_KEY", ""),
+			env.String("STRIPE_KEY"),
 			env.String("BILLING_CURRENCY", "usd"),
 		),
 	}
@@ -170,11 +169,12 @@ func From(ctx context.Context) *Services {
 | 套餐 | 它包含什么 |
 | --- | --- |
 | `features/` | 你的[功能开关](feature-flags.md#defining-features)。 |
+| `lang/` | 你的[翻译](localization.md)，其中`lang.go`嵌入你的二进制文件中。|
 | `mails/` | 你的[可邮寄的](mail.md#writing-mailables)。 |
 | `notifications/` | 你的[通知](notifications.md#writing-notifications)。 |
 | `policies/` | 你的[授权策略](authorization.md#writing-policies)。 |
 
-根据每个包提供的内容来命名，例如`billing`和`billing.Charge`功能，而不是它所包含的代码类型，例如`util`。将它们放在根目录而不是`internal`目录中，因为没有其他模块导入您的应用程序。
+根据每个包提供的内容来命名，例如`billing`和`billing.Charge`函数，而不是它所包含的代码类型（例如`util`）。将它们放在根目录而不是`internal`目录中，因为没有其他模块导入你的应用。
 
 Laravel 不会查看你的目录，因此它只运行`bootstrap.Options`列出的代码。可邮寄或策略不需要列出，因为您自己的代码会调用它。任务、监听器、命令或功能标志都会这样做，即使它们位于自己的包中。此`FulfillOrder`工作位于您的`store`包中，因此`jobs.All`从那里列出它：
 

@@ -129,14 +129,13 @@ Laravel Boost provides an MCP (Model Context Protocol) server that exposes tools
 
 | Name                 | Notes                                                                                                       |
 | -------------------- | ----------------------------------------------------------------------------------------------------------- |
-| Application Info     | Read PHP & Laravel versions, database engine, list of ecosystem packages with versions, and Eloquent models |
 | Browser Logs         | Read logs and errors from the browser                                                                       |
 | Database Connections | Inspect available database connections, including the default connection                                    |
 | Database Query       | Execute a query against the database                                                                        |
 | Database Schema      | Read the database schema                                                                                    |
 | Get Absolute URL     | Convert relative path URIs to absolute so agents generate valid URLs                                        |
 | Last Error           | Read the last error from the application's log files                                                        |
-| Read Log Entries     | Read the last N log entries                                                                                 |
+| Read Log Entries     | Read the last N log entries, optionally from a specific log channel                                         |
 | Record Rule          | Record a durable [project rule](#project-rules) into `.ai/rules` so future agents inherit it                |
 | Search Docs          | Query the Laravel hosted documentation API service to retrieve documentation based on installed packages    |
 

@@ -15,6 +15,7 @@
 - [请求中的授权和规则](#request-hooks)
     - [授权请求](#authorizing-the-request)
     - [从请求中添加规则](#adding-rules-from-the-request)
+- [使用 Precognition 实时验证](#precognition)
 - [在处理函数中验证](#validating-in-a-handler)
     - [验证后添加错误](#adding-errors-after-validation)
 - [在请求之外验证](#validating-outside-a-request)
@@ -125,12 +126,12 @@ pub async fn store(input: ValidRequest<StorePost>) -> laravel::Result<Redirect> 
 }
 ```
 
-如果只需要读取输入，则不需要`into_parts`。您可以通过`ValidRequest`本身读取输入的字段，如`input.title`，其`request`方法返回请求。
+如果只需要读取输入，则不需要`into_parts`。你可以直接在`ValidRequest`（`input.title`）上读取输入的字段，其`request`方法返回请求。
 
 <a name="optional-fields"></a>
 ### 可选字段
 
-如果用户可以将字段留空，例如发布帖子的日期，则将该字段声明为`Option`。 Laravel 默认的`TrimStrings`和`ConvertEmptyStringsToNull`[中间件](middleware.md)在验证运行之前将空文本输入转换为`null`，并且`Option`字段将`null`接收为`None`。如果用户确实填写了该字段，该字段的其他规则仍会检查该值：
+如果用户可以将字段留空（例如发布帖子的日期），则将该字段声明为`Option`。Laravel 的默认`TrimStrings`和`ConvertEmptyStringsToNull`[中间件](middleware.md)在验证运行之前将空文本输入转换为`null`，`Option`字段将`null`接收为`None`。如果用户确实填写了该字段，该字段的其他规则仍会检查该值：
 
 ```rust
 #[laravel::input]
@@ -142,7 +143,7 @@ pub struct StorePost {
 }
 ```
 
-普通规则，例如`max_length`和`date`，会跳过缺失的字段和空白字符串。它们仅在可空字段上跳过`null`，例如`Option`。当空值应该失败时添加`required`。
+像`max_length`和`date`这样的普通规则会跳过缺失的字段和空白字符串。它们仅在可为空的字段上跳过`null`（例如，`Option`）。当空值应该失败时添加`required`。
 
 <a name="fields-a-request-may-leave-out"></a>
 ### 请求可能省略的字段
@@ -178,27 +179,30 @@ pub struct EditProfile {
 <a name="enum-and-id-fields"></a>
 ### 枚举和 ID 字段
 
-表单通常提供一组固定的选择，例如新帖子是草稿还是立即发布。要接受这些选择之一，请将字段声明为您自己的枚举并为其导出`Enum`，就像导出[枚举列](models.md#enum-columns)一样。然后该字段仅接受变体的Serde名称，因此`#[serde(rename_all = "snake_case")]`、`visibility=published`解码为`Visibility::Published`和`visibility=archived`验证失败：
+新帖子可能是草稿或立即发布，但只有现有帖子可以存档。为字段类型导出`Enum`，就像导出[枚举列](models.md#enum-columns)一样。然后将你在创建帖子时允许的变体传递给`one_of`：
 
 ```rust
 use laravel::prelude::*;
+use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, Enum)]
 #[serde(rename_all = "snake_case")]
 pub enum Visibility {
     Draft,
     Published,
+    Archived,
 }
 
 #[laravel::input]
 pub struct StorePost {
     #[validate(required, max_length(255))]
     title: String,
+    #[validate(one_of([Visibility::Draft, Visibility::Published]))]
     visibility: Visibility,
 }
 ```
 
-`one_of`和`distinct`等规则通过其Serde名称来比较变体，因此请写`one_of("draft")`而不是变体的Rust名称。
+Laravel 通过 Serde 名称比较变体，因此`visibility=published`解码为`Visibility::Published`，而`visibility=archived`验证失败。你还可以将变体传递给`not_one_of`、`contains`、`doesnt_contain`和[条件规则](#conditional-rules)。
 
 某些应用程序将 ID 包装在自己的类型中，因此无法将`CategoryId`传递到`UserId`所属的位置。为这样的包装器派生`Newtype`，该字段接受并验证与其包装的类型相同的输入：
 
@@ -218,7 +222,7 @@ pub struct StorePost {
 <a name="transforming-input-fields"></a>
 ### 转换输入字段
 
-有时，您需要在验证或存储字段之前规范化字段的大小写，例如小写的电子邮件地址，以便无论用户如何键入它们，数据库唯一索引都会匹配，或者大写的国家/地区和优惠券代码。您可以将`#[transform(lowercase)]`或`#[transform(uppercase)]`添加到输入或查询结构上的任何字符串字段：
+有时，你需要在验证或存储字段之前规范化字段的大小写：小写邮箱地址，以便数据库唯一索引匹配，无论用户如何键入它们，或者大写国家/地区和优惠券代码。你可以将`#[transform(lowercase)]`或`#[transform(uppercase)]`添加到输入或查询结构上的任何字符串字段：
 
 ```rust
 use laravel::prelude::*;
@@ -246,7 +250,7 @@ pub struct RegisterUser {
 <a name="bail"></a>
 ### 在某个领域的第一次失败时停止
 
-有时，您会希望在第一次失败后停止检查字段，例如跳过对已经太长的标题的数据库查询。为此，请将`bail`添加到字段规则中。在此示例中，如果标题长度超过 255 个字符，则`unique`规则从不查询数据库：
+有时，你会希望在第一次失败后停止检查字段，例如跳过对已经太长的标题的数据库查询。为此，请将`bail`添加到字段规则中。在此示例中，如果标题长度超过 255 个字符，则`unique`规则从不查询数据库：
 
 ```rust
 #[validate(bail, required, max_length(255), unique(Post::title))]
@@ -343,7 +347,7 @@ export default function CreatePost() {
 
 要查看显示错误的完整表单，请查看模板指南的[验证错误和旧输入](templates.md#validation-errors-and-old-input)部分。
 
-如果您需要在处理函数中使用旧输入，[`request.old::<String>("title")`](requests.md#old-input)将返回提交的值作为您指定的类型。它接受点路径，例如`author.name`，并在字段未提交或不是该类型时返回`None`。
+如果你需要在处理函数中使用旧输入，[`request.old::<String>("title")`](requests.md#old-input)将返回提交的值作为你指定的类型。它接受点路径 (`author.name`)，并在字段未提交或不是该类型时返回`None`。
 
 旧输入从不包含密码或上传的文件，因此用户再次输入这些内容。 Laravel 省略了已验证类型的每个[`Password`](hashing.md#password-fields)字段，以及任何名为`password`、`password_confirmation`或`current_password`的字段。要将其他字段排除在会话之外，请用[`dont_flash`](errors.md#keeping-input-out-of-old-input)列出它们。
 
@@ -367,7 +371,7 @@ pub struct Login {
 
 #### Inertia
 
-Inertia页在其名称下收到命名表单的错误，例如`errors.login.email`。将`errorBag`传递给`<Form>`，使其`errors`渲染属性自动限定为该形式：
+Inertia 页在其名称下收到命名表单的错误（例如，`errors.login.email`）。将`errorBag`传递给`<Form>`，使其`errors`渲染属性自动限定为该形式：
 
 ```tsx
 import { Form } from "@inertiajs/react";
@@ -421,7 +425,7 @@ export default function LoginForm() {
 
 #### 范围处理函数错误
 
-您的处理函数在验证后返回的错误（例如使用[`invalid!`](#adding-errors-after-validation)）会自动将范围限制为相同的命名表单。例如，由于此处理函数接受`Valid<Login>`，因此当`auth.attempt`拒绝无效凭据时，错误将出现在Inertia页的`errors.login.email`和MiniJinja模板中的`error("email", form="login")`下：
+你的处理函数在验证后返回的错误（包括来自[`invalid!`](#adding-errors-after-validation)的错误）将自动限定为同一命名表单。例如，由于这里理函数接受`Valid<Login>`，因此当`auth.attempt`拒绝无效凭据时，错误将出现在 Inertia 页的`errors.login.email`和 MiniJinja 模板中的`error("email", form="login")`下：
 
 ```rust
 use laravel::auth::Auth;
@@ -437,7 +441,7 @@ pub async fn login(
 }
 ```
 
-当页面上的多个表单提交相同的输入类型时，例如每个评论下的回复表单，请使用隐藏的`_form`字段来命名每个表单，如`<input type="hidden" name="_form" value="reply-7">`。如果请求发送的类型的`_form`字段也有名称，Laravel 将使用`_form`字段的名称。
+当页面上的多个表单提交相同的输入类型时（例如每个评论下的回复表单），请使用隐藏的`_form`字段来命名每个表单：`<input type="hidden" name="_form" value="reply-7">`。如果请求发送的类型的`_form`字段也有名称，则 Laravel 使用`_form`字段的名称。
 
 <a name="request-hooks"></a>
 ## 请求中的授权和规则
@@ -528,8 +532,8 @@ async fn authorize(request: &Request) -> laravel::Result<bool> {
 
 对于两个最常见的答案，您可以跳过写`authorize`：
 
-- `#[validate(anyone)]`允许任何人提交表单，例如联系表单或登录表单。
-- `#[validate(authenticated)]`允许任何登录用户提交，例如更改密码表单。访客获得与[`Authenticate`](authentication.md#redirecting-guests)中间件相同的响应：重定向到登录页面，或`401`用于需要 JSON 的请求。
+- `#[validate(anyone)]`允许任何人提交表单（例如，联系人或登录表单）。
+- `#[validate(authenticated)]`允许任何登录用户提交（如更改密码表单）。访客获得与[`Authenticate`](authentication.md#redirecting-guests)中间件相同的响应：重定向到登录页面，或`401`用于需要 JSON 的请求。
 
 ```rust
 #[laravel::input]
@@ -540,23 +544,7 @@ pub struct UpdateProfile {
 }
 ```
 
-如果一个类型也需要`rules`函数，请自己实现`ValidatesRequest`而不是使用这些属性。对于任何登录用户都可以提交的表单，请`authorize`返回`request.authenticated()`：
-
-```rust
-impl ValidatesRequest for UpdateProfile {
-    async fn authorize(request: &Request) -> laravel::Result<bool> {
-        Ok(request.authenticated().await?)
-    }
-
-    async fn rules(&self, request: &Request, rules: Rules) -> laravel::Result<Rules> {
-        // Add rules that depend on the request...
-
-        Ok(rules)
-    }
-}
-```
-
-当`authorize`返回`false`时，访客会得到`403`，而不是重定向到您的登录页面。如果需要让客人登录，请将[`Authenticate`](authentication.md#protecting-routes)中间件附加到表单的路由中。
+如果你编写自己的`authorize`方法并返回`false`，则访客将获得`403`而不是重定向到你的登录页面。要让访客登录，请将[`Authenticate`](authentication.md#protecting-routes)中间件附加到表单的路由中。
 
 <a name="authorizing-with-a-policy"></a>
 #### 通过策略授权
@@ -574,30 +562,37 @@ pub struct UpdatePost {
 }
 ```
 
-在诸如`PUT /posts/{post}`这样的路由上，Laravel 找到该帖子并检查当前用户的`PostPolicy::update`。拒绝会得到策略的响应，例如带有消息的`403`。对于没有记录的方法，省略参数，如`authorize(PostPolicy::create)`。如需了解更多信息，请查看授权指南的[授权表单](authorization.md#authorizing-a-form)部分。
+在像`PUT /posts/{post}`这样的路由上，Laravel 找到帖子并检查`PostPolicy::update`是否为当前用户。拒绝会得到策略的响应，通常是带有消息的`403`。
+
+当参数名称与蛇形大小写的模型名称匹配时，你可以省略参数名称。由于`PostPolicy::update`期望`Post`，Laravel 寻找`{post}`：
+
+```rust
+#[validate(authorize(PostPolicy::update, route))]
+```
+
+对于没有记录的方法，省略参数（`authorize(PostPolicy::create)`）。要了解如何传递多个记录，请查看授权指南的[授权表格](authorization.md#authorizing-a-form)部分。
 
 <a name="adding-rules-from-the-request"></a>
 ### 从请求中添加规则
 
-有时，规则需要 URL 命名的记录。例如，假设客户在`POST /products/{product}/orders`排序商品，每个`Product`都有一个`stock`列。订单要求的数量不应超过产品的库存。要在`rules`函数中查找产品，请使用路由参数名称调用`request.model`：
+有时，规则需要 URL 命名的记录。例如，假设客户在`POST /products/{product}/orders`订购产品。订单要求的数量不应超过产品的库存。
+
+要在 Laravel 授权请求后添加规则，请在`authenticated`、`anyone`或`authorize(...)`旁边使用`rules = Self::rules`。Laravel 将请求和你在字段中声明的规则传递给你的方法。在这里，`request.model("product")`找到产品，以便你可以将数量限制为当前库存：
 
 ```rust
 use laravel::prelude::*;
-use laravel::validation::{Rule, Rules, ValidatesRequest};
+use laravel::validation::{Rule, Rules};
 
 use crate::models::Product;
 
 #[laravel::input]
+#[validate(authenticated, rules = Self::rules)]
 pub struct StoreOrder {
     #[validate(required, min_value(1))]
     quantity: u32,
 }
 
-impl ValidatesRequest for StoreOrder {
-    async fn authorize(request: &Request) -> laravel::Result<bool> {
-        Ok(request.authenticated().await?)
-    }
-
+impl StoreOrder {
     async fn rules(&self, request: &Request, rules: Rules) -> laravel::Result<Rules> {
         let product: Product = request.model("product").await?;
 
@@ -608,25 +603,28 @@ impl ValidatesRequest for StoreOrder {
 
 如果 URL 中没有包含该 ID 的产品，则请求将获得`404`。 Laravel 每个请求都会查找一次产品，因此您的处理函数也可以采用`product: Product`参数，而无需其他查询。
 
+你也可以在此拨打[`request.bound()`](routing.md#records-in-route-parameters)。Laravel 采用蛇形命名的模型名字，因此要求`Product`告诉 Laravel 寻找`{product}`：
+
+```rust
+let product: Product = request.bound().await?;
+```
+
 因为 Laravel 在调用`rules`之前将输入解码到结构体中，所以在选择要添加的规则时，您还可以检查`self`上的字段。例如，Webhook 表单可能需要 HTTP Webhook 的 HTTPS URL 和队列 Webhook 的标识符：
 
 ```rust
 use laravel::prelude::*;
-use laravel::validation::{Rule, Rules, ValidatesRequest};
+use laravel::validation::{Rule, Rules};
 
 #[laravel::input]
+#[validate(authenticated, rules = Self::rules)]
 pub struct StoreWebhook {
-    #[validate(required, one_of("http", "queue"))]
+    #[validate(required, one_of(["http", "queue"]))]
     kind: String,
     #[validate(required)]
     target: String,
 }
 
-impl ValidatesRequest for StoreWebhook {
-    async fn authorize(request: &Request) -> laravel::Result<bool> {
-        Ok(request.authenticated().await?)
-    }
-
+impl StoreWebhook {
     async fn rules(&self, _request: &Request, rules: Rules) -> laravel::Result<Rules> {
         if self.kind == "http" {
             Ok(rules.field("target", [Rule::url(["https"])]))
@@ -635,6 +633,154 @@ impl ValidatesRequest for StoreWebhook {
         }
     }
 }
+```
+
+<a name="precognition"></a>
+## 使用 Precognition 实时验证
+
+如果你的应用使用[Inertia](inertia.md)、Laravel，预识别可让你在用户填写表单时即时验证字段。例如，当有人写帖子时，你可以在写完正文之前让他们知道标题已被占用，根据`StorePost`上的规则进行检查，而不保存帖子。
+
+<a name="enabling-precognition-on-a-route"></a>
+#### 在路由上启用 Precognition
+
+在`src/routes/web.rs`中，在处理表单的路由上调用`precognitive`：
+
+```rust
+route.post("/posts", posts::store).precognitive();
+```
+
+你也可以在[路由组](routing.md#route-groups)上调用`precognitive`来为组中的每路由启用实时验证：
+
+```rust
+route.precognitive().group(|route| {
+    route.post("/posts", posts::store);
+    route.patch("/posts/{post}", posts::update);
+});
+```
+
+当你的前端发送实时验证请求（由`Precognition: true`消息头标识）时，Laravel 匹配路由并像正常提交一样运行其所有中间件。然后，它解析处理函数的`Valid<T>`输入，运行任何授权检查，并评估正在检查的字段的验证规则。
+
+验证完成后，Laravel 会在调用你的路由处理函数之前停止。如果字段通过，Laravel 响应空`204 No Content`响应；如果失败，它会返回包含错误消息的`422`JSON 响应，以便 Inertia 可以将它们显示在表单输入旁边。由于处理函数本身永远不会执行，因此你的数据库写入和其他副作用保持不变，并且处理函数内的任何手动`request.validate()`调用都不会在实时验证期间运行。
+
+<a name="validating-form-fields"></a>
+#### 验证表单字段
+
+Inertia 的[`useForm`](https://laravel.com/inertia/docs/forms)助手内置了对预识别的支持，因此你不需要额外的 JavaScript 包来实时验证字段。将 HTTP 方法和端点 URL 传递给`useForm`，然后在你想要根据后端规则检查该字段时使用字段名称调用`form.validate`。例如，你可以在用户按 Tab 键退出输入后立即验证帖子的标题：
+
+```tsx
+import { useForm } from "@inertiajs/react";
+
+export default function PostTitle() {
+    const form = useForm("post", "/posts", { title: "", body: "" });
+
+    return (
+        <label>
+            Title
+            <input
+                value={form.data.title}
+                onChange={event => form.setData("title", event.target.value)}
+                onBlur={() => form.validate("title")}
+            />
+            {form.errors.title && <span>{form.errors.title}</span>}
+        </label>
+    );
+}
+```
+
+当`form.validate("title")`运行时，Inertia 将表单的当前值连同`Precognition-Validate-Only: title`标题发送到`/posts`。发送表单数据的其余部分意味着依赖于其他字段的规则（例如密码确认或条件规则）仍然有效，而标题告诉 Laravel 仅报告你询问的字段的错误。
+
+当用户最终提交表单时，Laravel 照常验证每个字段。确保路由使用`POST`、`PUT`或`PATCH`，因为`GET`和`DELETE`请求将其数据放在查询字符串中而不是请求正文中。
+
+请记住，即使用户到目前为止只填写了一个字段，Laravel 仍然会在实时检查期间运行你的[`rules`功能](#adding-rules-from-the-request)。如果你的输入结构中的另一个字段仍然为空或尚未完成输入，则在你的`rules`方法运行时，`self`可能会为其保留默认值，例如`0`用于空整数输入。
+
+<a name="handling-file-uploads"></a>
+#### 处理文件上传
+
+Inertia 默认情况下会忽略实时验证请求中的文件输入，因此每次用户在字段之间切换时不会发送大量上传。如果你的表单需要上传的文件（例如帖子的封面图片），请将字段声明为`Option<UploadedFile>`，并且仅在实际提交表单时才需要它，方法是在[`rules`功能](#adding-rules-from-the-request)中检查`request.is_precognitive()`：
+
+```rust
+use laravel::http::UploadedFile;
+use laravel::prelude::*;
+use laravel::validation::{Rule, Rules};
+
+#[laravel::input]
+#[validate(authenticated, rules = Self::rules)]
+pub struct StorePost {
+    #[validate(required, max_length(255))]
+    pub title: String,
+    #[validate(image, max_kilobytes(2048))]
+    pub cover: Option<UploadedFile>,
+}
+
+impl StorePost {
+    async fn rules(&self, request: &Request, rules: Rules) -> laravel::Result<Rules> {
+        if request.is_precognitive() {
+            return Ok(rules);
+        }
+
+        Ok(rules.field("cover", [Rule::required()]))
+    }
+}
+```
+
+如果你确实想实时验证上传的文件（例如，在用户提交表单之前检查图像的文件类型或大小），请在 Inertia 表单上调用`validateFiles`：
+
+```tsx
+const form = useForm("post", "/posts", {
+    title: "",
+    cover: null as File | null,
+});
+
+form.validateFiles();
+```
+
+<a name="managing-middleware-side-effects"></a>
+#### 管理中间件的副作用
+
+由于预识别会在停止之前运行路由的中间件，因此你应该检查是否有任何中间件执行了实时验证期间不应发生的副作用，例如记录用户活动或增加分析计数器。在路由中间件中，调用`request.is_precognitive()`可以跳过该工作：
+
+```rust
+use laravel::http::{Next, Request, Response, middleware};
+
+#[middleware]
+pub async fn record_activity(request: Request, next: Next) -> Response {
+    if !request.is_precognitive() {
+        // Record the user's activity...
+    }
+
+    next.run(request).await
+}
+```
+
+全局中间件在 Laravel 匹配路由之前运行，因此`request.is_precognitive()`还不知道。在全局中间件中，改为调用`request.is_attempting_precognition()`来检查客户端是否发送了`Precognition: true`消息头（尽管消息头本身并不能保证匹配的路由启用预识别）。
+
+<a name="testing-precognition"></a>
+#### 测试 Precognition
+
+你可以通过将`.precognitive()`链接到测试请求来在[HTTP 测试](testing.md)中测试实时验证。调用`.precognitive()`会附加`Precognition: true`和`Accept: application/json`消息头，与 Inertia 从浏览器发送的内容相匹配。
+
+要验证单个字段是否通过验证而表单的其余部分仍为空，请包含`Precognition-Validate-Only`消息头并调用`assert_successful_precognition()`。该断言确认 Laravel 响应了`204 No Content`以及`Precognition: true`和`Precognition-Success: true`消息头，这意味着该字段通过了验证并且路由处理函数没有运行：
+
+```rust
+app.post("/posts")
+    .precognitive()
+    .header("Precognition-Validate-Only", "title")
+    .json(json!({ "title": "A day in Kyoto", "body": "" }))
+    .await
+    .assert_successful_precognition();
+```
+
+当已检查的字段验证失败时，Laravel 返回仅包含所请求字段的错误的`422`响应，而将未触及字段的错误保留在响应之外：
+
+```rust
+app.post("/posts")
+    .precognitive()
+    .header("Precognition-Validate-Only", "title")
+    .json(json!({ "title": "", "body": "" }))
+    .await
+    .assert_status(422)
+    .assert_invalid(&["title"])
+    .assert_valid(&["body"]);
 ```
 
 <a name="validating-in-a-handler"></a>
@@ -725,7 +871,7 @@ pub async fn store(Valid(form): Valid<StoreBooking>) -> laravel::Result<Redirect
 }
 ```
 
-要向带有`invalid!`的嵌套字段添加错误，请以“点”表示法写入字段的路径，可以是带引号的文字，例如`"items.0.quantity"`，也可以是字符串表达式，例如`format!("items.{index}.quantity")`。要为字段提供多条消息，请传递一个列表：
+要将错误添加到带有`invalid!`的嵌套字段，请以“点”表示法写入字段的路径，可以是带引号的文字（`"items.0.quantity"`）或字符串表达式（`format!("items.{index}.quantity")`）。要为字段提供多条消息，请传递一个列表：
 
 ```rust
 invalid!(
@@ -768,7 +914,7 @@ pub async fn store(Valid(order): Valid<StoreOrder>) -> laravel::Result<Redirect>
 }
 ```
 
-要将用户发送到表单以外的其他位置（例如购物车），请自行重定向错误：
+要将用户发送回表单以外的其他位置（例如，返回购物车），请自行重定向错误：
 
 ```rust
 return Ok(redirect!(cart::show).with_errors(errors));
@@ -853,13 +999,14 @@ pub async fn import(Authenticated(user): Authenticated<User>) -> laravel::Result
 <a name="lenient-input"></a>
 ## 忽略错误值的过滤器
 
-列表页面经常从查询字符串中读取其过滤器，如`/issues?priority=high&assignee=7`。用户添加书签并共享这些 URL，因此过滤器可能会带有不再有效的值。重定向回来对打开书签的用户没有帮助，因为没有包含可显示错误的表单的上一页。最好删除错误的过滤器并显示列表。
+列表页面经常从查询字符串中读取其过滤器，例如`/issues?priority=high&assignee=7`。用户添加书签并共享这些 URL，因此过滤器可能会带有不再有效的值。重定向回来对打开书签的用户没有帮助，因为没有包含可显示错误的表单的上一页。最好删除错误的过滤器并显示列表。
 
-用`#[laravel::query]`标记您的过滤器结构并用`Query<T>`提取它。每个具有后备字段（`Option<T>`、`#[default]`或`#[default = value]`）的字段都是宽松的：如果参数为空，不解码（例如未知的枚举值或`i64`的`assignee=abc`），或者不符合其`#[validate(..)]`规则，Laravel 会删除该字段并使用其后备字段，同时保留其余字段：
+用`#[laravel::query]`标记你的过滤器结构并用`Query<T>`提取它。每个具有后备字段（`Option<T>`、`#[default]`或`#[default = value]`）的字段都是宽松的：如果参数为空，则不会解码（例如，未知的枚举值或`i64`的`assignee=abc`），或者未满足其`#[validate(..)]`规则，Laravel 会删除该字段并使用其后备字段，同时保留其余字段：
 
 ```rust
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
+use serde::{Deserialize, Serialize};
 
 #[derive(Deserialize, Serialize, Enum)]
 #[serde(rename_all = "snake_case")]
@@ -904,12 +1051,12 @@ pub async fn index(Query(filters): Query<IssueFilters>) -> Page {
 pub struct StorePost {
     #[validate(required, max_length(100))]
     title: String,
-    #[validate(required, one_of("draft", "published"))]
+    #[validate(required, one_of(["draft", "published"]))]
     status: String,
 }
 ```
 
-当您在代码中添加规则时，例如在[`rules`功能](#adding-rules-from-the-request)中，每个规则都有一个同名的`Rule`构造函数。接受多个值的规则，例如`one_of`，将它们作为数组：
+当你在代码中添加规则时（例如，在[`rules`功能](#adding-rules-from-the-request)中），每个规则都有一个同名的`Rule`构造函数。接受多个值的规则，例如`one_of`，将它们作为数组：
 
 ```rust
 rules
@@ -927,12 +1074,12 @@ rules
 | `string` | 文字。 `String`个字段已有此规则 |
 | `min_length(3)` | 至少 3 个字符的文本 |
 | `max_length(255)` | 最多 255 个字符的文本 |
-| `one_of("draft", "published")` | 选择之一 |
-| `not_one_of("admin", "root")` | 没有一个选择 |
-| `confirmed` | 与`<name>_confirmation`字段相同，如`password_confirmation` |
+| `one_of(["draft", "published"])` | 选择之一 |
+| `not_one_of(["admin", "root"])` | 没有一个选择 |
+| `confirmed` | 与`<name>_confirmation`字段相同（例如`password_confirmation`） |
 | `same(email)` | 与其他字段相同 |
 | `different(username)` | 与其他领域不同 |
-| `alpha` | 仅限字母，任何语言，例如`José` |
+| `alpha` | 仅限字母，任何语言（如`José`） |
 | `alpha_num` | 任何语言的字母和数字 |
 | `alpha_dash` | 任何语言的字母、数字、破折号和下划线 |
 | `ascii` | 仅限 ASCII 字符。添加到`alpha_dash`作为用户名，例如`jane_doe` |
@@ -1014,10 +1161,10 @@ pub struct StoreProduct {
 
 | 属性 | 当值为 |
 | --- | --- |
-| `date` | 真实的日历日期，例如`2024-02-29` |
-| `datetime` | 带有UTC偏移量的时间戳，例如`2024-02-29T09:30:00Z` |
+| `date` | 真实的日历日期（`2024-02-29`） |
+| `datetime` | 带有 UTC 偏移量的时间戳 (`2024-02-29T09:30:00Z`) |
 | `date_format("%d/%m/%Y")` | 采用其中一种格式的文本 |
-| `timezone` | 时区名称，如`America/Chicago` |
+| `timezone` | 时区名称（例如`America/Chicago`） |
 | `after(starts_on)` | 在另一个字段的日期或时间之后 |
 | `after_or_equal(starts_on)` | 在另一个字段的日期或时间当天或之后 |
 | `before(ends_on)` | 在另一个字段的日期或时间之前 |
@@ -1049,7 +1196,7 @@ pub struct StoreBooking {
 <a name="date-times"></a>
 #### 日期时间
 
-`datetime`需要带有秒数和 UTC 偏移量的 RFC 3339 时间戳，例如`2024-02-29T09:30:00Z`或`2024-02-29T09:30:00-05:00`。正如`datetime`规则一样，[`laravel::time::Timestamp`](time.md)字段会自行检查此格式，并且您的处理函数会及时接收该值所描述的时刻。当诸如`after`之类的规则比较两个时间戳时，它比较的是它们所描述的时刻，而不是所写的时钟时间。例如，`2024-02-29T09:30:00-05:00`在`2024-02-29T10:00:00Z`之后，因为纽约的 9:30 是 UTC 的 14:30：
+`datetime`需要带有秒的 RFC 3339 时间戳和 UTC 偏移量（`2024-02-29T09:30:00Z`或`2024-02-29T09:30:00-05:00`）。正如`datetime`规则一样，[`laravel::time::Timestamp`](time.md)字段会自行检查此格式，并且你的处理函数会及时接收该值所描述的时刻。当像`after`这样的规则比较两个时间戳时，它比较的是它们所描述的时刻，而不是所写的时钟时间。例如，`2024-02-29T09:30:00-05:00`在`2024-02-29T10:00:00Z`之后，因为纽约的 9:30 是 UTC 的 14:30：
 
 ```rust
 use laravel::time::Timestamp;
@@ -1069,7 +1216,7 @@ pub struct StoreAppointment {
 <a name="date-formats"></a>
 #### 日期格式
 
-`date`和`datetime`规则仅接受浏览器日期输入和大多数API发送的标准格式，例如`2024-02-29`。有时日期会以另一种格式出现，例如用户在纯文本输入中键入`29/02/2024`的生日。对于这些字段，请使用`date_format`，按照您期望的格式，写成[strf时间格式](https://docs.rs/jiff/latest/jiff/fmt/strtime/index.html)，例如`%d/%m/%Y`。文本必须是完全符合该格式的真实日期，因此`%d/%m/%Y`会拒绝`29/02/2023`和`1/02/2024`。
+`date`和`datetime`规则仅接受浏览器日期输入和大多数 API 发送的标准格式（如`2024-02-29`）。有时日期会以另一种格式出现，例如用户在纯文本输入中输入`29/02/2024`的生日。对于这些字段，请使用`date_format`，按照你期望的格式，写成[strf 时间格式](https://docs.rs/jiff/latest/jiff/fmt/strtime/index.html)，如`%d/%m/%Y`。文本必须是完全符合该格式的真实日期，因此`%d/%m/%Y`会拒绝`29/02/2023`和`1/02/2024`。
 
 由于文本不是标准格式，因此将该字段声明为`String`，并在验证后将其解析为日期：
 
@@ -1093,7 +1240,17 @@ pub async fn update(Valid(form): Valid<UpdateProfile>) -> laravel::Result<Redire
 }
 ```
 
-日期比较规则，如`after`和`today_or_after`，只理解标准格式。因此，要比较以另一种格式到达的日期，请在处理函数中解析它并在那里进行比较。
+日期比较规则（`after`、`today_or_after`和其余）在其自己的`date_format`中读取字段，因此你也可以比较以其他格式到达的日期：
+
+```rust
+#[laravel::input]
+pub struct StoreBooking {
+    #[validate(required, date_format("%d/%m/%Y"))]
+    starts_on: String,
+    #[validate(required, date_format("%d/%m/%Y"), after(starts_on))]
+    ends_on: String,
+}
+```
 
 <a name="formats"></a>
 ### 格式
@@ -1144,7 +1301,7 @@ pub struct StoreDevice {
 }
 ```
 
-使用`String`字段上的规则，或要求 UUID 版本，如`uuid(7)`中。
+使用`String`字段上的规则，或要求 UUID 版本（`uuid(7)`）。
 
 <a name="regular-expressions"></a>
 #### 正则表达式
@@ -1197,7 +1354,7 @@ pub struct Register {
 <a name="database-records"></a>
 ### 数据库记录
 
-`unique`检查表中是否没有行已具有提交的值，例如已使用的电子邮件地址。 `exists`检查表格的某行是否有提交的值，例如用户选择的类别的ID。将每条规则通过[模型](models.md)栏进行检查：
+`unique`检查表中是否没有行已经具有提交的值（例如，已使用的邮箱地址）。`exists`检查表格的某些行是否具有提交的值（例如用户选择的类别的 ID）。将每条规则通过[模型](models.md)栏进行检查：
 
 ```rust
 use crate::models::{Category, Post, Tag};
@@ -1215,7 +1372,7 @@ pub struct StorePost {
 
 规则查询模型的[数据库连接](database.md)上的模型表。字段的类型必须与列的类型匹配，因此带有`exists(Category::id)`的`String`字段无法编译。
 
-对于没有模型的表，先传递表名，再传递列名，如`exists("categories", "id")`。如果没有列名称，规则将使用字段的Rust名称，因此`slug`上的`unique("posts")`会检查`posts.slug`。表名始终查询默认连接。
+对于没有模型的表，传递表名，然后传递列名（`exists("categories", "id")`）。如果没有列名称，规则将使用字段的 Rust 名称，因此`slug`上的`unique("posts")`会检查`posts.slug`。表名始终查询默认连接。
 
 每条规则检查一个值。要查看列表中的每个 ID，请使用`each(exists(..))`。每个项目运行一个查询，因此用`max_items`限制列表并添加`bail`，这会在任何查询运行之前停止太长的列表。
 
@@ -1260,7 +1417,11 @@ pub async fn update(
 }
 ```
 
-该规则以`team: Team`处理函数参数的方式查找团队，因此它也适用于使用 slug 的团队路由。
+该规则以`team: Team`处理函数参数的方式查找团队，因此它也适用于使用 slug 的团队路由。如果省略参数名称，Laravel 将使用蛇形命名的模型名称。这里，`Team::name`告诉 Laravel 寻找`{team}`：
+
+```rust
+#[validate(required, unique(Team::name, ignore = route))]
+```
 
 `ignore = user`从会话中读取用户，因此需要带有会话或[请求认证守卫](authentication.md)的路由。当ID来自其他地方时，请在[`rules`功能](#adding-rules-from-the-request)中添加带有`Rule::unique(..).ignore(id)`的规则，或者检查您的处理函数中的记录并返回带有[`invalid!`](#adding-errors-after-validation)的错误。
 
@@ -1279,7 +1440,7 @@ pub struct StorePost {
 }
 ```
 
-将条件与`&`、`|`、`!`组合，如`filter = Category::active.eq(true) & !Category::hidden.eq(true)`。有了表名，就用`laravel::db::col`写出条件，如`exists("categories", "id", filter = col("archived_at").is_null())`。
+将条件与`&`、`|`、`!`组合，例如`filter = Category::active.eq(true) & !Category::hidden.eq(true)`。在表名中，写出`laravel::db::col`：`exists("categories", "id", filter = col("archived_at").is_null())`的条件。
 
 在使用[路由模型绑定](models.md#route-model-binding)的路由上，例如`POST /projects/{project}/issues`，过滤器通常需要绑定模型。此处，问题的标签必须属于 URL 中的项目。要将列与该项目的键进行比较，请在条件中写入`route::<Project>("project")`。该规则找到`{project}`命名的项目，并将该列与其键进行比较：
 
@@ -1296,7 +1457,10 @@ pub struct StoreIssue {
     #[serde(default)]
     #[validate(
         max_items(10),
-        each(exists(Label::id, filter = Label::project_id.eq(route::<Project>("project")))),
+        each(exists(
+            Label::id,
+            filter = Label::project_id.eq(route::<Project>("project")),
+        )),
     )]
     label_ids: Vec<i64>,
 }
@@ -1314,30 +1478,33 @@ pub async fn store(
 
 另一个项目的标签失败并显示“所选 label_ids.0 无效”。
 
+由于蛇形的情况下，`{project}`与`Project`相匹配，因此可以将`route::<Project>("project")`缩短为`route::<Project>()`：
+
+```rust
+#[validate(each(exists(
+    Label::id,
+    filter = Label::project_id.eq(route::<Project>()),
+)))]
+```
+
 当条件需要非模型的路由参数时，请在[`rules`功能](#adding-rules-from-the-request)中添加规则。例如，如果邀请的电子邮件地址在路由中指定的团队中必须是唯一的，请读取路由参数并使用它过滤`Rule::unique`：
 
 ```rust
 use laravel::prelude::*;
-use laravel::validation::{Rule, Rules, ValidatesRequest};
+use laravel::validation::{Rule, Rules};
 
 use crate::models::Member;
 
 #[laravel::input]
+#[validate(authenticated, rules = Self::rules)]
 pub struct StoreInvitation {
     #[validate(required, email)]
     email: String,
 }
 
-impl ValidatesRequest for StoreInvitation {
-    async fn authorize(request: &Request) -> laravel::Result<bool> {
-        Ok(request.authenticated().await?)
-    }
-
+impl StoreInvitation {
     async fn rules(&self, request: &Request, rules: Rules) -> laravel::Result<Rules> {
-        let team: i64 = request
-            .route("team")
-            .and_then(|id| id.parse().ok())
-            .or_abort(404)?;
+        let team: i64 = request.route_as("team")?;
 
         Ok(rules.field(
             "email",
@@ -1362,7 +1529,7 @@ rules.field(
 <a name="passwords"></a>
 ### 密码
 
-当用户选择新密码时（例如在注册和密码重置表单上），您通常希望每个表单都强制执行相同的复杂性要求。 `password`规则根据应用程序的默认密码规则验证字段：
+当用户选择新密码（例如，在注册和密码重置表单上）时，你通常希望每个表单都强制执行相同的复杂性要求。`password`规则根据应用的默认密码规则验证字段：
 
 ```rust
 use laravel::hash::Password;
@@ -1396,7 +1563,7 @@ Application::configure()
 | `numbers()` | 至少一个数字 |
 | `symbols()` | 至少一个符号，例如标点符号或空格 |
 
-如果特定表单需要与应用程序默认值不同的要求，例如需要 12 个字符和一个符号的管理员密码，请将这些选项直接传递给`password`规则：
+如果特定表单需要的要求与应用默认要求不同，例如管理员密码需要 12 个字符和一个符号，请将这些选项直接传递给`password`规则：
 
 ```rust
 #[validate(required, password(min = 12, symbols), confirmed)]
@@ -1459,14 +1626,14 @@ pub async fn update(Valid(form): Valid<UpdateProfile>) -> laravel::Result<Redire
 | --- | --- |
 | `file` | 上传的文件 |
 | `image` | JPEG、PNG、GIF、BMP 或 WebP 图像 |
-| `mimes("pdf", "video/*")` | 这些类型之一的文件，按扩展名命名，例如`pdf`，或按 MIME 类型命名，例如任何视频的`video/*` |
+| `mimes("pdf", "video/*")` | 这些类型之一的文件，按扩展名 (`pdf`) 或 MIME 类型命名（`video/*`对于任何视频） |
 | `extensions("csv")` | 名称具有以下扩展名之一的文件 |
 | `min_kilobytes(10)` | 至少 10 KB 的文件 |
 | `max_kilobytes(2048)` | 最多 2,048 KB 的文件 |
 
 `image`和`mimes`检查文件的内容，而不是用户指定的名称，因此重命名的文本文件会失败`image`。 SVG 失败了`image`，因为 SVG 可以携带脚本。
 
-诸如 CSV 之类的文本格式的内容中没有任何内容可以识别它，因此`mimes("csv")`拒绝每个 CSV 文件。改为用`extensions`检查这些文件。它只查看文件名的末尾，例如`.csv`，因此无法判断名为`contacts.csv`的文件是否真的是 CSV。
+诸如 CSV 之类的文本格式的内容中没有任何内容可以识别它，因此`mimes("csv")`拒绝每个 CSV 文件。改为用`extensions`检查这些文件。它只查看文件名的末尾（如`.csv`），因此无法判断名为`contacts.csv`的文件是否真的是 CSV。
 
 [`LimitUploads`](middleware.md#body-size)中间件会在验证读取之前拒绝太大的表单，因此将其限制设置为高于最大的`max_kilobytes`。
 
@@ -1478,7 +1645,7 @@ pub async fn update(Valid(form): Valid<UpdateProfile>) -> laravel::Result<Redire
 ```rust
 #[laravel::input]
 pub struct StoreShipment {
-    #[validate(required, one_of("ship", "pickup"))]
+    #[validate(required, one_of(["ship", "pickup"]))]
     delivery: String,
     #[validate(required_if(delivery, "ship"))]
     address: Option<String>,
@@ -1548,7 +1715,18 @@ pub struct StoreOrder {
 }
 ```
 
-您在代码中添加的规则（例如在[`rules`功能](#adding-rules-from-the-request)中）直接作用于请求的输入，因此它们在请求发送字段时命名字段，例如`"phoneNumber"`。
+你在代码中添加的规则（例如在[`rules`功能](#adding-rules-from-the-request)中）直接作用于请求的输入，因此它们在请求发送字段时命名字段（如`"phoneNumber"`）。
+
+如果输入值与数组中的任何值匹配，则将数组传递给`prohibited_unless`以跳过禁止：
+
+```rust
+#[laravel::input]
+pub struct UpdateOrder {
+    status: String,
+    #[validate(prohibited_unless(status, ["shipped", "delivered"]))]
+    tracking_number: Option<String>,
+}
+```
 
 规则比较的值必须完全匹配，因此当请求发送`"us"`时，`required_if(country, "US")`不适用。
 
@@ -1557,9 +1735,9 @@ pub struct StoreOrder {
 <a name="nested-objects"></a>
 ## 嵌套对象
 
-有时，请求将相关字段嵌套在对象内，例如结帐的送货地址和帐单地址。 JSON 客户端将每个地址作为对象发送，如`{"shipping": {"city": "Chicago"}}`中，HTML 表单用括号命名地址的字段，如`<input name="shipping[city]">`中。 Laravel 将两者读入相同的形状。
+有时，请求将相关字段嵌套在对象内，例如结帐的送货地址和帐单地址。JSON 客户端将每个地址作为对象 (`{"shipping": {"city": "Chicago"}}`) 发送，HTML 表单用括号 (`<input name="shipping[city]">`) 命名地址的字段。Laravel 两者读成同形。
 
-要验证嵌套对象，请将其声明为其自己的标记为`#[laravel::input]`的结构，例如`Address`结构。该类型的字段，例如`shipping: Address`，然后使用`Address`结构体的规则检查嵌套对象：
+要验证嵌套对象，请将其声明为其自己的标记为`#[laravel::input]`的结构，就像`Address`结构一样。然后，该类型的字段 (`shipping: Address`) 使用`Address`结构的规则检查嵌套对象：
 
 ```rust
 #[laravel::input]
@@ -1580,9 +1758,9 @@ pub struct Address {
 }
 ```
 
-如果送货地址缺少其城市，Laravel 会在`shipping.city`下报告错误，因此您的表单可以将其显示在正确的输入旁边。 `billing`字段是`Option`，因此客户可以省略帐单地址，例如在送货地址进行帐单支付。当请求确实包含帐单地址时，Laravel 使用相同的`Address`规则进行检查。
+如果送货地址缺少其城市，Laravel 会在`shipping.city`下报告错误，因此你的表单可以将其显示在正确的输入旁边。`billing`字段是`Option`，因此客户可以省略帐单地址（例如，在送货地址进行帐单支付）。当请求确实包含帐单地址时，Laravel 会使用相同的`Address`规则对其进行检查。
 
-只需`StoreOrder`需要说明谁可以提交表单，例如`#[validate(anyone)]`。 `Address`结构体没有，因为 Laravel 仅将其作为订单的一部分进行检查。
+只需`StoreOrder`需要说明谁可以提交表格（例如，用`#[validate(anyone)]`）。`Address`结构体没有，因为 Laravel 只将其作为订单的一部分进行检查。
 
 当您接受嵌套对象作为映射而不是结构体时，您可以使用`allowed_keys`和`required_keys`来限制其键。例如，您可能允许联系人的`name`和`email`，同时拒绝任何其他键，并要求`email`键始终存在（即使其值为`null`）：
 
@@ -1610,7 +1788,7 @@ pub struct StorePost {
 }
 ```
 
-Laravel 在其键下报告某个值的错误，例如`titles.fr`。
+Laravel 报告其键下的值的错误（例如，`titles.fr`）。
 
 <a name="validating-lists"></a>
 ## 验证列表
@@ -1637,15 +1815,16 @@ pub struct OrderItem {
 }
 ```
 
-`each(...)`之外的规则适用于列表本身，因此`required`拒绝空列表。 Laravel 以“点”表示法报告项目的错误，并附上该项目在列表中的位置，例如`items.2.quantity`表示第三个项目的数量，或`tags.3`表示第四个标签。表单提交带括号的列表，如`tags[]=rust`或`items[0][quantity]=2`，JSON客户端发送数组。
+`each(...)`之外的规则适用于列表本身，因此`required`拒绝空列表。Laravel 以“点”表示法报告项目的错误，以及该项目在列表中的位置：`items.2.quantity`表示第三个项目的数量，或`tags.3`表示第四个标签。表单提交带括号（`tags[]=rust`或`items[0][quantity]=2`）的列表，JSON 客户端发送数组。
 
 | 属性 | 当列表通过时 |
 | --- | --- |
 | `min_items(1)` | 至少有 1 件商品 |
 | `max_items(10)` | 最多有 10 件商品 |
 | `distinct` | 没有重复的项目 |
-| `contains("editor")` | 包括列出的每一个值 |
-| `doesnt_contain("admin")` | 不包含任何列出的值 |
+| `distinct(email)` | 没有两项具有相同的`email` |
+| `contains(["editor", "reviewer"])` | 包括列出的每一个值 |
+| `doesnt_contain(["admin", "owner"])` | 不包含任何列出的值 |
 | `list` | 有按键`0`、`1`、`2`、依此类推 |
 
 `Option<Vec<T>>`接受缺失列表，`Vec<Option<T>>`接受`null`项。
@@ -1658,15 +1837,35 @@ pub struct OrderItem {
 ```rust
 #[laravel::input]
 pub struct UpdateRoles {
-    #[validate(required, contains("member"), doesnt_contain("owner"), distinct)]
+    #[validate(required, contains(["member"]), doesnt_contain(["owner"]), distinct)]
     roles: Vec<String>,
 }
 ```
 
+有时，每一项只有一个字段必须不同。例如，当表单邀请多人加入团队时，两个被邀请者可能共享一个名称，但每个人都需要自己的邮箱地址。`distinct` 本身会比较整个项目，因此它不会捕获共享地址但姓名不同的两个受邀者。将字段命名为`distinct`以仅比较该字段：
+
+```rust
+#[laravel::input]
+pub struct StoreInvites {
+    #[validate(required, max_items(50), distinct(email))]
+    invitees: Vec<Invitee>,
+}
+
+#[laravel::input]
+pub struct Invitee {
+    #[validate(required, max_length(255))]
+    name: String,
+    #[validate(required, email)]
+    email: String,
+}
+```
+
+如果第一个和第三个被邀请者的地址相同，Laravel 会为`invitees.0.email`和`invitees.2.email`添加一个错误，这样你的页面就可以标记每一个。`distinct(email)`跳过该字段留空的项目。要单独检查第二个字段，请添加另一个规则，如`distinct(email), distinct(phone)`中所示。
+
 <a name="custom-messages-and-labels"></a>
 ## 自定义消息和标签
 
-每个内置规则都有一条英文消息，其中填写了字段名称，例如“电子邮件字段为必填项”。要在消息中显示不同的名称，例如“电子邮件地址”而不是“电子邮件”，请设置该字段的`label`。要替换规则的消息，请将`.message(...)`直接链接到规则上：
+每个内置规则都有一条英文消息，其中填写了字段名称，例如“邮件字段为必填项”。要在消息中显示不同的名称（例如“邮箱地址”而不是“邮件”），请设置字段的`label`。要替换规则的消息，请将`.message(...)`直接链接到规则上：
 
 ```rust
 #[laravel::input]
@@ -1680,11 +1879,11 @@ pub struct StoreUser {
 }
 ```
 
-现在，丢失的电子邮件显示为“请输入您的电子邮件地址。”，无效的电子邮件显示为“电子邮件地址字段必须是有效的电子邮件地址”。标签仅更改消息，而不更改`errors`中的字段键。
+现在，丢失的邮件显示为“请输入你的邮箱地址。”，无效的邮件显示为“邮箱地址字段必须是有效的邮箱地址”。标签仅更改消息，而不更改`errors`中的字段键。要以用户的语言显示消息和标签，请按照[本地化](localization.md#validation-messages)指南所述添加其翻译。
 
 当规则的消息提到另一个字段时，它也会使用该字段的标签。例如，如果`starts_on`具有标签“到达日期”，而`ends_on`具有标签“出发日期”，则`ends_on`上的`after(starts_on)`规则失败，并显示“出发日期字段必须是到达日期之后的日期”。
 
-对于列表，在字段中放置检查整个列表的规则，例如`distinct`。将检查一项的规则放入`each(...)`内。您可以为任一类型的规则提供自定义消息，并且可以将`.label(...)`链接到`each(...)`来命名项目：
+对于列表，在字段中放置检查整个列表的规则（如`distinct`）。将检查一项的规则放入`each(...)`内。你可以为任一类型的规则提供自定义消息，并且可以将`.label(...)`链接到`each(...)`来命名项目：
 
 ```rust
 #[laravel::input]
@@ -1728,7 +1927,7 @@ pub struct StoreTickets {
 }
 ```
 
-`invalid`消息仅替换不适合字段类型的值的消息。您声明的规则的失败，例如`required`或`max_length`，会保留自己的消息。
+`invalid`消息仅替换不适合字段类型的值的消息。你声明的规则（`required`、`max_length`等）的失败会保留自己的消息。
 
 <a name="custom-rules"></a>
 ## 自定义规则
@@ -1756,16 +1955,16 @@ pub struct StoreArticle {
 }
 ```
 
-自定义规则可以是任意Rust表达式，例如`Slug`、`my_package::Slug`或`Slug::new().max_length(50)`。若要在代码中添加规则，例如在[`rules`功能](#adding-rules-from-the-request)中添加，请用`Rule::custom(Slug)`包装它。
+自定义规则是任何 Rust 表达式，例如`Slug`、`my_package::Slug`或`Slug::new().max_length(50)`。要在代码中添加 1（例如在[`rules`功能](#adding-rules-from-the-request)中），请用`Rule::custom(Slug)`将其扩展包起来。
 
 `Field`给出规则需要检查的内容：
 
 - `value`为提交的`InputValue`，缺少字段时为`None`。它保存文本、数字、布尔值、数组、对象和上传的文件等，因此自定义规则可以使用`value.as_file()`检查文件或使用`value.as_str()`读取文本。
-- `name`为字段路径，如`items.7.slug`。
-- `get("other")`读取同一结构体的另一个字段，或者当请求未发送时`None`。在地址列表或映射中，`get("country")`读取同一地址的国家/地区。使用“点”表示法来访问嵌套对象，如`get("shipping.country")`中所示。
+- `name`是字段的路径（例如`items.7.slug`）。
+- `get("other")`读取同一结构体的另一个字段，或者当请求未发送时`None`。在地址列表或 map 中，`get("country")`读取同一地址的国家/地区。使用“点”表示法进入嵌套对象（`get("shipping.country")`）。
 - `input`是整个请求的输入，用于读取当前对象之外的字段，例如列表条目内部的顶级字段。
 
-`get`和`input`都在请求发送时命名字段，例如带有`#[serde(rename_all = "camelCase")]`的结构的`"shippingCountry"`，并返回`InputValue`值。例如，此规则读取它检查的地址的国家/地区：
+`get`和`input`都在请求发送时命名字段（例如，`"shippingCountry"`表示具有`#[serde(rename_all = "camelCase")]`的结构），并返回`InputValue`值。例如，此规则读取它检查的地址的国家/地区：
 
 ```rust
 impl ValidationRule for PostalCode {
@@ -1806,6 +2005,38 @@ slug: String,
 ```
 
 与大多数内置规则一样，自定义规则会跳过缺失字段、空白字符串以及可空字段上的`null`。要检查这些值，请从规则的`implicit`方法返回`true`。
+
+<a name="deserializing-field-values"></a>
+#### 反序列化字段值
+
+如果你的规则比较一个对象中的多个值，你可以使用`deserialize`将该对象读取为结构体。例如，价格范围可能以 JSON 中的数字或表单中的文本形式到达。Laravel 解码最小值和最大值时都接受整数：
+
+```rust
+#[derive(Deserialize)]
+struct Range {
+    min: u32,
+    max: u32,
+}
+
+struct Ordered;
+
+impl ValidationRule for Ordered {
+    async fn validate(&self, field: &Field<'_>) -> Result<(), RuleError> {
+        let Some(value) = field.value else {
+            return Ok(());
+        };
+
+        let range = value.deserialize::<Range>()
+            .map_err(|_| field.reject("Enter two whole numbers."))?;
+
+        if range.min > range.max {
+            return Err(field.reject("The minimum exceeds the maximum."));
+        }
+
+        Ok(())
+    }
+}
+```
 
 <a name="async-rules"></a>
 ### 异步检查

@@ -147,7 +147,7 @@ npm run build
 cargo run --release
 ```
 
-如果使用Inertia[服务器端渲染](https://inertiajs.com/docs/v3/advanced/server-side-rendering)，请设置`INERTIA_SSR=true`并用`npm run build:ssr`来构建。然后与您的应用程序一起运行`node bootstrap/ssr/app.js`。
+如果使用 Inertia [服务端渲染](https://laravel.com/inertia/docs/server-side-rendering)，请设置 `INERTIA_SSR=true` 并改用 `npm run build:ssr` 构建。随后在运行应用的同时启动 `node bootstrap/ssr/app.js`。
 
 当您准备好将应用程序放在服务器上时，[部署指南](deployment.md)将引导您在生产中构建、配置和运行它。
 

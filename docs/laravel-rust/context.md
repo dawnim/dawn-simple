@@ -6,6 +6,7 @@
 - [记住一次](#memoizing-with-once)
     - [键值](#keyed-values)
     - [一旦停业](#once-closures)
+- [结束回调](#finish-callbacks)
 - [派生任务](#spawned-tasks)
 
 <a name="introduction"></a>
@@ -76,7 +77,7 @@ let plan: Option<String> = context::get_hidden("plan");
 <a name="memoizing-with-once"></a>
 ## 记住一次
 
-同一请求的多处代码可能需要相同的值，例如处理函数和共享的Inertia属性都要显示某项计数。给异步函数标记`#[laravel::once]`即可避免重复查询。函数体在每个请求中只执行一次，此后的调用得到首次结果的克隆。可以将这类函数放在任何模块中，例如放入`src/models/mod.rs`与模型相邻：
+同一请求的多个环节可能需要同一个值，例如处理函数和 Inertia 共享属性都要显示某个计数。可用`#[laravel::once]`标记异步函数来避免重复查询。每次请求只执行一次函数体，后续调用获得首次结果的克隆。可以将这类函数放在任意模块中，例如放在`src/models/mod.rs`中与模型放在一起：
 
 ```rust
 use crate::models::User;
@@ -89,7 +90,7 @@ pub async fn user_count() -> laravel::Result<u64> {
 
 即使多个呼叫者同时询问，主体也会运行一次。只会记住当前请求的结果，因此下一个请求会再次运行主体。 `once`像任何其他结果一样记住错误，因此在下一个请求之前不会重试失败的查询。
 
-每个调用者都会获得结果的克隆，因此该值必须实现`Clone`。如果没有，或者数据很大，例如由数千行构建的报表，则以`Arc`返回。然后每个调用者共享一个值，克隆`Arc`仅复制一个指针：
+每次调用者都会获得结果的克隆，因此该值必须实现`Clone`。如果不存在，或者数据很大（例如，由数千行构建的报表），请在`Arc`中返回它。然后每次调用者共享一个值，克隆`Arc`仅复制一个指针：
 
 ```rust
 use std::sync::Arc;
@@ -132,6 +133,50 @@ pub async fn find_user(id: i64) -> laravel::Result<Option<User>> {
 ```
 
 闭包无法捕获变量，因此将值所依赖的任何内容作为键传递。
+
+<a name="finish-callbacks"></a>
+## 结束回调
+
+有时，当请求、命令或排队任务结束时，你需要运行异步清理或刷新缓冲工作。例如，文件导入可能会创建一个临时目录，即使错误中断导入，也应将其删除。用`context::on_finish`注册回调：
+
+```rust
+use std::path::PathBuf;
+
+use laravel::context;
+
+pub async fn import_contacts(working_dir: PathBuf) -> laravel::Result<()> {
+    context::on_finish(async move || {
+        tokio::fs::remove_dir_all(&working_dir).await?;
+
+        Ok(())
+    });
+
+    // Read and import the contacts...
+
+    Ok(())
+}
+```
+
+Laravel 在同一上下文中按注册顺序运行每个回调，即使处理函数返回错误。如果回调失败或出现紧急情况，Laravel 会报告该情况并继续运行剩余的回调，而不会影响响应或退出代码。
+
+对于 HTTP 请求，请在发送响应之前完成回调运行。如果你不希望回调延迟响应，请生成一个[后台任务](tasks.md#managed-background-work)。
+
+<a name="deduplicating-callbacks"></a>
+#### 回调去重
+
+当代码在单个请求或任务中重复运行时（例如模型监听器在批量导入期间缓冲写入），将一个键传递给`context::on_finish_for`，这样 Laravel 只为该键保留一个挂起的回调：
+
+```rust
+use laravel::context;
+
+context::on_finish_for("bulk-ops", async || {
+    // Flush buffered changes...
+
+    Ok(())
+});
+```
+
+使用相同的键再次调用`on_finish_for`会替换之前的待处理回调。
 
 <a name="spawned-tasks"></a>
 ## 派生任务

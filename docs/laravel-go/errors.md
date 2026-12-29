@@ -19,6 +19,7 @@
     - [忽略错误](#ignoring-errors)
     - [渲染错误](#rendering-errors)
     - [调整每个错误响应](#adjusting-every-error-response)
+    - [格式化 JSON 错误响应](#formatting-json-error-responses)
     - [保留旧输入中的输入](#keeping-input-out-of-old-input)
     - [包中的错误](#errors-from-packages)
     - [检查错误](#inspecting-errors)
@@ -27,7 +28,7 @@
 <a name="introduction"></a>
 ## 简介
 
-当您创建新的 Laravel 项目时，已经为您配置了错误处理。每当处理函数因错误而失败时，例如当请求的帖子不存在或数据库查询失败时，Laravel 会将错误转换为 HTTP 响应：API 客户端的 JSON 和浏览器的错误页面。当服务器[失败](#failures-and-expected-outcomes)出现错误时，Laravel 也会记录它，以便您可以调查出了什么问题。
+当你创建新的 Laravel 项目时，已经为你配置了错误处理。每当处理函数因错误而失败时（例如，当请求的帖子不存在或数据库查询失败时），Laravel 会将错误转换为 HTTP 响应：API 客户端的 JSON 和浏览器的错误页面。当服务器[失败](#failures-and-expected-outcomes)出现错误时，Laravel 也会记录该错误，以便你可以调查出了什么问题。
 
 每当您需要自定义应用程序报告或呈现错误的方式时，请在`bootstrap/app.go`中设置`Errors`选项。
 
@@ -36,7 +37,7 @@
 
 `APP_DEBUG`环境变量控制当服务器发生故障时 Laravel 公开多少详细信息。当`APP_DEBUG=true`时，失败的错误页面显示错误的消息及其 Go 类型、失败或panic行周围的源、它包装的错误、请求的标头和路由，以及panic的堆栈。 JSON 响应包括`error`键中的类型和`trace`键中的panic堆栈。该类型是您用`fmt.Errorf`添加的任何上下文下方的类型，因此包装为`loading post 7: %w`的`*db.QueryError`仍显示为`*db.QueryError`。
 
-当`APP_DEBUG=false`时，Laravel 会将失败消息替换为“服务器错误”，因此为日志写入的内部消息永远不会泄露给用户。唯一的例外是您故意为具有`web.Abort`或`web.Abortf`的客户端引发的故障，例如`web.Abortf(http.StatusServiceUnavailable, "We're upgrading. Back in a minute.")`，其消息 JSON 响应包括。无论设置如何，Laravel [日志](logging.md)完全错误。除非您将其打开，否则调试模式将关闭，并且新应用程序会在`.env`中启用它以进行本地开发：
+当`APP_DEBUG=false`、Laravel 将失败消息替换为“服务器错误”时，因此为日志写入的内部消息永远不会泄露给用户。唯一的例外是你故意为具有`web.Abort`或`web.Abortf`（如`web.Abortf(http.StatusServiceUnavailable, "We're upgrading. Back in a minute.")`）的客户端引发的故障，其消息 JSON 响应包括。无论怎样设置，Laravel[日志](logging.md)全部错误。除非你将其打开，否则调试模式将关闭，并且新应用会在`.env`中启用它以进行本地开发：
 
 ```ini
 APP_DEBUG=true
@@ -61,7 +62,7 @@ import (
 )
 
 func Show(r *web.Request) *web.Response {
-	user, err := model.FromRoute[models.User](r, "user")
+	user, err := model.FromRoute[models.User](r)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -72,7 +73,7 @@ func Show(r *web.Request) *web.Response {
 
 如果数据库查询失败，`model.FromRoute`返回错误，并以`500`响应。如果没有用户匹配路由的ID，则返回`*db.NotFoundError`，它会响应`404`，因为它带有[自己的地位](#errors-with-their-own-status)。
 
-只有处理函数将错误转换为响应。您的处理函数调用的代码（例如任务也调用的[你自己的包](structure.md#adding-your-own-packages)之一中的函数）返回普通的`error`。当你想返回一次性错误时，用`errors.New`或`fmt.Errorf`创建一个：
+只有处理函数将错误转换为响应。你的处理函数调用的代码（例如，任务也调用的[你自己的包](structure.md#adding-your-own-packages)之一中的函数）返回普通的`error`。当你想返回一次性错误时，用`errors.New`或`fmt.Errorf`创建一个：
 
 ```go
 func headerRow(contents string) (string, error) {
@@ -90,7 +91,7 @@ func headerRow(contents string) (string, error) {
 <a name="defining-your-own-errors"></a>
 ### 定义自己的错误
 
-当调用您的代码需要区分一个故障和另一个故障时（例如数据库中断导致卡被拒绝），请为该故障提供一个自己的错误。对于不需要详细信息的故障，用`errors.New`声明Sentry错误。对于包含详细信息的失败，例如卡被拒绝的原因，请使用`Error`方法定义类型：
+当调用你的代码需要区分一个失败和另一个失败时（例如数据库中断导致卡被拒绝），请为该失败提供一个自己的错误。对于不需要详细信息的故障，用`errors.New`声明哨兵错误。对于包含详细信息的失败，例如卡被拒绝的原因，请使用`Error`方法定义类型：
 
 ```go
 package billing
@@ -188,7 +189,7 @@ func (subscriptionRequired) Respond(r *web.Request) *web.Response {
 诸如`connection refused`之类的低级错误很少能解释您的应用程序在发生时正在做什么。要为日志附加上下文，请将错误用`fmt.Errorf`和`%w`括起来：
 
 ```go
-post, err := model.FromRoute[models.Post](r, "post")
+post, err := model.FromRoute[models.Post](r)
 if err != nil {
 	return web.Fail(fmt.Errorf("loading post %s for editing: %w", r.PathValue("post"), err))
 }
@@ -216,7 +217,7 @@ import (
 )
 
 func Destroy(r *web.Request) *web.Response {
-	post, err := model.FromRoute[models.Post](r, "post")
+	post, err := model.FromRoute[models.Post](r)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -301,8 +302,8 @@ Laravel 将此错误视为失败[数据验证](validation.md#adding-errors-after
 
 Laravel 根据 HTTP 状态代码不同地处理错误：
 
-- **失败** 有`5xx`个服务器状态，例如`500`或`503`。 Laravel 通过记录错误并将其传递给您的[报告钩子](#reporting-errors)来报告它们，并对调试模式之外的用户隐藏它们的消息。
-- **预期结果** 有任何其他状态，通常是`4xx`客户状态，例如`404`、`403`或`422`。 Laravel 不会报告它们。 JSON 响应包含错误消息，而 HTML 错误页面显示其状态。
+- **失败**具有`5xx`服务器状态（`500`、`503`等）。Laravel 通过记录错误并将其传递给[报告挂钩](#reporting-errors)来报告它们，并对调试模式之外的用户隐藏它们的消息。
+- **预期成果**具有任何其他状态，通常是`4xx`客户状态（`404`、`403`、`422`等）。Laravel 不举报。JSON 响应包含错误消息，而 HTML 错误页面显示其状态。
 
 您选择的带有`web.Abort`、`web.Abortf`或`web.Error`但没有`Err`字段的状态不是错误，因此 Laravel 不会报告它，即使是`503`。当状态后面出现问题时，在`%w`或`Err`字段中给出错误的原因，Laravel 会报告失败及其原因。
 
@@ -327,7 +328,7 @@ import (
 )
 
 func Show(r *web.Request) *web.Response {
-	product, err := model.FromRoute[models.Product](r, "product")
+	product, err := model.FromRoute[models.Product](r)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -352,7 +353,7 @@ func Show(r *web.Request) *web.Response {
 
 `r.Report`使用请求的[上下文](logging.md#adding-context)记录错误并将其传递到您的报告钩子。它跳过了预期的结果，因此报告`404`没有任何作用。
 
-处理函数下面的代码，例如处理函数和命令都调用的任务或函数，具有`ctx`而不是请求。该代码报告`laravel.Report`，它在请求、任务、命令、监听器或计划任务中工作：
+处理函数下面的代码（例如任务，或处理函数和命令都调用的函数）具有`ctx`而不是请求。该代码报告`laravel.Report`，它在请求、任务、命令、监听器或计划任务中工作：
 
 ```go
 if err := search.Index(ctx, post); err != nil {
@@ -379,11 +380,11 @@ if err := search.Index(ctx, post); err != nil {
 return web.Abortf(http.StatusNotFound, "That post doesn't exist.")
 ```
 
-例如，如果失败并显示`*billing.DeclinedError`（`402`），则会产生“该卡被拒绝：资金不足”，即使您在其周围包含了上下文。 `web.Abort`产生状态的原因短语，例如“未找到”或“页面已过期”，并且丢失的数据库行在调试模式之外产生“未找到”。服务器故障会产生“服务器错误”，除非调试模式已打开或您使用`web.Abort`或`web.Abortf`。
+例如，如果失败并显示`*billing.DeclinedError`（`402`），则会产生“该卡被拒绝：资金不足”，即使你在其周围包含了上下文。`web.Abort`产生状态的原因短语（例如“未找到”或“服务不可用”），并且丢失的数据库行在调试模式之外产生“未找到”。服务器故障会产生“服务器错误”，除非调试模式已打开或你使用`web.Abort`或`web.Abortf`。
 
-HTML 错误页面显示状态代码和原因短语，例如“404 Not Found”或“419 Page Expired”，无论调试模式打开还是关闭。 `403`页面显示错误消息，因此[策略的否定](authorization.md#denying-with-a-message)可以解释访问被拒绝的原因。当调试模式打开时，服务器故障会改为呈现调试页面。
+HTML 错误页面显示状态代码和原因短语（例如“404 Not Found”或“503 Service Unavailable”），无论调试模式打开还是关闭。`403`页面显示错误消息，因此[策略的否定](authorization.md#denying-with-a-message)可以解释访问被拒绝的原因。当调试模式打开时，服务器故障会改为呈现调试页面。
 
-要自定义错误页面，请创建以状态代码命名的[视图](views.md)，例如`resources/views/errors/404.html`。您还可以在`errors/4xx.html`和`errors/5xx.html`处为没有专用视图的任何状态创建后备视图。每个视图都会收到一个`web.ErrorPage`和`Status`，其`Title`，例如“未找到”，`Message`页面显示：
+要自定义错误页面，请创建以状态代码命名的[查看](views.md)，例如`resources/views/errors/404.html`。你还可以在`errors/4xx.html`和`errors/5xx.html`处为没有专用视图的任何状态创建后备视图。每个视图都会收到一个`web.ErrorPage`和`Status`，其`Title`（如“未找到”），以及页面显示的`Message`：
 
 ```html
 {{template "layout" .}}
@@ -442,7 +443,7 @@ func reportError(ctx context.Context, err error) {
 }
 ```
 
-如果你的错误跟踪器集成了`slog`，例如Sentry，则不需要`Report`功能。 Laravel 在`error`级别记录每个故障，因此[添加跟踪器的`slog`处理函数](logging.md#sentry)会自动捕获它们。
+要将失败发送到 Sentry，请查看日志记录指南的[哨兵](logging.md#sentry)部分以获取完整的`Report`钩子示例。
 
 Go 错误不携带堆栈跟踪。为了帮助您找到发生故障的位置，Laravel 在日志行中添加了一个`location`字段，保存名为`web.Fail`、`web.Abort`或`web.Abortf`的处理函数或中间件所在的文件和行。每个报告的错误也记录它的Go`type`：
 
@@ -482,6 +483,8 @@ func renderError(r *web.Request, err error) *web.Response {
 
 Laravel 发送任何响应`Render`返回的内容，因此当它显示错误时将其状态设置为`WithStatus`，否则响应将为`200 OK`。当`Render`构建自己的页面时，用`web.PublicMessage(r, err)`而不是`err.Error()`显示错误，因此该页面会忽略您的上下文，并在调试模式之外出现故障时显示“服务器错误”。
 
+如果你的应用使用 Inertia，你还可以使用`Render`和`middleware.ErrCSRFTokenMismatch`，在 CSRF 令牌过期时将用户重定向回其表单并显示一条消息。要了解更多信息，请查看[过期页面](inertia.md#expired-pages)中的 Inertia 指南部分。
+
 <a name="adjusting-every-error-response"></a>
 ### 调整每个错误响应
 
@@ -493,7 +496,32 @@ func finishError(r *web.Request, res *web.Response, err error) *web.Response {
 }
 ```
 
-如果您的应用程序使用 Inertia，您还可以使用`Respond`在发生`419`页面过期错误时将用户重定向回其表单并显示一条消息。要了解更多信息，请查看Inertia指南的[页面过期](inertia.md#expired-pages)部分。
+<a name="formatting-json-error-responses"></a>
+### 格式化 JSON 错误响应
+
+如果你的 API 要求每个错误都遵循共享模式（例如 RFC 7807 问题详细信息），请将`Respond`与`web.PublicMessage`和`res.WithBody`一起使用。调用`PublicMessage`会为你提供客户端安全的消息，无需开发人员上下文或调试模式之外的内部故障详细信息，并且`WithBody`会替换正文，同时保留状态代码和消息头，例如`Retry-After`：
+
+```go
+func finishError(r *web.Request, res *web.Response, err error) *web.Response {
+	if !r.ExpectsJSON() {
+		return res
+	}
+
+	body := map[string]any{
+		"type":   "about:blank",
+		"title":  http.StatusText(res.Status),
+		"status": res.Status,
+		"detail": web.PublicMessage(r, err),
+	}
+	if invalid, ok := errors.AsType[*web.InputError](err); ok {
+		body["errors"] = invalid.Fields
+	}
+
+	return res.WithBody(web.JSON(body)).WithHeader("Content-Type", "application/problem+json")
+}
+```
+
+要仅检查或重新格式化特定路由上的渲染错误，请在路由中间件内调用`res.Cause()`。它返回产生 Laravel 内置错误响应的错误，以及产生`nil`正常响应的错误。不匹配的`404`和`405`请求跳过路由中间件，因此当你希望在整个 API 中使用一种格式时，请优先选择`Errors.Respond`。
 
 <a name="keeping-input-out-of-old-input"></a>
 ### 保留旧输入中的输入
@@ -520,7 +548,7 @@ Errors: web.Errors{
 
 | 功能 | 退货 |
 | --- | --- |
-| `web.StatusOf(err)` | 错误响应的状态，例如选择“无”的错误为`402`或`500`。 |
+| `web.StatusOf(err)` | 错误响应的状态（如`402`），或`500`（对于不选择任何错误的错误）。|
 | `web.PublicMessage(r, err)` | 错误响应消息向用户显示。 |
 | `errors.Is(err, billing.ErrBelowMinimum)` | 错误是否为`billing.ErrBelowMinimum`或换行。 |
 | `errors.AsType[*billing.DeclinedError](err)` | 底层`*billing.DeclinedError`，如果有的话。 |

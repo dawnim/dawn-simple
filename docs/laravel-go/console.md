@@ -4,6 +4,7 @@
 - [写入命令](#writing-commands)
     - [参数和选项](#arguments-and-options)
     - [退出状态](#exit-status)
+    - [可隔离执行的命令](#isolatable-commands)
 - [注册命令](#registering-commands)
 - [写入输出](#writing-output)
     - [样式文本](#styled-text)
@@ -11,6 +12,7 @@
 - [提示输入](#prompting-for-input)
     - [验证答案](#validating-answers)
     - [菜单](#menus)
+    - [搜索](#searching)
     - [建议和多行答案](#suggestions-and-multiline-answers)
     - [无人值守运行](#running-unattended)
 - [显示进度](#showing-progress)
@@ -35,7 +37,7 @@ laravel list                  # list every command
 laravel help route:list       # show a command's help
 ```
 
-在生产中，您运行使用相同参数构建的二进制文件，例如`./app migrate --force`。
+在生产中，你运行使用相同参数构建的二进制文件，例如`./app migrate --force`。
 
 每个命令都会接收一个承载您的应用程序的上下文，因此`config.From(ctx)`、您的数据库查询和您的[日志通道](logging.md)就像在处理函数中一样工作。由于没有传入的 HTTP 请求，因此命令没有会话或 cookie。
 
@@ -164,7 +166,7 @@ laravel posts:publish 3 7 12 --force
 <a name="exit-status"></a>
 ### 退出状态
 
-`Run`返回`nil`的命令将以状态 0 退出。如果`Run`返回错误或panic，Laravel 将打印错误，[报告](errors.md#reporting-errors)通过您的报告钩子打印错误，并以状态 1 退出。因此，如果每晚导入无法到达它读取的服务器，则错误将到达您的错误跟踪器以及 cron 日志，并且您无需在返回之前自行报告。命令行上的错误（例如命令没有的选项）将以状态 2 退出并显示命令的用法。
+`Run`返回`nil`的命令以状态 0 退出。如果`Run`返回错误或 panic，Laravel 打印错误，[报告](errors.md#reporting-errors)通过你的报告挂钩打印错误，并以状态 1 退出。因此，如果每晚导入无法到达它读取的服务器，错误将到达你的错误跟踪器以及 cron 日志，并且在返回之前你不需要自己报告。命令行上的错误（例如，命令没有选项）会以状态 2 退出并显示命令的用法。
 
 有时，运行命令的脚本需要自己的状态，例如在发现问题时以 3 退出的检查。返回`console.Exit`和状态，Laravel 会以该状态退出，不再打印或报告任何内容：
 
@@ -173,6 +175,81 @@ if len(problems) > 0 {
 	c.Errorf("%d posts have broken links.", len(problems))
 
 	return console.Exit(3)
+}
+```
+
+<a name="isolatable-commands"></a>
+### 可隔离执行的命令
+
+有时你可能希望确保一次只能运行一个命令的一个实例。例如，如果你的夜间清理仍在运行，你可能想跳过第二次清理。为了让调用者隔离运行`posts:prune`，在`PrunePosts`中添加一个`Isolation`方法：
+
+```go
+func (*PrunePosts) Isolation([]string) console.Isolation {
+	return console.Isolation{}
+}
+```
+
+Laravel 自动为命令添加`--isolated`选项。不需要在`Flags`中声明。当你使用`--isolated`运行命令时，Laravel 尝试使用应用的默认缓存存储获取[原子锁](cache.md#atomic-locks)：
+
+```shell
+laravel posts:prune --isolated
+```
+
+如果另一个实例持有锁，Laravel 打印`The [posts:prune] command is already running.`并跳过`Run`。如果没有`--isolated`，则命令正常运行，无需检查或获取锁。
+
+> [!WARNING]
+> 要跨进程或服务器协调锁定，请将每个实例配置为使用相同的[缓存存储](cache.md#configuration)和前缀。新应用使用`database`商店。你也可以使用`redis`。`memory`仅存储在单个进程内运行的坐标。
+
+如果你希望命令在每次运行时都获取锁，而不需要调用者传递`--isolated`，请将`Always`设置为`true`：
+
+```go
+func (*PrunePosts) Isolation([]string) console.Isolation {
+	return console.Isolation{Always: true}
+}
+```
+
+<a name="customizing-the-exit-code"></a>
+#### 自定义退出码
+
+默认情况下，由于另一个实例持有锁而跳过 Laravel 的命令会以状态`0`（成功）退出。如果脚本或监控任务需要知道 Laravel 跳过了该命令，请在`0`和`255`之间传递自定义退出代码：
+
+```shell
+laravel posts:prune --isolated=12
+```
+
+<a name="lock-id"></a>
+#### 锁标识
+
+默认情况下，Laravel 使用锁的命令名称，无论其参数如何。有时你可能希望允许不同输入并发运行。例如，你可以让两个团队同时导入用户，同时防止同一团队重复导入。
+
+Laravel 在解析标志并检查所需参数后调用`Isolation`。你可以使用命令的字段或传递给`Isolation`的位置参数来选择锁 ID。例如，在`users:import`命令中，使用所需的团队 ID 作为锁 ID：
+
+```go
+func (*ImportUsers) Arguments() []laravel.Argument {
+	return []laravel.Argument{
+		{Name: "TEAM", Description: "The team to import", Required: true},
+	}
+}
+
+func (*ImportUsers) Isolation(args []string) console.Isolation {
+	return console.Isolation{Always: true, ID: args[0]}
+}
+```
+
+<a name="lock-expiration"></a>
+#### 锁的有效期
+
+Laravel 命令完成后立即释放锁定，即使它返回错误。如果进程在释放锁之前停止，则锁会在一小时后自动过期。
+
+要更改有效期，请将`ExpiresAfter`设置为`time.Duration`。选择比命令的预期运行时间更长的持续时间，因为一旦锁定到期，另一个实例就可以启动：
+
+```go
+func (*ImportUsers) Isolation(args []string) console.Isolation {
+	return console.Isolation{
+		Always:       true,
+		ID:           args[0],
+		ExpiresAfter: 15 * time.Minute,
+	}
 }
 ```
 
@@ -199,7 +276,7 @@ func Options() laravel.Options {
 }
 ```
 
-`list`命令在 Laravel 的旁边显示您的命令，按冒号之前的前缀分组，例如`posts`。如果您经常运行某个命令，您也可以为其输入一个较短的名称。添加一个列出其他名称的`Aliases`方法，命令的帮助会显示它们：
+`list`命令在 Laravel 旁边显示你的命令，按冒号之前的前缀分组（如`posts`）。如果你经常运行某个命令，你也可以为其输入一个较短的名称。添加`Aliases`方法，列出其他名称，命令的帮助会显示它们：
 
 ```go
 func (*PublishPosts) Aliases() []string { return []string{"publish"} }
@@ -247,7 +324,7 @@ c.Successf("Imported %d users.", imported)
 c.Linef("%d rows skipped", skipped)
 ```
 
-要显示标题消息块，例如安装后的后续步骤，请使用`Note`：
+要显示标题消息块（例如安装后的后续步骤），请使用`Note`：
 
 ```go
 c.Note("Next steps", "Review your configuration, then run the import.")
@@ -271,7 +348,7 @@ if err != nil {
 c.Markup("<fg=sky-400>Hello, " + console.Escape(name) + ".</>")
 ```
 
-颜色接受 ANSI 名称，例如`red`、[Tailwind CSS 颜色](https://tailwindcss.com/docs/colors)（例如`emerald-400`）或十六进制代码（例如`#ff8800`）。始终将您没有写的文本（例如上面用户的回答）包裹在`console.Escape`中，这样文本中的`<`就不会被读取为标签。当输出不是终端时，`Markup`会写入不带样式的文本。
+颜色接受 ANSI 名称 (`red`)、[Tailwind CSS 颜色](https://tailwindcss.com/docs/colors) (`emerald-400`) 或十六进制代码 (`#ff8800`)。始终将你没有写的文本（如上面用户的回答）扩展包在`console.Escape`中，因此文本中的`<`不会被读取为标签。当输出不是终端时，`Markup`写入不带样式的文本。
 
 <a name="quiet-and-verbose-output"></a>
 ### 安静且详细的输出
@@ -317,7 +394,7 @@ if c.Verbosity >= console.Verbose {
 <a name="prompting-for-input"></a>
 ## 提示输入
 
-当命令需要运行它的人的答案时，例如新用户的姓名和电子邮件地址，您可以询问它们。使用`Ask`表示文本，使用`Secret`表示在键入时保持隐藏的输入，例如密码，使用`Confirm`表示是或否问题：
+当命令需要运行它的人的答案（例如，新用户的姓名和邮箱地址）时，你可以询问它们。使用`Ask`表示文本，使用`Secret`表示在键入时保持隐藏的输入（如密码），使用`Confirm`表示是或否问题：
 
 ```go
 package commands
@@ -381,6 +458,18 @@ queue, err := c.Ask(ctx, "Which queue?", console.Default("default"))
 
 每个提示都会获取命令的上下文，因此如果用户在提示期间按 Ctrl+C，则提示会返回上下文的错误。返回该错误会退出状态为 130 的命令，而不报告错误。
 
+对于在生产中运行之前应暂停的破坏性命令，请使用命令的`--force`标志调用`ConfirmToProceed`。当`APP_ENV`为`production`且`force`为`false`时，Laravel 警告应用正在生产中并要求确认，默认为否，如果用户拒绝，则在打印`"Command cancelled."`后返回`false`：
+
+```go
+ok, err := c.ConfirmToProceed(ctx, p.force)
+if err != nil {
+	return err
+}
+if !ok {
+	return console.Exit(1)
+}
+```
+
 <a name="validating-answers"></a>
 ### 验证答案
 
@@ -400,7 +489,7 @@ email, err := c.Ask(ctx, "What is their email address?",
 )
 ```
 
-`console.Placeholder`在空答案中显示暗淡的示例文本，而不使示例成为答案。 `console.Hint`在问题下方显示一行，例如答案是什么：
+`console.Placeholder`在空答案中显示暗淡的示例文本，而不使示例成为答案。`console.Hint`在问题下方显示一行，解释答案的含义：
 
 ```go
 email, err := c.Ask(ctx, "What is their email address?",
@@ -444,7 +533,48 @@ env, err := c.Select(ctx, "Which environment?", []console.Item[Environment]{
 }, console.Default(Staging))
 ```
 
-`c.MultiSelect`对多个选择做同样的事情并返回它们的值。默认值和验证函数采用项目的值，例如`Staging`，而不是它们的标签。
+`c.MultiSelect`对多个选择做同样的事情并返回它们的值。默认值和验证函数采用项目的值（如`Staging`）而不是它们的标签。
+
+<a name="searching"></a>
+### 搜索
+
+可搜索的菜单会过滤内存中已有的选项，因此从数千个用户中选择一个用户意味着首先加载每个用户。当用户键入时，使用`c.Search`查询选项。Laravel 使用当前查询调用你的函数，在提示符打开时以空字符串开头，并列出它返回的`console.Item`结果。与`c.Select`一样，`c.Search`返回所选项目的`Value`：
+
+```go
+userID, err := c.Search(ctx, "Which user?", func(ctx context.Context, query string) ([]console.Item[int64], error) {
+	users, err := model.Query[models.User]().
+		WhereContains("name", query).
+		Limit(10).
+		Get(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	items := make([]console.Item[int64], len(users))
+	for i, user := range users {
+		items[i] = console.Item[int64]{Value: user.ID, Label: user.Name, Hint: user.Email}
+	}
+
+	return items, nil
+}, console.Placeholder("Search by name..."))
+```
+
+Laravel 等待每次搜索完成后再重新绘制提示，因此限制结果数量并保持查询快速。如果你的搜索函数返回错误，`c.Search`将关闭提示并返回该错误。你也可以通过`console.Hint`和`console.Validate`来引导用户或在接受之前检查所选值：
+
+```go
+userID, err := c.Search(ctx, "Which user?", findUsers,
+	console.Hint("Search by name or email."),
+	console.Validate(func(id int64) error {
+		if id == 1 {
+			return errors.New("That user is protected.")
+		}
+
+		return nil
+	}),
+)
+```
+
+搜索提示不接受`console.Default`，所以当命令[无人值守运行](#running-unattended)时会失败。也接受该值作为标志或位置参数，并且仅在省略时提示。
 
 <a name="suggestions-and-multiline-answers"></a>
 ### 建议和多行答案
@@ -485,7 +615,7 @@ description, err := c.Ask(ctx, "Describe your project", console.Multiline())
 <a name="running-unattended"></a>
 ### 无人值守运行
 
-当部署脚本或 cron 任务运行您的命令时，没有人会回答其提示。通过`--no-interaction`（`-n`），每个提示均采用默认值。当标准输入不是终端时，Laravel 会执行相同的操作。没有默认值的提示会失败，错误会指出问题所在，因此为可能在无人值守的情况下运行的命令的每个提示提供默认值，或提供跳过提示的选项，因为`migrate --force`会跳过其确认。
+当部署脚本或 cron 任务运行你的命令时，没有人会回答其提示。通过`--no-interaction`（`-n`），每个提示都使用其默认值。Laravel 当标准输入不是终端时执行相同的操作。如果默认值缺失或验证失败，提示将返回一个错误，指出问题的名称。为每个提示提供有效的默认值，或提供一个跳过它的选项，因为`migrate --force`会跳过其确认。
 
 由于`--quiet`不会自行关闭提示，因此请传递两个选项以实现完全无人值守的运行：
 
@@ -557,7 +687,7 @@ spinner.Finish("Users loaded.")
 
 调用`Message`可以更改显示屏的标签，调用`Hint`可以在其下方显示暗淡的文本。用`Finish`、`Cancel`或`Fail`结束每个进度条或旋转器。这些方法只会改变终端显示的内容，因此从`Run`返回错误也会使命令失败。你可以同时从多个 goroutine 中调用`Advance`。
 
-当显示进度条或旋转器时，您的命令写入的消息（例如`c.Warn`）会出现在其上方。在开始提问之前询问任何问题，并一次展示一个。当输出不是终端时（例如在日志文件中），进度条仅显示其结尾的消息。
+当显示进度条或旋转器时，你的命令写入的消息（如`c.Warn`）出现在其上方。在开始提问之前询问任何问题，并一次展示一个。当输出不是终端时（例如在日志文件中），进度条仅显示其结尾的消息。
 
 <a name="processing-collections"></a>
 ### 处理集合
@@ -596,7 +726,7 @@ users, err := c.Spin("Loading users...", func() ([]models.User, error) {
 
 如果函数返回错误，则微调器显示失败并且`Spin`返回错误。
 
-要在一个标题下同时显示多个进度条和旋转器，例如在自己的 goroutine 中运行的工作，请从`c.ProgressGroup`返回的`*console.ProgressGroup`开始，然后以`Finish`结束该组。
+要在一个标题下同时显示多个进度条和旋转器（例如，对于在其自己的 goroutine 中运行的工作），请从`c.ProgressGroup`返回的`*console.ProgressGroup`开始，然后以`Finish`结束该组。
 
 <a name="handling-signals"></a>
 ## 处理信号
@@ -802,7 +932,7 @@ func TestPruningDeletesOnlyStaleDrafts(t *testing.T) {
 }
 ```
 
-该命令在测试进程中与测试客户端的数据库一起运行，因此它会看到测试创建的行。 Laravel 分别捕获标准输出和标准错误。 `Line`和`Table`的结果转到标准输出（`AssertOutputContains`），而来自`Info`、`Success`、`Warn`和`Error`的消息以及错误`Run`返回到标准错误（`AssertErrorOutputContains`）。用`AssertOutputMissing`、`AssertErrorOutputMissing`、`AssertNoOutput`检查有无输出，用`AssertExitCode`、`AssertFailed`检查退出状态。
+该命令在测试进程中与测试客户端的数据库一起运行，因此它会看到测试创建的行。Laravel 分别捕获标准输出和标准错误。来自`Line`和`Table`的结果转到标准输出（`AssertOutputContains`），而消息（来自`Info`、`Success`、`Warn`和`Error`）和错误`Run`返回到标准错误（`AssertErrorOutputContains`）。用`AssertOutputMissing`、`AssertErrorOutputMissing`、`AssertNoOutput`检查有无输出，用`AssertExitCode`、`AssertFailed`检查退出状态。
 
 `Command`以空格分割命令行，并将一组单词引用为一个参数。要传递精确的参数字符串，请使用`CommandArgs`：
 
@@ -821,7 +951,16 @@ client.Command("user:create",
 ).AssertSuccessful()
 ```
 
-用逗号分隔选项回答`MultiChoice`，例如`"admin, editor"`，用项目标签回答`Select`或`MultiSelect`，例如`"Staging"`，以及用`\n`连接的多行提示。当命令询问下一个答案不适合的问题，或者从未询问您回答的问题时，测试失败。如果没有任何答案，每个提示都会采用默认值，如`-n`。
+用逗号分隔选项回答`MultiChoice`（如`"admin, editor"`），用项目标签回答`Select`或`MultiSelect`（如`"Staging"`），以及用`\n`连接的多行提示。对于`c.Search`提示，传递`laraveltest.AnswerSearch`以及要运行的查询以及要选择的结果的标签或从 1 开始的位置：
+
+```go
+client.Command("users:ban",
+	laraveltest.AnswerSearch("Which user?", "tay", "Taylor Otwell"),
+	laraveltest.Answer("Ban this user?", "yes"),
+).AssertSuccessful()
+```
+
+当命令询问下一个答案不适合的问题，或者从未询问你回答的问题时，测试失败。如果没有任何答案，每个提示都会采用默认值，如`-n`。
 
 要测试信号陷阱，请发送带有`laraveltest.Signal`的模拟信号：
 

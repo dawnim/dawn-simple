@@ -293,7 +293,7 @@ let users = User::factory()
     .await?;
 ```
 
-这会在一笔事务中创建 5 个用户、15 个帖子和 30 条评论。传递错误模型类型的工厂，例如`has(User::posts, Comment::factory())`，将无法编译。
+这会在一笔事务中创建 5 个用户、15 个帖子和 30 条评论。传递错误模型类型的工厂（例如`has(User::posts, Comment::factory())`）无法编译。
 
 [`#[has_one]`](model-relationships.md#has-one-and-has-many)关联只包含一条记录（例如`profile: HasOne<Option<Profile>>`），因此传入单个工厂即可，无须调用`count`：
 
@@ -343,7 +343,7 @@ let comments = Comment::factory()
     .await?;
 ```
 
-第一个参数必须是模型上的`#[belongs_to]`或`#[morph_to]`关系描述符（例如`Post::user`），并且传递`create!`表达式而不是模型或工厂将无法编译。如果模型与同一目标类型有多个关系，例如类别的`parent`和`children`，则传递错误的方向（`Category::children`）会出现panic，并显示一条指向修复的消息。
+第一个参数必须是模型上的`#[belongs_to]`或`#[morph_to]`关系描述符（如`Post::user`），并且传递`create!`表达式而不是模型或工厂将无法编译。如果模型与同一目标类型有多个关系（例如，类别的`parent`和`children`），则传递错误的方向（`Category::children`）会触发 panic，并显示一条指向修复的消息。
 
 <a name="belongs-to-many"></a>
 ### 多对多关联
@@ -404,7 +404,7 @@ let user = User::factory()
 
 由于工厂在插入类型中间表记录后不会重新查询它们，因此在读取中间表记录字段之前调用`load(User::roles)`。
 
-`has`同样支持[`#[morph_to_many]`和`#[morphed_by_many]`](model-relationships.md#many-to-many-polymorphic-relationships)关联，并会填写每条中间记录的类型列。显式声明中间记录的关联（如`MorphToMany<Tag, Tagging>`）不会自动加载已创建的标签，请在读取前调用`load(Post::tags)`。
+`has`也适用于[`#[morph_to_many]`和`#[morphed_by_many]`](model-relationships.md#many-to-many-polymorphic-relationships)关联，并会填充中间表每一行的类型列。显式声明了中间表行类型的关联（例如`MorphToMany<Tag, Tagging>`）不会自动加载创建的标签，因此读取标签前需要调用`load(Post::tags)`。
 
 <a name="recycling-models"></a>
 ### 回收模型
@@ -510,7 +510,7 @@ create!(User {
 })
 ```
 
-当生成的值连续多次重复时，`unique()`会附加一个数字，例如`ayla.hirthe.2@example.net`，因此永远不会用完。 `unique().number(..)`和`unique().alphanumeric(..)`无法添加后缀，一旦它们的范围接近耗尽，就会出现panic。请注意，`unique()`仅跟踪内存中生成的值，而不跟踪数据库表中已有的行。
+当生成的值连续多次重复时，`unique()`会附加一个数字（例如`ayla.hirthe.2@example.net`），因此永远不会用完。`unique().number(..)`和`unique().alphanumeric(..)`无法添加后缀，一旦它们的范围接近耗尽，就会触发 panic。请注意，`unique()`仅跟踪内存中生成的值，而不跟踪数据库表中已有的行。
 
 <a name="passwords"></a>
 ### 密码
@@ -522,7 +522,7 @@ create!(User {
 
 当测试在假值上失败时，您希望下一次运行在该值上再次失败。标有`#[laravel::test]`的测试从测试名称中种子应用程序的模拟者，因此测试每次运行时都会获得相同的模拟值。
 
-如果您希望在测试之外使用可重复的值，例如在构建演示数据库的数据填充器中，请使用您自己的种子调用`Faker::seed`：
+如果你想在测试之外使用可重复的值（例如，在构建演示数据库的播种器中），请使用你自己的种子调用`Faker::seed`：
 
 ```rust
 use laravel::model::Faker;

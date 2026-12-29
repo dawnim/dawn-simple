@@ -30,7 +30,7 @@ npm run build
 
 Cargo将二进制写入`target/release/`，以您的项目命名，例如`target/release/example-app`。发布版本比开发版本需要更长的时间，但运行速度要快得多，因此请始终部署发布版本。
 
-如果使用Inertia[服务器端渲染](https://inertiajs.com/docs/v3/advanced/server-side-rendering)，请改为`npm run build:ssr`构建，并在生产环境中设置`INERTIA_SSR=true`。
+如果使用 Inertia[服务器端渲染](https://laravel.com/inertia/docs/server-side-rendering)，请改为`npm run build:ssr`构建，并在生产环境中设置`INERTIA_SSR=true`。
 
 <a name="what-goes-on-the-server"></a>
 ## 服务器上发生了什么
@@ -39,6 +39,7 @@ Cargo将二进制写入`target/release/`，以您的项目命名，例如`target
 
 - `public/`，保存`npm run build`写入`public/build/`的资源
 - `resources/views/`，保存着你的[视图](views.md)以及每个页面渲染的根视图
+- `lang/`，如果你的申请已翻译，则保存你的[翻译](localization.md)
 - `storage/`，您的应用程序写入的内容，例如用于上传和日志文件
 - `bootstrap/ssr/`、如果使用服务端渲染
 
@@ -102,7 +103,7 @@ SERVER_PORT=8000
 })
 ```
 
-不确定要在该列表中添加什么？中间件指南的[信任代理](middleware.md#trusting-proxies)部分可帮助您找到负载均衡器的地址，并解释何时可以安全地信任每个代理。
+不确定要在该列表中添加什么？中间件指南的[信任代理](middleware.md#trusting-proxies)部分可帮助你找到负载均衡器的地址，并解释何时信任使用`"*"`调用你的应用的代理就足够了。
 
 <a name="health-checks"></a>
 ### 健康检查
@@ -112,7 +113,7 @@ SERVER_PORT=8000
 <a name="limiting-connections"></a>
 ### 限制连接
 
-默认情况下，Laravel 最多接受 8,192 个并发 TCP 连接（包括空闲的保持活动连接和打开的[事件流](responses.md#event-streams)），因此突然的流量高峰或缓慢的客户端泛滥不会耗尽服务器的内存。一旦服务器达到该限制，新连接就会等待，直到打开的连接关闭。
+默认情况下，Laravel 最多接受 8,192 个并发 TCP 连接（包括空闲的保持活动连接和打开的[事件流](responses.md#event-streams)），因此突然的流量峰值不会耗尽服务器的内存。一旦服务器达到该限制，新连接就会等待，直到打开的连接关闭。
 
 默认值适用于大多数应用程序，尽管您可以使用`SERVER_MAX_CONNECTIONS`环境变量进行调整：
 
@@ -121,6 +122,20 @@ SERVER_MAX_CONNECTIONS=2048
 ```
 
 降低内存受限服务器（例如 512 MB 容器）的限制，或者如果您的应用程序同时打开数千个长期连接，则提高该限制。您也可以设置`SERVER_MAX_CONNECTIONS=0`来取消限制。
+
+Laravel 还会关闭 75 秒内未发送请求而保持空闲状态的连接，不影响活动请求、[事件流](responses.md#event-streams)或升级的连接。你可以用`SERVER_IDLE_TIMEOUT`以秒为单位调整此超时，或将其设置为`0`以禁用它：
+
+```ini
+SERVER_IDLE_TIMEOUT=75
+```
+
+如果反向代理或负载均衡器位于你的服务器前面，请将`SERVER_IDLE_TIMEOUT`保持在代理的上游空闲超时之上，以便代理不会重用正在关闭的连接。
+
+因此，速度慢的客户端无法保持连接，平均每 60 秒正文到达速度慢于 16 KB 的请求会失败，并返回`408`响应。如果客户端上传的正文有较长的停顿，例如通过不可靠的移动网络上传大量内容，你可以用`SERVER_BODY_TIMEOUT`给他们更多的时间，以秒为单位，或者将其设置为`0`以禁用限制：
+
+```ini
+SERVER_BODY_TIMEOUT=120
+```
 
 <a name="running-migrations"></a>
 ## 运行迁移
@@ -182,6 +197,8 @@ npm ci && npm run build
 # Deploy commands
 example-app migrate --force
 ```
+
+将`Cargo.toml`文件中的`example-app`替换为`name`，因为 Cargo 以你的包命名你的二进制文件。Cloud 将二进制文件复制到`/var/www/bin`并将该目录添加到你的`PATH`，因此你不需要编写完整路径。例如，你可以从你的环境的[**命令**标签](https://laravel.com/cloud/docs/environments#commands)运行`example-app migrate:status`。
 
 云运行您的二进制文件来为您的应用程序提供服务。对于队列任务，启用`sqs`功能并设置`QUEUE_CONNECTION=cloud`以使用Cloud的[管理队列](queues.md#laravel-cloud)。对于[广播](broadcasting.md)，使用云托管的Reverb而不是在生产中运行本地[`reverb:start`](websockets.md)服务器。
 

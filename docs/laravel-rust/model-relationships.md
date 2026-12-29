@@ -88,7 +88,7 @@ pub async fn show(Params(id): Params<i64>) -> laravel::Result<Page> {
 <a name="declaring-relationships"></a>
 ## 声明关系
 
-使用关系属性及其匹配的包装类型来注释模型字段（例如`#[belongs_to]`与`BelongsTo<User>`或`#[has_many]`与`HasMany<Comment>`）。关系字段不是数据库列，查询默认返回未加载的关系字段，直到您通过[预加载](#eager-loading)请求它们。
+使用关联属性及其匹配的包装类型（`#[belongs_to]`和`BelongsTo<User>`，或`#[has_many]`和`HasMany<Comment>`）来注释模型字段。关联字段不是数据库列，查询默认返回未加载的关联字段，直到你通过[预加载](#eager-loading)请求它们。
 
 <a name="has-one-and-has-many"></a>
 ### 一对一与一对多
@@ -115,7 +115,7 @@ pub struct User {
 }
 ```
 
-当每个父级最多存在一个相关行时，`#[has_one]`关系遵循相同的命名约定，例如带有`user_id`列的`Profile`。当记录可能不存在时，将目标类型包裹在`Option`（`HasOne<Option<Profile>>`）中，因为如果找不到配置文件，则加载非可选`HasOne<Profile>`会失败：
+当每个父级最多存在一个相关行时，`#[has_one]`关联遵循相同的命名约定（例如，`Profile`和`user_id`列）。当记录可能不存在时，将目标类型扩展包在`Option`（`HasOne<Option<Profile>>`）中，因为如果找不到配置文件，则加载非可选`HasOne<Profile>`会失败：
 
 ```rust
 #[has_one]
@@ -199,9 +199,9 @@ pub struct Tag {
 
 ```rust
 // database/migrations/2026_11_07_120000_create_post_tag_table.rs
-use laravel::db::AnyTransaction;
+use laravel::db::Transaction;
 
-pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     tx.schema()
         .create("post_tag", |table| {
             table.foreign_id("post_id").constrained().cascade_on_delete();
@@ -256,14 +256,14 @@ pub struct User {
 pub latest_order: HasOne<Option<Order>>,
 ```
 
-要按列的最大或最小值选择记录，例如用户按价格最大的订单，请使用`of_many`和`max`或`min`：
+要按列的最大或最小值选择记录（如用户按价格最大订单），请使用`of_many`和`max`或`min`：
 
 ```rust
 #[has_one(of_many(Order::price, max))]
 pub largest_order: HasOne<Option<Order>>,
 ```
 
-`max`和`latest_of_many`的较大主键以及`min`和`oldest_of_many`的较小主键将打破平局。排除排序列为`NULL`的行。 `#[morph_one]`和`#[has_one_through]`接受相同的选项，例如`#[morph_one(Image::imageable, latest_of_many)]`。
+`max`和`latest_of_many`的较大主键以及`min`和`oldest_of_many`的较小主键将打破平局。排除排序列为`NULL`的行。`#[morph_one]`和`#[has_one_through]`接受相同的选项（`#[morph_one(Image::imageable, latest_of_many)]`）。
 
 多对一关系就像任何其他`#[has_one]`与`with`、`with_count`和`has_where`一样。条件专门应用于单个选定的行，因此此查询查找最新订单处于待处理状态的用户，而不是具有任何待处理订单的用户：
 
@@ -330,7 +330,7 @@ pub car: HasOne<Option<Car>>,
 pub car_owner: HasOneThrough<Option<Owner>>,
 ```
 
-要通过中间模型选择多行之一，例如项目在所有环境中的最新部署，请将[`latest_of_many`](#has-one-of-many)选项直接放在`#[has_one_through]`上，而不是在第二步中引用`latest_of_many`关系：
+要通过中间模型选择多行之一（例如，项目在所有环境中的最新部署），请将[`latest_of_many`](#has-one-of-many)选项直接放在`#[has_one_through]`上，而不是在第二步中引用`latest_of_many`关联：
 
 ```rust
 #[has_one_through(
@@ -351,7 +351,7 @@ let deployments = project
     .await?;
 ```
 
-直通关系是只读的，因为它无法确定哪个中间环境应拥有新部署。相反，通过其环境创建部署，例如`create!(environment.deployments() { .. })`。在插入任何内容之前尝试通过`project.deployments()`创建失败，并返回命名`Environment::deployments`的错误。
+直通关联是只读的，因为它无法确定哪个中间环境应拥有新部署。相反，通过其环境创建部署（`create!(environment.deployments() { .. })`）。在插入任何内容之前尝试通过`project.deployments()`创建失败，并返回命名`Environment::deployments`的错误。
 
 <a name="filtered-relationships"></a>
 ### 过滤关系
@@ -376,19 +376,20 @@ pub struct User {
 }
 ```
 
-过滤关系的行为类似于任何`#[has_many]`：`user.published_posts()`、`with`、`with_count`、`has`、`has_where`和`doesnt_have_where`都自动将自身限制为匹配行。例如，此查询检索至少有一篇已发布帖子的每个用户以及这些已发布帖子：
+Laravel 每当你查询、计数或加载其记录时，都会应用关联的过滤器。例如，`with(User::published_posts)`仅加载已发布的帖子，但仍返回未发布任何内容的用户。
+
+要立即加载关联并排除没有关联记录的模型，请使用`with_required`。这里，Laravel 仅检索至少发表过一篇帖子的用户并加载其已发布的帖子：
 
 ```rust
 use crate::models::User;
 
 let authors = User::query()
-    .has(User::published_posts)
-    .with(User::published_posts)
+    .with_required(User::published_posts)
     .get()
     .await?;
 ```
 
-`filter`表达式使用与`query().filter(...)`中一样的类型化列，因此列名和值类型在编译时进行验证。您可以将条件与`&`组合起来，或者调用[范围](models.md#scopes)，例如`filter = Post::published()`。除`#[morph_to]`之外的所有关系属性都支持`filter`。
+`filter`表达式使用像`query().filter(...)`这样的类型化列，因此列名和值类型在编译时进行验证。你可以将条件与`&`组合起来，或者像`filter = Post::published()`一样调用[权限范围](models.md#scopes)。除`#[morph_to]`之外的所有关联属性都支持`filter`。
 
 #### 过滤中间表记录列
 
@@ -415,7 +416,7 @@ user.admin_roles().attach(&role).await?;
 
 非等式过滤器（例如`!Post::published_at.is_null()`）不会自动填充，因此通过`user.published_posts()`创建的帖子仍然是草稿，除非您自己设置`published_at`。
 
-在过滤的`#[belongs_to_many]`关系上，写入方法（`detach`、`sync`、`toggle`和`update_join_row`）仅影响与过滤器匹配的中间表记录，而其他角色保持不变：
+在过滤的`#[belongs_to_many]`关联上，Laravel 仅更新或删除与过滤器匹配的连接行：
 
 ```rust
 // Replaces only the user's admin roles, leaving non-admin roles intact...
@@ -548,7 +549,7 @@ let users = User::query()
 <a name="filtering-by-the-number-of-related-rows"></a>
 ### 按相关行数过滤
 
-当检查至少一个相关行还不够时（例如列出具有三个或更多帖子的作者的排行榜），请使用`User::posts.count()`并将其与数字进行比较：
+当检查至少一个相关行还不够时（例如，列出具有三个或更多帖子的作者的排行榜），请使用`User::posts.count()`并将其与数字进行比较：
 
 ```rust
 use crate::models::{Post, User};
@@ -592,7 +593,7 @@ let busiest = User::query()
     .await?;
 ```
 
-关系计数支持整数`eq`、`ne`、`lt`、`le`、`gt`、`ge`、`between`。
+关联计数支持整数`eq`、`ne`、`lt`、`le`、`gt`、`ge`、`between`。你还可以按关联的[总和、平均值、最小值或最大值](#other-aggregate-functions)进行过滤和排序。
 
 <a name="eager-loading"></a>
 ## 预加载
@@ -635,11 +636,35 @@ let users = User::query()
 <a name="constraining-eager-loads"></a>
 ### 限制预加载
 
-要过滤、排序或限制在预加载期间获取的相关记录，请将闭包传递给关系的`query`方法。例如，这会加载每个用户最近发布的三个帖子：
+作者目录可能只显示已发表的帖子。使用`with_where`为每个用户加载这些帖子。尚未发布任何内容的用户仍然会出现在目录中，并且帖子列表为空：
 
 ```rust
 use crate::models::{Post, User};
 
+let users = User::query()
+    .with_where(User::posts, Post::published_at.is_not_null())
+    .get()
+    .await?;
+```
+
+要仅列出至少拥有一篇帖子的用户，请使用`with_required`。Laravel 加载他们所有的帖子，包括草稿：
+
+```rust
+let authors = User::query().with_required(User::posts).get().await?;
+```
+
+如果目录应仅包含至少发表过一篇文章的作者，请使用`with_required_where`。Laravel 在查找作者和加载帖子时都应用该条件，因此草稿永远不会出现：
+
+```rust
+let authors = User::query()
+    .with_required_where(User::posts, Post::published_at.is_not_null())
+    .get()
+    .await?;
+```
+
+要对帖子进行排序或限制，请将闭包传递给关联的`query`方法。例如，这会加载每个用户最近发布的三个帖子：
+
+```rust
 let users = User::query()
     .with(User::posts.query(|posts| {
         posts
@@ -690,15 +715,13 @@ for post in &posts {
 }
 ```
 
-传递约束关系以仅计算相关行的子集。例如，这会计算每个帖子的批准评论：
+使用`with_count_where`只计算满足条件的行。例如，这会计算每个帖子的批准评论：
 
 ```rust
 use crate::models::{Comment, Post};
 
 let posts = Post::query()
-    .with_count(Post::comments.query(|comments| {
-        comments.filter(Comment::approved.eq(true))
-    }))
+    .with_count_where(Post::comments, Comment::approved.eq(true))
     .get()
     .await?;
 ```
@@ -732,6 +755,21 @@ for user in &users {
 | `sum(column)` | 数字列 | `i64`为整数，`f64`为浮点数，`Decimal`为小数（不存在相关行时为`0`） |
 | `avg(column)` | 数字列 | `Option<f64>` |
 | `max(column)`, `min(column)` | 数字、文本、日期和时间 | `Option<T>`为柱内类型 |
+
+你还可以对关联本身调用`sum`、`avg`、`min`或`max`来排序或过滤父查询（使用与[关联很重要](#filtering-by-the-number-of-related-rows)相同的比较）。对于没有相关行的模型，`sum`的计算结果为`0`，而`avg`、`min`和`max`的计算结果为`NULL`，因此当你想要排除它们时，请添加`.has(...)`：
+
+```rust
+let top_authors = User::query()
+    .with_sum(User::posts, Post::votes)
+    .order_by(User::posts.sum(Post::votes).desc())
+    .paginate(25)
+    .await?;
+
+let admired = User::query()
+    .filter(User::posts.avg(Post::votes).ge(10.0))
+    .get()
+    .await?;
+```
 
 使用`with_exists`检查是否存在相关行，并通过`exists()`读取布尔值。与`with_count`一样，它接受单个关系或元组：
 
@@ -774,7 +812,13 @@ let mut users = User::all().await?;
 users.load((User::posts, User::profile)).await?;
 ```
 
-也可以用`.query(..)`来约束`load`，如[受约束的预加载](#constraining-eager-loads)所示：
+要仅加载已发布的帖子，请对单个用户或用户列表调用`load_where`：
+
+```rust
+users.load_where(User::posts, Post::published_at.is_not_null()).await?;
+```
+
+要对帖子进行排序或限制，请将[约束关联](#constraining-eager-loads)传递给`load`：
 
 ```rust
 user.load(User::posts.query(|posts| {
@@ -866,7 +910,7 @@ if let Some(comments) = post.comments.try_loaded() {
 }
 ```
 
-如果您加载了关系而不是调用`with_count`或`with_exists`，则`post.comments.count()`和`post.comments.exists()`仍然可以通过检查加载的记录来工作。读取未请求的任何其他聚合（例如`sum`、`max`、`min`或`avg`）会因确切的添加调用而发生panic，例如``add `.with_max(User::posts, Post::votes)` to the query``。
+即使未调用 `with_count` 或 `with_exists`，只要加载了关联，`post.comments.count()` 和 `post.comments.exists()` 仍可通过检查已加载的记录得到结果。读取未经请求的其他聚合值（`sum`、`max`、`min` 或 `avg`）会触发 panic，错误消息会明确指出需要添加的调用，例如 ``add `.with_max(User::posts, Post::votes)` to the query``。
 
 <a name="creating-related-models"></a>
 ## 创建和更新相关模型
@@ -940,7 +984,7 @@ let post = create!(Post {
 
 要了解有关嵌套和批量创建的更多信息，请查看[一起创建相关模型](models.md#creating-related-models-together)。
 
-要将`#[belongs_to]`关系重新分配给不同的父模型（例如将帖子转移给另一位作者），请在`update!`内分配新的父模型：
+要将`#[belongs_to]`关联重新分配给不同的父模型（例如，将帖子转移给另一位作者），请在`update!`内分配新的父模型：
 
 ```rust
 use laravel::model::update;
@@ -953,7 +997,7 @@ Laravel 更新数据库中的`user_id`并刷新内存中的`post.user`，这样�
 <a name="attaching-and-syncing-join-rows"></a>
 ## 附加和同步中间表记录
 
-与外键直接位于子表上的一对多关系不同，多对多关系将其链接存储在中间连接表中（例如连接`posts`和`tags`的`post_tag`）。 Laravel 不需要手动在连接表中插入和删除行，而是直接在`#[belongs_to_many]`关系上提供辅助方法，用于附加、分离、同步、切换和更新中间表记录。
+与外键直接位于子表上的一对多关联不同，多对多关联将其链接存储在中间连接表中（例如，`post_tag`连接`posts`和`tags`）。Laravel 直接在`#[belongs_to_many]`关联上提供辅助方法，用于附加、分离、同步、切换和更新连接行，而不是手动在该连接表中插入和删除行。
 
 要将一个或多个相关记录链接到模型，请将模型、主键或数组`Vec`或其中之一的切片传递给`attach`：
 
@@ -990,13 +1034,19 @@ pub async fn update(post: Post, Valid(input): Valid<PostTags>) -> laravel::Resul
 }
 ```
 
+如果帖子可能已经有一些标签，请使用`attach_missing`添加其他标签，而不删除任何现有标签：
+
+```rust
+post.tags().attach_missing([2, 3]).await?;
+```
+
 如果你想翻转一组记录的链接状态，分离当前链接的任何记录并附加任何未链接的记录，请调用`toggle`：
 
 ```rust
 post.tags().toggle([&rust, &release]).await?;
 ```
 
-`sync`和`toggle`都返回一个`model::SyncChanges`结构体，其中列出了`attached`、`detached`和`updated`键：
+`attach_missing`、`sync`和`toggle`返回一个`model::SyncChanges`结构体，其中列出`attached`、`detached`和`updated`键：
 
 ```rust
 let changes = post.tags().sync([2, 3]).await?;
@@ -1006,7 +1056,7 @@ if !changes.attached.is_empty() {
 }
 ```
 
-要在链接行时在中间表记录上设置额外的列，请将每个模型或键与`db::values!`配对。 `attach`和`toggle`在新插入的行上写入这些列，而`sync`也在每个保留的行上更新它们：
+要在链接行时在连接行上设置额外的列，请将每个模型或键与`db::values!`配对。`attach`和`toggle`将这些列写在新行上。`attach_missing`和`sync`还会更新你传递的键的现有行：
 
 ```rust
 use laravel::db;
@@ -1052,7 +1102,7 @@ pub struct Membership {
 }
 ```
 
-仅列出您关心的连接表列。按照约定，表名是蛇形结构体名称（如`role_user`代表`RoleUser`）；使用`#[join_row(table = "..")]`指定不同的表名。字段类型`#[column("..")]`、`#[default]`和`created_at`/`updated_at`时间戳的工作方式与模型字段类似，`#[join_row]`自动派生`Clone`、`Debug`和`Serialize`，因此连接属性[在`join`键下序列化](#serializing-relationships)。
+仅列出你关心的连接表列。按照约定，表名是蛇形结构体名称（`role_user`代表`RoleUser`）；使用`#[join_row(table = "..")]`指定不同的表名。字段类型`#[column("..")]`、`#[default]`和`created_at`/`updated_at`时间戳的工作方式与模型字段类似，`#[join_row]`自动派生`Clone`、`Debug`和`Serialize`，因此连接属性[在`join`键下序列化](#serializing-relationships)。
 
 在模型上定义关系时，将 join-row 结构体作为关系两侧的第二个类型参数传递（关系自动从中间表记录继承表名称）：
 
@@ -1222,7 +1272,7 @@ let newest: Vec<String> = user
 <a name="writing-join-row-columns"></a>
 ### 编写中间表记录列
 
-要通过编译时类型检查填充`attach`、`sync`、`toggle`或`update_join_row`中的连接表列，请将每个相关模型与`joined!`配对。标准Rust字段速记在这里也适用：
+要使用编译时类型检查填充连接表列，请将每个关联模型与`joined!`配对。标准 Rust 字段速记在这里也适用：
 
 ```rust
 use laravel::model::joined;
@@ -1894,7 +1944,7 @@ pub async fn show(mut comment: Comment) -> laravel::Result<Json<Comment>> {
 }
 ```
 
-对于包含中间表记录（如`MorphToMany<Tag, Tagging>`）的多态多对多关系，中间表记录的`MorphKey`字段序列化为包含`type`和`id`的对象：
+对于包含连接行（`MorphToMany<Tag, Tagging>`）的多态多对多关联，连接行的`MorphKey`字段序列化为包含`type`和`id`的对象：
 
 ```rust
 pub async fn show(mut post: Post) -> laravel::Result<Json<Post>> {

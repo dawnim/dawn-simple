@@ -17,9 +17,9 @@
 <a name="introduction"></a>
 ## 简介
 
-[代理套件](https://github.com/laravel/agent-kit)是Laravel入门工具包，用于构建与您的团队在 Slack、Telegram 和 GitHub 中一起工作的 AI 代理。它汇集了用于编写代理和工具的[Laravel 人工智能SDK](/docs/{{version}}/ai-sdk)、用于将它们连接到聊天平台的[Laravel 匡威](/docs/{{version}}/converse)以及用于调用外部 MCP 服务器上的工具的[Laravel MCP](/docs/{{version}}/mcp)。对话内存、Webhook 路由和队列处理均已配置，因此您可以专注于代理的工作。
+[Agent Kit](https://github.com/laravel/agent-kit) 是一套 Laravel 入门套件，可用来构建在 Slack、Telegram、GitHub 和 Microsoft Teams 中与团队协作的 AI 智能体。你可以使用 [Laravel AI SDK](/docs/{{version}}/ai-sdk) 编写智能体和工具，通过 [Laravel Converse](/docs/{{version}}/converse) 接入聊天平台，再用 [Laravel MCP](/docs/{{version}}/mcp) 调用外部 MCP 服务器上的工具。套件已配置好对话记忆、Webhook 路由和队列处理，你可以直接实现智能体的业务逻辑。
 
-Agent Kit 不包含 Web 前端或用户身份验证。如果您希望用户在您的应用程序自己的页面上与您的代理聊天，请从Laravel的全栈[入门套件](/docs/{{version}}/starter-kits)之一开始，然后按照相反的[网络聊天指南](/docs/{{version}}/converse#web-chat)进行操作。
+Agent Kit 不包含 Web 前端和用户认证功能。若希望用户在应用页面上与智能体聊天，可以先选用 Laravel 的全栈[入门套件](/docs/{{version}}/starter-kits)，再按照 Converse 的[网页聊天指南](/docs/{{version}}/converse#web-chat)进行配置。
 
 <a name="creating-an-application"></a>
 ## 创建应用程序
@@ -374,14 +374,14 @@ php artisan converse:setup slack
 
 要发送互动卡、处理斜线命令或对聊天中的消息做出反应，请查看[匡威文档](/docs/{{version}}/converse)。其中[人工智能代理](/docs/{{version}}/converse#ai-agents)部分解释了[内置代理工具](/docs/{{version}}/converse#agent-tools)、[工具批准](/docs/{{version}}/converse#tool-approvals)和[预定轮次](/docs/{{version}}/converse#scheduled-turns)。
 
-您也可以将您的机器人连接到[电报](/docs/{{version}}/converse#telegram)或[GitHub](/docs/{{version}}/converse#github)。添加`routes/bot.php`中的连接：
+你也可以将你的机器人连接到[Telegram](/docs/{{version}}/converse#telegram)、[GitHub](/docs/{{version}}/converse#github)或[Microsoft Teams](/docs/{{version}}/converse#microsoft-teams)。添加`routes/bot.php`中的连接：
 
 ```php
 use App\Ai\Agents\Assistant;
 use Laravel\Converse\Facades\Converse;
 
 Converse::agent('weather', Assistant::class)
-    ->connection('slack', 'telegram', 'github');
+    ->connection('slack', 'telegram', 'github', 'teams');
 ```
 
 然后对每个新连接运行`converse:setup`，如`php artisan converse:setup telegram`。

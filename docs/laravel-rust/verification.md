@@ -139,7 +139,7 @@ pub async fn notice(user: Authenticated<User>) -> Response {
         return Redirect::intended(dashboard::show, ()).into_response();
     }
 
-    inertia::render("auth/VerifyEmail", props! { "email" => &user.email }).into_response()
+    inertia::render("Auth/VerifyEmail", props! { "email" => &user.email }).into_response()
 }
 
 pub async fn resend(
@@ -233,6 +233,8 @@ if !user.has_verified_email() {
     // ...
 }
 ```
+
+当用户类型是通用的时，例如在包内，调用`auth::has_verified_email(&user)`，对于类型不派生`MustVerifyEmail`的用户，它也会返回`true`。
 
 <a name="changing-the-email"></a>
 ## 更改用户的电子邮件

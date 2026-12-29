@@ -6,6 +6,7 @@
     - [注册监听器](#registering-listeners)
     - [监听多个事件](#listening-for-several-events)
     - [来自包的监听器](#listeners-from-packages)
+    - [列出监听器](#listing-listeners)
 - [调度事件](#dispatching-events)
     - [失败](#failures)
     - [后台发送](#dispatching-in-the-background)
@@ -120,7 +121,7 @@ func RecordAuditEntry(ctx context.Context, e Auditable) error {
 <a name="listeners-from-packages"></a>
 ### 来自包的监听器
 
-[包](packages.md)也可能对您的应用程序事件做出反应，例如向每个新用户发送报价。包在其`Register`方法中用`app.Listeners`注册其监听器：
+[扩展包](packages.md)也可能对你的应用事件做出反应（例如，向每个新用户发送报价）。包在其`Register`方法中用`app.Listeners`注册其监听器：
 
 ```go
 func (q *Quotes) Register(app *laravel.Registrar) error {
@@ -131,6 +132,23 @@ func (q *Quotes) Register(app *laravel.Registrar) error {
 ```
 
 包的监听器在应用程序自己的同一事件监听器之前运行。
+
+<a name="listing-listeners"></a>
+### 列出监听器
+
+`event:list`[控制台命令](console.md)按照监听器运行的顺序列出其事件下每个注册的监听器。它标记运行[发货时](#running-listeners-in-the-transaction)和[排队的监听器](#queued-listeners)的监听器：
+
+```shell
+laravel event:list
+```
+
+名称被缩写为它们的包名和符号名。传递`-vv`显示完整路径，`--event`仅显示名称包含某些文本的事件，或`--json`将监听器打印为 JSON：
+
+```shell
+laravel event:list --event=OrderPlaced
+```
+
+出现两次的监听器会运行两次，这`event:list`很容易被发现。
 
 <a name="dispatching-events"></a>
 ## 调度事件
@@ -169,6 +187,14 @@ func PlaceOrder(ctx context.Context, customer models.User, total int64) (models.
 
 `Dispatch`依次运行事件的监听器，并在全部完成后返回。处理函数用`r`调用`PlaceOrder`，这是`context.Context`，并且[命令](console.md)或任务传递它收到的`ctx`。
 
+如果你只需要为其监听者加载订单的订单项，在没有注册监听者的情况下，可以使用`event.HasListeners`跳过查询：
+
+```go
+if event.HasListeners[events.OrderPlaced](ctx) {
+	// Load the line items...
+}
+```
+
 <a name="failures"></a>
 ### 失败
 
@@ -192,7 +218,7 @@ return order, nil
 <a name="dispatching-in-the-background"></a>
 ### 后台发送
 
-当调用者不需要等待监听器时，例如 ping 分析服务的监听器，将事件分派为[背景工作](context.md#background-work)。 `laravel.Background`在自己的goroutine中运行dispatch并立即返回：
+当调用者不需要等待监听器（例如 ping 分析服务的监听器）时，将事件分派为[背景工作](context.md#background-work)。`laravel.Background`在自己的 goroutine 中运行 dispatch 并立即返回：
 
 ```go
 placed := events.OrderPlaced{OrderID: order.ID, Email: customer.Email, Total: total}
@@ -274,7 +300,7 @@ func (SendReceipt) JobOptions() queue.Options {
 laravel.ListenQueued(QueueReceipt).Connection("redis").Delay(10 * time.Minute)
 ```
 
-队列将任务存储在其类型名称下，例如`app/listeners.SendReceipt`。在重命名或移动任务可能仍在等待的队列监听器之前，请为任务提供返回旧名称的[`JobName`](queues.md#job-names)方法。
+队列将任务存储在其类型名称下（例如`app/listeners.SendReceipt`）。在重命名或移动任务可能仍在等待的排队监听器之前，请为任务提供返回旧名称的[`JobName`](queues.md#job-names)方法。
 
 <a name="job-methods"></a>
 ### 任务方法
@@ -380,7 +406,7 @@ func (j SendProfileUpdatedEmail) Handle(ctx context.Context) error {
 }
 ```
 
-现在，每个用户在上次更新后一分钟都会收到一封电子邮件。如果没有`DebounceID`，每个`SendProfileUpdatedEmail`个任务都会在所有用户中替换之前的任务。为了确保用户继续保存时电子邮件仍然会发出，请用`MaxWait`限制等待时间，例如`queue.Options{DebounceFor: time.Minute, MaxWait: 5 * time.Minute}`。
+现在，每个用户在上次更新后一分钟都会收到一封邮件。如果没有`DebounceID`，每个`SendProfileUpdatedEmail`任务都会在所有用户中替换之前的任务。为了确保用户继续保存时邮件仍然会发出，请用`MaxWait`：`queue.Options{DebounceFor: time.Minute, MaxWait: 5 * time.Minute}`限制等待时间。
 
 队列跟踪默认[缓存](cache.md)存储中的去抖任务，因此请使用每个服务器共享的存储，例如`database`或`redis`。要了解有关去抖选项的更多信息，请查看队列指南的[防抖任务](queues.md#debounced-jobs)部分。
 
@@ -431,12 +457,12 @@ func PlaceOrder(ctx context.Context, customer models.User, total int64) (models.
 
 在事务内部，`Dispatch`立即返回`nil`并保留事件直到提交。如果持有的监听器在提交后失败，则订单已保存，因此`db.Transaction`[报告](errors.md#reporting-and-carrying-on)监听器出错并返回`nil`。要了解有关等待提交的工作的更多信息，请查看数据库指南的[提交后工作](database.md#after-commit-work)部分。
 
-用`db.Transaction`传递给其函数的`ctx`进行调度。来自函数外部的上下文，例如处理函数的`r`，不在事务中，因此它的调度会在提交之前立即运行监听器。
+用`db.Transaction`传递给其函数的`ctx`进行调度。来自函数外部的上下文（如处理函数的`r`）不在事务中，因此它的调度会在提交之前立即运行监听器。
 
 <a name="running-listeners-in-the-transaction"></a>
 ### 在事务中运行监听器
 
-一些监听器必须参与事务本身，例如保留库存的事务，该事务应该成功或与订单一起回滚。将这些监听器注册为`laravel.ListenAtDispatch`，以便它们在您分派事件时立即运行，而不是等待提交：
+一些监听器必须参与事务本身，例如保留库存的事务，并且应该成功或与订单一起回滚。将这些监听器注册为`laravel.ListenAtDispatch`，以便它们在你分派事件时立即运行，而不是等待提交：
 
 ```go
 // listeners/reserve_stock.go
@@ -517,7 +543,7 @@ func TestPlacingAnOrderDispatchesAnEvent(t *testing.T) {
 
 您还可以调用`AssertNotDispatched`（它采用类型或匹配函数）和`AssertNothingDispatched()`。要直接检查记录的事件，`dispatched.Dispatched[events.OrderPlaced]()`按发送顺序返回它们。
 
-测试替身也会记录模型事件，例如工厂创建的用户的`model.Created[models.User]`事件。在安装模拟品之前创建测试所需的行，如上面的测试所示，因此模拟品仅记录请求分派的内容。每个测试都使用`tests.New`构建自己的应用程序，因此并行运行的测试永远不会看到彼此的事件。
+模拟对象也记录了模型事件，包括工厂创建的用户的`model.Created[models.User]`事件。在安装模拟对象之前创建测试所需的行，如上面的测试所示，因此模拟对象仅记录请求分派的内容。每个测试都使用`tests.New`构建自己的应用，因此并行运行的测试永远不会看到彼此的事件。
 
 <a name="faking-selected-events"></a>
 ### 模拟指定事件
@@ -530,12 +556,12 @@ dispatched := eventtest.New(client,
 )
 ```
 
-要模拟除特定事件之外的所有事件，请使用`eventtest.Except`，例如`eventtest.New(client, eventtest.Except(events.OrderShipped{}))`。
+要模拟除特定事件之外的所有事件，请使用`eventtest.Except`（`eventtest.New(client, eventtest.Except(events.OrderShipped{}))`）。
 
 <a name="testing-a-listener"></a>
 ### 测试监听器
 
-要测试单个监听器而不运行同一事件的其他监听器，请使用`client.Context()`和事件调用监听器。上下文承载了被测试的应用程序，因此监听器的查询运行在测试的数据库上，并假装你安装在客户端上，例如[邮件测试替身](mail.md#testing)，也适用于监听器：
+要测试单个监听器而不运行同一事件的其他监听器，请使用`client.Context()`和事件调用监听器。上下文承载被测试的应用，因此监听器的查询在测试的数据库上运行，并且假装你安装在客户端上（如[邮件模拟](mail.md#testing)）也适用于监听器：
 
 ```go
 func TestReservingStock(t *testing.T) {
@@ -574,7 +600,7 @@ func TestPlacingAnOrderQueuesTheReceipt(t *testing.T) {
 
 事件测试替身会阻止监听器执行，同时启用事件和队列测试替身时，就不会有任何任务进入队列。测试队列监听器时，只启用队列测试替身。
 
-要测试任务的工作，例如发布或失败，请使用您的函数构建任务并使用[`client.Attempt`](queues.md#testing-a-job)运行一次尝试：
+要测试任务的工作（例如，发布或失败），请使用你的函数构建任务并使用[`client.Attempt`](queues.md#testing-a-job)运行一次尝试：
 
 ```go
 job := listeners.QueueReceipt(events.OrderPlaced{

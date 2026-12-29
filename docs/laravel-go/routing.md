@@ -94,7 +94,9 @@ func Options() laravel.Options {
 
 对于大多数应用程序，您将首先在`routes/web.go`中定义路由。这些是浏览器访问的页面，它们在`web`[中间件组](middleware.md#middleware-groups)内运行，这为它们提供了加密的cookie，[会话](session.md)和[跨站请求伪造保护](csrf.md)。
 
-如果其他应用程序、脚本或服务将调用您应用程序的 API，请在`routes/api.go`中定义这些路由。这些路由是无状态的，它们在`api`中间件组内运行，默认情况下该中间件组为空。 Laravel 将`/api`添加到`routes/api.go`中每个路径的开头，因此该文件中定义的`/users`路由会在`/api/users`处响应。这些路由的[错误](errors.md)始终是 JSON。如果您的应用程序没有 API，请从选项中保留`API`。
+如果其他应用、脚本或服务将调用你应用的 API，请在`routes/api.go`中定义这些路由。`api`中间件组中的路由默认是无状态的。你可以[验证 API 请求](api-authentication.md)使用个人访问令牌或让你自己的前端使用其会话 cookie。
+
+Laravel 将`/api`添加到`routes/api.go`中每个路径的开头，因此该文件中定义的`/users`路由在`/api/users`处响应。这些路由的[错误](errors.md)始终是 JSON。如果你的应用没有 API，请从选项中保留`API`。
 
 您可以将 API 放在另一个前缀下，例如带有版本号的前缀。在`bootstrap/app.go`中的路由功能旁边设置`APIPrefix`：
 
@@ -106,9 +108,9 @@ Routes: laravel.Routes{
 },
 ```
 
-默认情况下，[跨域资源共享](#cors)只允许其他源端调用`/api`下的路径。如果您的前缀从其他地方开始，例如`/v1`，请将其路径也添加到 CORS 中间件的`Paths`中。
+默认情况下，[CORS](#cors)只允许其他源端调用`/api`下的路径。如果你的前缀从其他地方开始（如`/v1`），请将其路径也添加到 CORS 中间件的`Paths`。
 
-有时您需要不属于这两个文件的路由，例如支付提供商的 Webhooks。 Webhooks 不是来自浏览器，因此它们不需要会话或 CSRF 检查，并且提供商希望它们位于您选择的路径，例如`/webhooks/stripe`，而不是在`/api`下。将这些路由注册到自己的函数中，并将其传递给 Laravel 作为`Bare`。它的路由没有会话，没有 CSRF 检查，也没有前缀，所以你自己选择他们的中间件：
+有时你需要不属于这两个文件的路由，例如支付服务商的 Webhooks。Webhook 不是来自浏览器，因此它们不需要会话或 CSRF 检查，并且服务商希望它们位于你选择的路径（例如，`/webhooks/stripe`），而不是位于`/api`下。将这些路由注册到各自的函数中，并作为`Bare`传递给 Laravel。它的路由没有会话，没有 CSRF 检查，也没有前缀，所以你自己选择他们的中间件：
 
 ```go
 // bootstrap/app.go
@@ -174,7 +176,7 @@ route.Match([]string{http.MethodGet, http.MethodPost}, "/search", search.Show)
 route.Any("/webhooks/stripe", webhooks.Stripe)
 ```
 
-有些库为您提供标准的`http.Handler`，例如指标端点，而不是 Laravel 处理函数。要了解如何使用`route.Handle`安装一个，请查看处理函数指南的[标准处理函数](handlers.md#standard-handlers)部分。
+有些库为你提供标准的`http.Handler`（如指标端点），而不是 Laravel 处理函数。要了解如何使用`route.Handle`安装一个，请查看处理函数指南的[标准处理函数](handlers.md#standard-handlers)部分。
 
 <a name="redirect-routes"></a>
 ### 重定向路由
@@ -231,7 +233,7 @@ route.Get("/users/{user}", users.Show)
 route.Get("/posts/{post}/comments/{comment}", comments.Show)
 ```
 
-处理函数通过名称和`r.PathValue`读取每个参数，这会以字符串形式返回段。当您需要数字形式的参数时，调用`r.PathInt`，它返回`int64`。如果该段不是整数，例如`/users/taylor`，`PathInt`将返回错误，并将该错误传递给`web.Fail`会返回`404`：
+处理函数通过名称和`r.PathValue`读取每个参数，这会以字符串形式返回段。当需要数字形式的参数时，调用`r.PathInt`，返回`int64`。如果该段不是整数（例如`/users/taylor`），则`PathInt`返回错误，并将该错误传递给`web.Fail`会以`404`响应：
 
 ```go
 package comments
@@ -259,7 +261,7 @@ func Show(r *web.Request) *web.Response {
 route.Get("/files/{path...}", files.Show)
 ```
 
-当多个路由与一条路径匹配时，Laravel 会选择最具体的路由，而不是您注册的第一个路由。固定段（例如`create`）比参数（例如`{user}`）更具体，参数比通配符（例如`{path...}`）更具体。因此，即使您先注册了`/users/{user}`，`/users/create`也会到达`/users/create`路由。如果两条路由都不是更具体，例如`/teams/{team}/new`和`/teams/all/{view}`，都匹配`/teams/all/new`，您的应用程序将拒绝启动，Laravel 会命名注册每个路由的文件和行。
+当多路由与一条路径匹配时，Laravel 会选择最具体的路由，而不是你注册的第一路由。固定段（`create`）比参数（`{user}`）更具体，参数比通配符（`{path...}`）更具体。因此，即使你先注册了`/users/{user}`，`/users/create`也会到达`/users/create`路由。如果两路由都不是更具体（例如，`/teams/{team}/new`和`/teams/all/{view}`，两者都匹配`/teams/all/new`），你的应用将拒绝启动，并且 Laravel 命名注册每个路由的文件和行。
 
 > [!WARNING]
 > 通配符可以包含`..`，它会爬出目录。如果您打开一个通配符命名的文件，请使用`os.OpenInRoot`打开它，这会拒绝其目录之外的路径。
@@ -301,11 +303,11 @@ route.Get("/users/{user}", users.Show).Where("user", routing.Number)
 
 | 约束 | 接受 |
 | --- | --- |
-| `routing.Number` | 数字，例如`42` |
-| `routing.Alpha` | 字母，例如`taylor` |
-| `routing.AlphaNumeric` | 字母和数字，如`abc123` |
-| `routing.UUID` | 一个UUID，例如`9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d` |
-| `routing.ULID` | ULID，如`01ARZ3NDEKTSV4RRFFQ69G5FAV` |
+| `routing.Number` | 数字（`42`） |
+| `routing.Alpha` | 字母 (`taylor`) |
+| `routing.AlphaNumeric` | 字母和数字(`abc123`) |
+| `routing.UUID` | UUID (`9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d`) |
+| `routing.ULID` | ULID (`01ARZ3NDEKTSV4RRFFQ69G5FAV`) |
 | `routing.In(values...)` | 仅列出您列出的值 |
 | `routing.Matches(pattern)` | 正则表达式整体匹配的文本 |
 
@@ -320,7 +322,7 @@ route.Get("/posts/{slug}", posts.Show).Where("slug", routing.Matches(`[a-z0-9-]+
 
 通过这些路由，`/categories/songs`到达存储后端的歌曲，`/categories/podcasts`到达`404`。约束是`func(string) bool`，所以你也可以传递你自己的函数。
 
-如果多个路由共享一个参数，例如每个管理路由都有`id`，则在路由器上调用`Where`即可。你在它返回的路由器上注册的路由会限制该参数，不带该参数的路由不受影响。对于相同的参数，路由自己的`Where`替换路由器的：
+如果多个路由共享一个参数（例如每个管理路由都有一个`id`），则在路由器上调用`Where`即可。你在它返回的路由器上注册的路由会限制该参数，不带该参数的路由不受影响。对于相同的参数，路由自己的`Where`替换路由器的：
 
 ```go
 admin := route.Prefix("/admin").Where("id", routing.Number)
@@ -334,7 +336,7 @@ admin.Get("/teams/{id}", adminteams.Show)
 <a name="models-in-route-parameters"></a>
 ### 路径参数中的模型
 
-当参数包含[模型](models.md)的ID时，例如`/posts/{post}`中的帖子ID，请在处理函数中调用`model.FromRoute`来查找模型。如果没有帖子具有该 ID，或者该值根本不是 ID，则`FromRoute`返回一个错误，并以`404`响应：
+当参数包含[模型](models.md)的 ID（如`/posts/{post}`中的帖子 ID）时，在处理函数中调用`model.FromRoute`来查找模型。如果没有帖子具有该 ID，或者该值根本不是 ID，则`FromRoute`返回一个错误，并以`404`响应：
 
 ```go
 package posts
@@ -347,7 +349,7 @@ import (
 )
 
 func Show(r *web.Request) *web.Response {
-	post, err := model.FromRoute[models.Post](r, "post")
+	post, err := model.FromRoute[models.Post](r)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -356,7 +358,13 @@ func Show(r *web.Request) *web.Response {
 }
 ```
 
-要按另一列（例如其标题）查找帖子，请以冒号命名该列，如`/blog/{post:slug}`，然后`model.FromRoute`查找该列的帖子。 `FromRoute`也适用于[中间件](middleware.md)，因为它只需要请求。在诸如`/users/{user}/posts/{post}`之类的嵌套路由中，通过其用户查找帖子，因此一个用户的帖子永远不会显示在另一用户的 URL 下。要了解更多信息，请查看模型指南的[从路由中查找模型](models.md#finding-a-model-from-a-route)部分。
+`FromRoute`查找模型类型的蛇形名称，因此`Post`读取`{post}`，`BlogPost`读取`{blog_post}`。如果你的路由使用其他名称，例如`/articles/{article}`，请显式传递：
+
+```go
+post, err := model.FromRoute[models.Post](r, "article")
+```
+
+要查找另一列的帖子（如其标题），请以冒号命名该列，如`/blog/{post:slug}`，然后`model.FromRoute`查找该列的帖子。`FromRoute`也适用于[中间件](middleware.md)，因为它只需要请求。在像`/users/{user}/posts/{post}`这样的嵌套路由中，通过其用户找到帖子，因此一个用户的帖子永远不会显示在另一个用户的 URL 下。要了解更多信息，请查看模型指南的[从路由中查找模型](models.md#finding-a-model-from-a-route)部分。
 
 <a name="named-routes"></a>
 ## 命名路由
@@ -367,7 +375,7 @@ func Show(r *web.Request) *web.Response {
 route.Get("/users/{user}", users.Show).Name("users.show")
 ```
 
-在处理函数或中间件中，将名称和路由参数传递给`urls.Route`以生成路由的 URL，或传递给`web.RedirectRoute`以重定向到它：
+在处理函数或中间件中，将路由名称传递给`urls.Route`以构建其 URL，或传递给`web.RedirectRoute`以重定向到它。如果路由有一个参数，则在名称后面传递其值：
 
 ```go
 import (
@@ -375,7 +383,15 @@ import (
 	"go.laravel.com/web"
 )
 
-link, err := urls.Route(r, "users.show", "user", 7) // http://localhost/users/7
+link, err := urls.Route(r, "users.show", 7) // http://localhost/users/7
+
+return web.RedirectRoute("users.show", 7)
+```
+
+你还可以显式命名该参数。两种形式为`/users/{user}`生成相同的 URL：
+
+```go
+link, err := urls.Route(r, "users.show", "user", 7)
 
 return web.RedirectRoute("users.show", "user", 7)
 ```
@@ -383,19 +399,36 @@ return web.RedirectRoute("users.show", "user", 7)
 您可以传递模型来代替其 ID。 Laravel 使用模型的路由键（即其 ID）填充参数，除非模型使用[`RouteKeyName`](models.md#finding-a-model-from-a-route)设置另一列，或者使用路由命名的列，例如`/blog/{post:slug}`的 slug：
 
 ```go
-link, err := urls.Route(r, "posts.show", "post", &post) // http://localhost/posts/42
+link, err := urls.Route(r, "posts.show", &post) // http://localhost/posts/42
 
-return web.RedirectRoute("blog.show", "post", &post) // http://localhost/blog/hello-world
+return web.RedirectRoute("blog.show", &post) // http://localhost/blog/hello-world
 ```
 
-对于具有多个参数的路由，依次传递每个名称和值。模型也在这里工作：
+对于`/posts/{post}/comments/{comment}`这样的嵌套路由，可以直接传递两个模型。Laravel 将每个模型与其蛇形名称的参数相匹配，就像[`model.FromRoute`](models.md#finding-a-model-from-a-route)一样。例如，`Post`匹配`{post}`，`Comment`匹配`{comment}`，所以顺序并不重要：
 
 ```go
 // http://localhost/posts/42/comments/7
-link, err := urls.Route(r, "comments.show", "post", &post, "comment", &comment)
+link, err := urls.Route(r, "comments.show", &post, &comment)
+
+return web.RedirectRoute("comments.show", &post, &comment)
 ```
 
-由于您的链接命名的是路由而不是其路径，因此您可以稍后更改路由的路径，而无需触及链接到它的任何代码。
+你还可以明确命名每个参数。成对传递名称和值或使用`urls.Params`映射。两次调用都会生成相同的 URL：
+
+```go
+link, err := urls.Route(r, "comments.show", "post", &post, "comment", &comment)
+
+link, err = urls.Route(r, "comments.show", urls.Params{
+	"post":    &post,
+	"comment": &comment,
+})
+```
+
+当传递 ID、参数名称与模型名称不同或两个参数采用相同的模型类型时，请使用显式名称。例如 Laravel 无法区分哪个`User`是发送者，哪个是接收者：
+
+```go
+return web.RedirectRoute("messages.show", "sender", &sender, "recipient", &recipient)
+```
 
 如果需要链接到[视图](templates.md#urls)中的路由，请传递`route`路由的名称，后跟其参数作为名称和值：
 
@@ -473,12 +506,12 @@ admin.Get("/", dashboard.Show)
 admin.Get("/status", status.Show).Without(auth.Authenticate{})
 ```
 
-`Without`也适用于`web`和`api`组的中间件，例如CSRF保护，以及当您在路由器上调用它时，适用于整个组，如`route.Without(middleware.ValidateCSRFToken{})`中。要了解更多信息，请查看中间件指南的[不包括中间件](middleware.md#excluding-middleware)部分。
+`Without`还适用于`web`和`api`组的中间件，例如 CSRF 保护，以及当你在路由器上使用`route.Without(middleware.ValidateCSRFToken{})`调用它时，适用于整个组。要了解更多信息，请查看中间件指南的[不包括中间件](middleware.md#excluding-middleware)部分。
 
 <a name="route-name-prefixes"></a>
 ### 路由名称前缀
 
-管理区域通常具有反映公共区域的路由，例如每个区域中的用户列表，并且它们的名称会发生冲突。 `Name`方法为组中每条路由的名称添加前缀。 Laravel 完全按照你写的方式添加前缀，因此前缀以`.`结尾：
+管理区域通常具有反映公共区域的路由（例如每个区域中的用户列表），并且它们的名称会发生冲突。`Name`方法为组中每路由的名称添加前缀。Laravel 完全按照你写的方式添加前缀，因此以`.`结束前缀：
 
 ```go
 admin := route.Prefix("/admin").Name("admin.")
@@ -514,7 +547,7 @@ func Show(r *web.Request) *web.Response {
 域参数匹配主机的一部分，因此`{account}.example.com`匹配`acme.example.com`但不匹配`eu.acme.example.com`。带域的路由优先于不带域的路由，参数较少的域优先于参数较多的域，因此`admin.example.com`无论您先注册哪个组都会到达自己的路由。
 
 > [!WARNING]
-> 在生产中，Laravel 仅响应您的`APP_URL`及其子域中的主机的请求。如果域路由使用了其他主机，例如`APP_URL`为`https://example.com`时的`example.org`，请将该主机添加到您的[可信主机](middleware.md#trusting-hosts)中。否则，Laravel 将用`400`拒绝其请求。
+> 在生产中，Laravel 仅响应你的`APP_URL`中的主机及其子域的请求。如果域路由使用其他主机（例如，当你的`APP_URL`为`https://example.com`时，为`example.org`），请将该主机添加到你的[可信主机](middleware.md#trusting-hosts)中。否则，Laravel 会以`400`拒绝其请求。
 
 当您链接到这些域之一上的路由时，请传递域的参数以及路径的参数：
 
@@ -538,7 +571,7 @@ admin := route.Prefix("/admin").WithHead(head.Head{Robots: "noindex, nofollow"})
 admin.Get("/dashboard", dashboard.Show).WithHead(head.Head{Title: "Dashboard"})
 ```
 
-当路由及其组都设置相同的标签（例如标题）时，Laravel 将使用路由的值。处理函数仍然可以通过调用[`head.Merge`](head.md#metadata-for-a-page)来更改其自己页面的任何标签。
+当一个路由和它的组都设置了相同的标签（如标题）时，Laravel 使用该路由的值。处理函数仍然可以通过调用[`head.Merge`](head.md#metadata-for-a-page)来更改其自己页面的任何标签。
 
 <a name="resource-routes"></a>
 ## 资源路由
@@ -582,7 +615,7 @@ route.Resource("photos", routing.Resource{
 ```go
 // handlers/photos/photos.go
 func Show(r *web.Request) *web.Response {
-	photo, err := model.FromRoute[models.Photo](r, "photo")
+	photo, err := model.FromRoute[models.Photo](r)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -592,7 +625,7 @@ func Show(r *web.Request) *web.Response {
 ```
 
 ```go
-link, err := urls.Route(r, "photos.show", "photo", &photo) // http://localhost/photos/42
+link, err := urls.Route(r, "photos.show", &photo) // http://localhost/photos/42
 ```
 
 该参数是资源名称的单数形式，其中破折号写为下划线。所以`photos`有`{photo}`，`blog-posts`有`{blog_post}`，处理函数用`r.PathValue("blog_post")`读取。如果您想要其他名称，请设置`Parameter`字段：
@@ -676,7 +709,7 @@ signedIn.Middleware(auth.RequireVerifiedEmail{}).Resource("photos", routing.Reso
 })
 ```
 
-每条路由都保留其常规路径和名称，例如`photos.store`。要阻止某些操作运行组的中间件之一，请在`Without`的路由器上注册这些操作。
+每路由都保留其常规路径和名称（例如`photos.store`）。要阻止某些操作运行组的中间件之一，请在`Without`的路由器上注册这些操作。
 
 <a name="fallback-routes"></a>
 ## 后备路由
@@ -687,7 +720,9 @@ signedIn.Middleware(auth.RequireVerifiedEmail{}).Resource("photos", routing.Reso
 route.Fallback(pages.NotFound)
 ```
 
-新应用程序以返回`web.Abort(http.StatusNotFound)`的回退结束`routes/web.go`。 `routes/web.go`中的后备运行`web`中间件组，就像文件的其他路由一样，因此未知页面呈现为您的Inertia[错误页面](inertia.md#error-pages)。后备仅处理其组前缀下的路径。例如，在`route.Prefix("/v2")`上注册的后备处理`/v2`下的未知路径，而在`routes/web.go`末尾的后备处理其他所有内容。
+新应用以返回`web.Abort(http.StatusNotFound)`的回退结束`routes/web.go`。`routes/web.go`中的后备运行`web`中间件组，就像文件的其他路由一样，因此未知页面呈现为你的 Inertia[错误页面](inertia.md#error-pages)。后备仅处理其组前缀下的路径。例如，在`route.Prefix("/v2")`上注册的后备处理`/v2`下的未知路径，而在`routes/web.go`末尾的后备处理其他所有内容。你不需要自己编写 API 回退：Laravel 已经使用 JSON `404`回答了`/api`下的未知路径。
+
+后备处理`GET`和`HEAD`请求。对未知路径的任何其他请求（例如发布到不存在的页面的表单）都会获得`404`，而无需运行后备或其中间件。这样，缺失页面的`POST`就会从 CSRF 保护中获得`404`而不是`403`。`/api`下那个`404`也是 JSON。
 
 在请求到达您的后备之前，Laravel 会从应用程序的`public`目录（如果有）提供一个匹配文件。例如，请求`/robots.txt`得到`public/robots.txt`。
 
@@ -745,7 +780,7 @@ if r.RouteIs("admin.*") {
 
 | 限制 | 默认 | 它限制了什么 |
 | --- | --- | --- |
-| `Body` | 2 兆字节 | JSON 或表单正文的大小。 |
+| `Body` | 2 兆字节 | JSON 或表单正文的大小，加上十倍`Body`的累积 JSON 键预算（默认 20 MiB）。|
 | `Uploads` | 16 兆字节 | 多部分正文的大小，包括其文件。 |
 | `Fields` | 1000 | JSON 正文、表单正文或查询字符串中的字段数。 |
 | `Files` | 20 | 正文中的文件数量。 |
@@ -759,7 +794,7 @@ route.Post("/videos", videos.Store).Limits(web.Limits{Uploads: 512 << 20})
 route.Post("/streams", streams.Ingest).Limits(web.Limits{Body: web.NoLimit})
 ```
 
-您也可以在路由器上调用`Limits`，例如`route.Prefix("/imports").Limits(...)`，来更改组内每条路由的限制。您保留为零的字段将保留路由已有的限制。要更改整个应用程序的默认字段和文件数，请在`.env`文件中设置`SERVER_MAX_INPUT_VARS`和`SERVER_MAX_FILE_UPLOADS`。
+你也可以在路由器（`route.Prefix("/imports").Limits(...)`）上调用`Limits`来更改组内每路由的限制。你保留为零的字段将保留路由已有的限制。要更改整个应用的默认字段和文件数，请在`.env`文件中设置`SERVER_MAX_INPUT_VARS`和`SERVER_MAX_FILE_UPLOADS`。
 
 <a name="timeouts"></a>
 ## 超时
@@ -812,7 +847,7 @@ Middleware: func(m *laravel.Middleware, cfg *config.Config) {
 | 领域 | 它允许什么 | 空时 |
 | --- | --- | --- |
 | `Paths` | 回答其他来源的路径，其中`*`代表任何文本 | `api/*` |
-| `AllowedOrigins` | 可能调用您的应用程序的来源，例如`https://*.example.com` | 每个原点，除非你设置了`AllowedOriginPatterns` |
+| `AllowedOrigins` | 可能调用你的应用的来源（例如`https://*.example.com`） | 每个原点，除非你设置了`AllowedOriginPatterns` |
 | `AllowedOriginPatterns` | 可能调用您的应用程序的其他来源的正则表达式 | 无 |
 | `AllowedMethods` | 其他来源可以使用的方法 | 每种方法 |
 | `AllowedHeaders` | 其他来源可能发送的请求标头 | 每个标题 |
@@ -820,7 +855,7 @@ Middleware: func(m *laravel.Middleware, cfg *config.Config) {
 | `MaxAge` | 浏览器可以记住预检答案多长时间 | 浏览器默认的 |
 | `AllowCredentials` | 请求是否可以携带访问者的cookie | `false` |
 
-当您需要允许遵循`*`无法表达的模式的源时，例如`https://pr-42.preview.example.com`处每个拉取请求的预览部署，请在`AllowedOriginPatterns`中列出它们的正则表达式。当表达式匹配它的任何部分时，Laravel 允许使用原点，因此以`^`开始表达式并以`$`结束以匹配整个原点：
+当你需要允许遵循`*`无法表达的模式的源时（例如`https://pr-42.preview.example.com`处每个拉取请求的预览部署），请在`AllowedOriginPatterns`中列出它们的正则表达式。当表达式匹配它的任何部分时，Laravel 允许一个原点，因此以`^`开始表达式并以`$`结束以匹配整个原点：
 
 ```go
 m.Replace(middleware.HandleCORS{

@@ -30,7 +30,7 @@
 <a name="basic-routing"></a>
 ## 基本路由
 
-当有人访问你的应用程序中的页面或提交表单时，Laravel 会查看请求的方法和 URI，例如`GET /greeting`，并找到与其匹配的路由。该路由告诉 Laravel 哪些代码应该处理该请求。最简单的路由将 URI 与返回响应的闭包配对：
+当有人访问你应用中的页面或提交表单时，Laravel 会查看请求的方法和 URI（例如`GET /greeting`）并找到与其匹配的路由。该路由告诉 Laravel 哪个代码应该处理该请求。最简单的路由将 URI 与返回响应的闭包配对：
 
 ```rust
 use laravel::prelude::*;
@@ -78,7 +78,9 @@ Application::configure()
 
 对于大多数应用程序，您将首先在`src/routes/web.rs`中定义路由。用`web`注册的路由在`web`[中间件组](middleware.md#middleware-groups)内运行，提供会话、加密cookie和[CSRF保护](csrf.md)。
 
-如果其他应用程序、脚本或服务将调用您应用程序的 API，请在`src/routes/api.rs`中定义这些路由。用`api`注册的路由是无状态的，并且在`api`中间件组内运行。 Laravel 将`/api`添加到`src/routes/api.rs`中每个 URI 的开头，因此该文件中定义的`/users`路由响应`/api/users`。您可以用`api_prefix`更改前缀：
+如果其他应用、脚本或服务将调用你应用的 API，请在`src/routes/api.rs`中定义这些路由。`api`中间件组中的路由默认是无状态的。你可以[验证 API 请求](api-authentication.md)使用个人访问令牌或让你自己的前端使用其会话 cookie。
+
+Laravel 将`/api`添加到`src/routes/api.rs`中每个 URI 的开头，因此该文件中定义的`/users`路由响应`/api/users`。你可以用`api_prefix`更改前缀：
 
 ```rust
 routing.api(routes::api::routes).api_prefix("/api/v1");
@@ -192,14 +194,14 @@ laravel route:list
 <a name="route-parameters"></a>
 ## 路由参数
 
-要捕获 URI 的一段（例如用户 ID），请在大括号中定义路由参数：
+要捕获 URI 的一段（如用户的 ID），请在大括号中定义路由参数：
 
 ```rust
 route.get("/users/{user}", users::show);
 route.get("/posts/{post}/comments/{comment}", comments::show);
 ```
 
-处理函数使用`Params`提取器接收参数，该提取器将每个参数解析为您指定的类型，例如`u64`或`String`。多个参数以元组形式到达，按照 URI 命名它们的顺序：
+处理函数使用`Params`提取器接收参数，该提取器将每个参数解析为你指定的类型（例如`u64`或`String`）。多个参数以元组形式到达，按照 URI 命名它们的顺序：
 
 ```rust
 use laravel::prelude::*;
@@ -213,7 +215,7 @@ pub async fn show_comment(Params((post, comment)): Params<(u64, u64)>) -> String
 }
 ```
 
-如果参数未解析为其类型，例如将`u64`解析为`/users/taylor`，则请求将获得`404`，并且您的处理函数永远不会运行。
+如果参数未解析为其类型（例如`/users/taylor`对应`u64`），则请求将获得`404`，并且你的处理函数永远不会运行。
 
 通配符参数写为`{*path}`，捕获 URI 的其余部分，包括斜杠：
 
@@ -221,7 +223,7 @@ pub async fn show_comment(Params((post, comment)): Params<(u64, u64)>) -> String
 route.get("/files/{*path}", files::show);
 ```
 
-当多个路由与一个 URI 匹配时，Laravel 一次对它们进行一段比较。固定段如`create`胜过参数如`{user}`，参数胜过通配符如`{*path}`。因此，即使您先注册了`/users/{user}`，`/users/create`也会到达`/users/create`路由。
+当多个路由匹配一个 URI 时，Laravel 一次比较它们的一段。固定段（`create`）胜过参数（`{user}`），参数胜过通配符（`{*path}`）。因此，即使你先注册了`/users/{user}`，`/users/create`也会到达`/users/create`路由。
 
 <a name="optional-parameters"></a>
 ### 可选参数
@@ -236,6 +238,7 @@ route.get("/archive/{year?}/{month?}", archive::show);
 
 ```rust
 use laravel::prelude::*;
+use serde::Deserialize;
 
 #[derive(Deserialize)]
 pub struct ArchiveParams {
@@ -256,10 +259,11 @@ pub async fn show(Params(params): Params<ArchiveParams>) -> String {
 <a name="restricting-parameter-values"></a>
 ### 限制参数值
 
-不解析为类型的参数是`404`，所以你选择的类型也是参数的约束。要仅接受一组固定值（例如存储后端的类别），请接收枚举形式的参数：
+不解析为类型的参数是`404`，所以你选择的类型也是参数的约束。要仅接受一组固定值（例如商店的类别），请接收枚举形式的参数：
 
 ```rust
 use laravel::prelude::*;
+use serde::Deserialize;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -283,7 +287,7 @@ pub async fn show(Params(category): Params<Category>) -> &'static str {
 <a name="records-in-route-parameters"></a>
 ### 路径参数中的模型
 
-当参数保存模型的键时，例如`/posts/{post}`中的帖子ID，将[模型](models.md#route-model-binding)作为处理函数参数。在你的处理函数运行之前，Laravel 会自动从数据库中检索具有该 ID 的帖子并将其传入。如果没有帖子具有该 ID，Laravel 会以`404`响应，并且你的处理函数永远不会运行：
+当参数保存模型的密钥时（例如`/posts/{post}`中的帖子 ID），将[模型](models.md#route-model-binding)作为处理函数参数。在你的处理函数运行之前，Laravel 会自动从数据库中检索具有该 ID 的帖子并将其传入。如果没有帖子具有该 ID，Laravel 会以`404`响应，并且你的处理函数永远不会运行：
 
 ```rust
 use crate::models::Post;
@@ -293,18 +297,31 @@ pub async fn show(post: Post) -> String {
 }
 ```
 
-要通过其他字段（例如其 slug）查找帖子，请在冒号后命名该字段，如`/blog/{post:slug}`。要了解有关通过 ID 以外的方式查找模型的更多信息，请查看模型指南的[自定义密钥](models.md#customizing-the-key)部分。
+要查找其他字段（如其别名）的帖子，请以冒号 (`/blog/{post:slug}`) 命名该字段。要了解有关通过 ID 以外的方式查找模型的更多信息，请查看模型指南的[自定义密钥](models.md#customizing-the-key)部分。
 
-要查找处理函数参数之外的模型（例如在中间件中），请使用参数名称调用`request.model`：
+要查找处理函数参数之外的模型（例如，在中间件中），请使用参数名称调用`request.model`：
 
 ```rust
 let post: Post = request.model("post").await?;
+```
+
+你也可以不命名参数而调用`request.bound()`。Laravel 使用蛇形命名的模型名称：`Post`使用`{post}`，`BlogPost`使用`{blog_post}`。例如，在`/posts/{post}`上，检索与`request.model("post")`相同的帖子：
+
+```rust
+let post: Post = request.bound().await?;
+```
+
+在`/posts/{post}/compare/{other}`上，`request.bound()`仍然使用`{post}`。要检索以`{other}`命名的帖子，请将`"other"`传递给`request.model`：
+
+```rust
+let other: Post = request.model("other").await?;
 ```
 
 处理函数可以将模型和其他路由参数一起使用。以模型为自身参数，其他参数带`Params`。结构在这里效果最好，因为它只命名您想要的参数而忽略模型的参数。例如，对于`/posts/{post}/comments/{sort}`上的路由：
 
 ```rust
 use laravel::prelude::*;
+use serde::Deserialize;
 
 use crate::models::Post;
 
@@ -404,7 +421,7 @@ route.prefix("/admin").middleware(Authenticate).group(|route| {
 });
 ```
 
-`without_middleware`也适用于`web`和`api`组的中间件，例如CSRF保护，以及在`group`之前调用它时对整个组有效。要了解更多信息，请查看中间件指南的[不包括中间件](middleware.md#excluding-middleware)部分。
+`without_middleware`还适用于`web`和`api`组的中间件（例如 CSRF 保护），以及在`group`之前调用它时适用于整个组。要了解更多信息，请查看中间件指南的[不包括中间件](middleware.md#excluding-middleware)部分。
 
 <a name="domain-routing"></a>
 ### 域路由
@@ -434,7 +451,7 @@ pub async fn show(Params((account, user)): Params<(String, u64)>) -> String {
 带域的路由优先于不带域的路由。在带有域名的路由中，第一个注册的路由获胜，因此在`{account}.example.com`等模式之前注册特定主机。
 
 > [!WARNING]
-> 在生产环境中，Laravel 只响应发往`APP_URL`中的主机及其子域的请求。如果域名路由使用其他域（例如`APP_URL`为`https://example.com`时使用`example.org`），请将该域加入[可信主机](middleware.md#trusting-hosts)，否则 Laravel 会返回`400`。
+> 在生产中，Laravel 仅响应你的`APP_URL`中的主机及其子域的请求。如果某个域路由使用了另一个域（例如，当你的`APP_URL`是`https://example.com`时，则为`example.org`），请将该域添加到你的[可信主机](middleware.md#trusting-hosts)中。否则，Laravel 会以`400`拒绝其请求。
 
 当您链接到这些域之一上的路由时，请首先传递域的参数，然后传递路径的参数：
 
@@ -459,7 +476,7 @@ route.with_head(Head::new().robots(Robots::None)).prefix("/admin").group(|route|
 });
 ```
 
-当路由及其组都设置相同的标签（例如标题）时，Laravel 将使用路由的值。处理函数仍然可以通过调用[`head::merge`](head.md)来更改其自己页面的任何标签。
+当一个路由和它的组都设置了相同的标签（如标题）时，Laravel 使用该路由的值。处理函数仍然可以通过调用[`head::merge`](head.md)来更改其自己页面的任何标签。
 
 <a name="resource-routes"></a>
 ## 资源路由
@@ -488,7 +505,7 @@ pub fn routes(route: &mut Router) {
 | `PUT`, `PATCH` | `/photos/{photo}` | `photos::update` |
 | `DELETE` | `/photos/{photo}` | `photos::destroy` |
 
-没有`create`或`edit`的模块，例如API模块，只能获取其他路由。
+没有`create`或`edit`的模块（例如 API 模块）只能获取其他路由。
 
 由于路由为普通路由，因此其管理人员可能会将照片拍为[模型](#records-in-route-parameters)。 Laravel 通过`{photo}`参数查找照片，或者响应`404`，您可以通过模型本身链接到路由：
 
@@ -629,7 +646,9 @@ route.middleware(Authenticate).group(|route| {
 route.fallback(pages::not_found);
 ```
 
-您的应用程序的后备`async || laravel::abort(404)`，用其Inertia[错误页面](errors.md#error-pages)呈现未知页面。 Web 路由文件中的后备运行`web`中间件组，就像文件的其他路由一样。后备仅处理其组前缀下的 URI，因此，例如，API 的后备处理`/api/..`，而您的 Web 后备处理其他所有内容。
+你的应用的后备`async || laravel::abort(404)`，用其 Inertia[错误页面](errors.md#error-pages)呈现未知页面。`src/routes/web.rs`中的后备运行`web`中间件组，就像文件的其他路由一样。后备仅处理其组前缀下的 URI，因此，例如，`src/routes/api.rs`中的后备处理`/api/..`，而你的 Web 后备处理其他所有内容。你不需要自己编写 API 后备：Laravel 已经使用 JSON `404`回答了`/api`下的未知 URI。
+
+后备处理`GET`和`HEAD`请求。对未知 URI 的任何其他请求（例如发布到不存在的页面的表单）都会获得`404`，而无需运行后备或其中间件。这样，缺失页面的`POST`就会从 CSRF 保护中获得`404`而不是`403`。`/api`下那个`404`也是 JSON。
 
 <a name="static-files"></a>
 在请求到达你的后备之前，Laravel 会从你的`public`目录中提供一个匹配的文件（如果有的话）。
@@ -651,7 +670,7 @@ HTML 表单只能发送`GET`和`POST`个请求。要从表单调用`PUT`、`PATC
 <a name="accessing-the-current-route"></a>
 ## 访问当前路由
 
-有时处理函数以外的代码需要知道匹配的是哪个路由，例如[中间件](middleware.md)只适用于某些页面。要从请求中读取域或路径参数，请调用`request.route`。它为您提供字符串形式的参数，或者当路由没有此类参数时为`None`：
+有时处理函数以外的代码需要知道匹配的是哪个路由，例如[中间件](middleware.md)仅适用于某些页面。要从请求中读取域或路径参数，请调用`request.route`。它为你提供字符串形式的参数，或者当路由没有此类参数时为`None`：
 
 ```rust
 if let Some(account) = request.route("account") {
@@ -659,7 +678,7 @@ if let Some(account) = request.route("account") {
 }
 ```
 
-如果您需要其他类型的参数，例如数字，请使用`route_as`代替该类型。就像处理函数的`Params`一样，当值不适合类型时，它会响应`404`：
+如果你需要其他类型的参数（如数字），请使用`route_as`代替该类型。就像处理函数的`Params`一样，当值不适合类型时，它会响应`404`：
 
 ```rust
 let user_id: u64 = request.route_as("user")?;
@@ -733,7 +752,7 @@ fn cors() -> Cors {
 })
 ```
 
-一旦您的应用程序启动，它会响应`200`，如果无法启动，例如当程序包的启动检查失败时，它会响应`503`。它在任何中间件之前运行，因此可以通过 IP 地址进行探测。
+一旦应用启动，它会响应`200`，如果无法启动（例如，当程序包的启动检查失败时），它会响应`503`。它在任何中间件之前运行，因此可以通过 IP 地址进行探测。
 
 健康路由不会检查您的数据库。如果您的应用程序在数据库关闭时不应处理请求，请在`src/app.rs`中的`booted`回调中查询数据库。如果查询失败，应用程序不会启动：
 

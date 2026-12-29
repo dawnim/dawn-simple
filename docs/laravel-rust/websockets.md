@@ -14,6 +14,7 @@
     - [为多个应用程序提供服务](#serving-multiple-applications)
 - [运行服务器](#running-the-server)
     - [调试](#debugging)
+    - [中间件](#middleware)
 - [生产](#production)
 
 <a name="introduction"></a>
@@ -241,6 +242,44 @@ laravel reverb:start --debug
 ```
 
 启用`--debug`后，Reverb 会打印连接的打开和关闭、频道订阅和取消订阅、耳语、已发布的事件及其收件人计数以及协议错误。
+
+<a name="middleware"></a>
+### 中间件
+
+因为`reverb:start`运行自己的 HTTP 服务器，所以你的应用的[中间件](middleware.md)不会自动在 Reverb 前面运行。要在 Reverb 前面运行中间件，请在`src/app.rs`中将其注册到`with_reverb`。它接受与`with_middleware`相同的`#[middleware]`功能，因此你可以在应用和 Reverb 之间共享中间件。
+
+例如，如果你在附加密钥消息头的反向代理后面运行 Reverb，则可以拒绝绕过代理的请求：
+
+```rust
+use laravel::http::{Next, Request, Response, middleware};
+
+#[middleware]
+pub async fn ensure_proxied(request: Request, next: Next) -> laravel::Result<Response> {
+    let secret = std::env::var("PROXY_SECRET").ok().filter(|s| !s.is_empty());
+
+    if secret.is_none() || request.header("x-proxy-secret") != secret.as_deref() {
+        return Err(laravel::abort(403));
+    }
+
+    Ok(next.run(request).await)
+}
+```
+
+然后在`src/app.rs`中注册中间件：
+
+```rust
+use crate::http::middleware::ensure_proxied;
+
+Application::configure()
+    // ...
+    .with_reverb(|reverb, _| {
+        reverb.middleware(ensure_proxied);
+    })
+```
+
+Reverb 在每个传入 Reverb 服务器的请求上运行此中间件，包括 WebSocket 升级 (`/app/{key}`)、发布 API (`/apps`) 和`/up`健康检查。它在连接打开时运行一次，而不是在每个 WebSocket 消息上运行。如果你想跳过对特定端点（例如`/up`）的检查，请检查`request.path()`，并在调用`next`之前返回响应，发送纯 HTTP 响应而不升级连接。
+
+因为 Reverb 提供自己的路由，所以你的应用的全局、`web`和`api`中间件不会在这里运行，因此 Reverb 中间件没有会话、cookie 或登录用户，但它仍然可以读取`laravel::config()`并解析[服务](container.md)。返回像`abort(403)`这样的错误会以该状态代码和空正文进行响应，并且服务器错误或 panic 仍然会报告给你的[错误报告者](errors.md#reporting-errors)。
 
 <a name="production"></a>
 ## 生产

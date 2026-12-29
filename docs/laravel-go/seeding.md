@@ -18,7 +18,7 @@
 
 Laravel 的数据填充器可向数据库写入测试数据。执行迁移后即可用它创建测试账号、示例记录及基础参考数据。
 
-数据填充器是一个写入行的命名函数。新应用程序将其数据填充器列在`database/seeders/seeders.go`中，`db:seed`按顺序运行列表中的每个数据填充器。例如，此数据填充程序创建一个带有`User`[工厂](factories.md)的测试用户，新应用程序包括：
+播种器是一个命名函数，它用初始数据或测试数据填充数据库。新应用将其播种器列在`database/seeders/seeders.go`中，`db:seed`按顺序运行列表中的每个播种器。例如，此播种程序创建一个带有`User`[工厂](factories.md)的测试用户，新应用包括：
 
 ```go
 // database/seeders/seeders.go
@@ -132,7 +132,7 @@ import (
 func posts(ctx context.Context) error {
 	published := factories.Post.State(factories.Published)
 
-	_, err := factories.User.Has("posts", 5, published).CreateMany(ctx, 10)
+	_, err := factories.User.Has(5, published).CreateMany(ctx, 10)
 
 	return err
 }

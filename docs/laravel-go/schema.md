@@ -151,6 +151,7 @@ return schema.Drop(ctx, "legacy_posts")
 | `Timestamp` | Laravel 在 UTC 中写入的某个时刻：PostgreSQL 上的`timestamp`，MySQL、MariaDB 和 SQLite 上的`datetime` |
 | `Timestamps()` | 可为空的`created_at`和`updated_at`时间戳 |
 | `SoftDeletes()` | 可为空的`deleted_at`时间戳 |
+| `TimestampTZ`, `TimestampsTZ()`, `SoftDeletesTZ()` | 相同时区的列：PostgreSQL 上的`timestamp with time zone`，其他数据库上的`Timestamp`相同 |
 | `Year` | 一年 |
 | `Binary` | 二进制数据 |
 | `UUID`, `ULID` | UUID 或 ULID |
@@ -174,7 +175,7 @@ return schema.Drop(ctx, "legacy_posts")
 | `IPAddress` | `netip.Addr`，来自`net/netip` |
 | `JSON`, `JSONB` | 您自己输入[`db.JSON`](database.md#json-columns-and-types-of-your-own)或`string`或`[]byte` |
 | `Date` | [`date.Date`](time.md#calendar-dates)或`time.Time` |
-| `DateTime`、`Timestamp`、`Timestamps()`、`SoftDeletes()`栏 | `time.Time` |
+| `DateTime`、`Timestamp`、`TimestampTZ`以及`Timestamps()`、`SoftDeletes()`列及其`TZ`形式 | `time.Time` |
 | `Time`, `TimeTZ` | `string` |
 | `Year` | `int64` |
 | `Binary` | `[]byte` |

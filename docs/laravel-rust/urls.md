@@ -23,7 +23,7 @@
 <a name="configuration"></a>
 ## 配置
 
-在 HTTP 请求期间，生成的 URL 使用请求到达时所附带的方案和主机。在请求之外，例如在[队列任务](queues.md)或[控制台命令](console.md)中，Laravel 使用`APP_URL`环境变量来代替。确保将`APP_URL`设置为生产中应用程序的公共 URL，以便从后台任务发送的链接不会指向`http://localhost`：
+在 HTTP 请求期间，生成的 URL 使用请求到达时所附带的方案和主机。在请求之外（例如，在[排队任务](queues.md)或[控制台命令](console.md)中），Laravel 使用`APP_URL`环境变量代替。确保将`APP_URL`设置为生产中应用的公共 URL，以便从后台任务发送的链接不会指向`http://localhost`：
 
 ```ini
 APP_URL=https://example.com
@@ -44,7 +44,7 @@ let url = route!(users::show, 1)?; // "http://example.com/users/1"
 
 `route!`返回`laravel::Result`，因为处理函数可能未在路由上注册，或者可能缺少必需的参数。在处理函数中，`?`将该故障转换为[错误](errors.md)响应。当您需要函数而不是宏时，例如在通用代码内部，直接调用`url::route(handler, params)`。
 
-在模板中，将处理函数的路径作为字符串传递，例如`{{ route("users::show", user) }}`。要了解有关在视图中生成链接的更多信息，请查看模板指南的[网址](templates.md#urls)部分。如果您想将用户重定向到处理函数的路由，请返回[`redirect!`](responses.md#redirecting-to-routes)，它接受相同的参数。
+在模板中，将处理函数的路径作为字符串传递：`{{ route("users::show", user) }}`。要了解有关在视图中生成链接的更多信息，请查看模板指南的[URLs](templates.md#urls)部分。如果你想将用户重定向到处理函数的路由，请返回[`redirect!`](responses.md#redirecting-to-routes)，它接受相同的参数。
 
 <a name="route-parameters"></a>
 ### 路由参数
@@ -67,7 +67,7 @@ route!(users::index, page = 2)?;
 route!(users::show, user = 1, tab = "posts")?;
 ```
 
-对于不是Rust标识符的查询参数名称，请用引号引起来，例如`route!(users::index, "utm-source" = "newsletter")?`。
+对于不是 Rust 标识符的查询参数名称，引用键：`route!(users::index, "utm-source" = "newsletter")?`。
 
 要省略尾随的[可选参数](routing.md#optional-parameters)，请将其省略或传递`None`。通过传递`None`，您可以将处理函数收到的`Option`个值直接转发到`route!`。对于`/archive/{year?}/{month?}`的路由：
 
@@ -144,7 +144,7 @@ let url = route!(articles::by_category, Category::Engineering)?;
 <a name="urls-for-paths"></a>
 ## 路径的 URL
 
-有时，您需要一个不受路由处理函数支持的路径的绝对 URL，例如`public`目录中的静态文件。将路径传递给`url::to`，Laravel 会在前面添加您的应用程序的方案和主机。如果您传递完整的 URL，例如`https://laravel.com`，`url::to`将原样返回：
+有时，你需要一个不受路由处理函数支持的路径的绝对 URL，例如`public`目录中的静态文件。将路径传递给`url::to`，Laravel 在前面添加你的应用的方案和主机。如果你传递一个完整的 URL，如`https://laravel.com`，`url::to`将原封不动地返回：
 
 ```rust
 use laravel::url;
@@ -195,7 +195,7 @@ use laravel::url;
 let url = url::signed_route(newsletter::unsubscribe, 1)?;
 ```
 
-如果链接在一段时间后过期，例如临时发票下载，请使用`url::temporary_signed_route`。从现在开始传递一个持续时间（例如`30.minutes()`）或链接应停止工作的特定[时刻](time.md)：
+如果链接在一段时间后过期（例如，临时发票下载），请使用`url::temporary_signed_route`。从现在开始传递一个持续时间（如`30.minutes()`）或一个特定的[时刻](time.md)，此时链接应该停止工作：
 
 ```rust
 use laravel::prelude::*;
@@ -236,7 +236,7 @@ pub async fn unsubscribe(request: Request) -> laravel::Result<Redirect> {
 > [!WARNING]
 > 签名涵盖 URL，而不是请求正文。从路由参数中读取带符号的值，或者从带有[`Query<T>`](requests.md#query-string-input)或`request.query()`的查询字符串中读取带符号的值，而不是从`Valid<T>`或`request.parse()`中读取。
 
-一些电子邮件提供商会自动将跟踪参数（例如`utm_source`）附加到外发电子邮件中的链接，这会使签名无效。要在单个路由上允许特定查询参数，请将它们传递给`ValidateSignature::ignore(...)`：
+一些邮件服务商会自动将`utm_source`等跟踪参数附加到外发邮件中的链接，这会使签名无效。要在单个路由上允许特定查询参数，请将它们传递给`ValidateSignature::ignore(...)`：
 
 ```rust
 route
@@ -259,7 +259,7 @@ APP_SIGNED_URL_IGNORE=utm_source,utm_campaign,fbclid
 
 当有人打开已过期或已修改的签名链接时，Laravel 会返回通用的`403`错误页面。潜在错误是`InvalidSignature`，它区分`InvalidSignature::Expired`（已用完的临时链接）和`InvalidSignature::Incorrect`（缺少或无效签名）。
 
-要呈现自定义响应，例如在链接过期时提供发送新链接，请在`src/app.rs`中注册错误[渲染器](errors.md#rendering-errors)：
+要呈现自定义响应（例如，在链接过期时提供发送新链接），请在`src/app.rs`中注册错误[渲染器](errors.md#rendering-errors)：
 
 ```rust
 use laravel::url::InvalidSignature;

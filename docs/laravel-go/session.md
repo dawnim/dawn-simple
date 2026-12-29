@@ -18,7 +18,7 @@
 
 由于 HTTP 是无状态的，因此会话提供了一种跨多个请求存储有关用户的信息的方法。例如，会话跟踪谁登录、存储用户选择的颜色主题或通过重定向携带状态消息。
 
-Laravel 的`StartSession`中间件在处理函数运行之前加载会话，然后保存它。由于`web`[中间件组](middleware.md#middleware-groups)包含`StartSession`，因此`routes/web.go`中的每条路由都会自动访问该会话。 `api`组中的路由是无状态的，不会启动会话。
+Laravel 的`StartSession`中间件在每个请求开始时加载会话，并在发送响应时保存它。由于`web`[中间件组](middleware.md#middleware-groups)包含`StartSession`，因此`routes/web.go`中的每路由都会自动访问该会话。`routes/api.go`中的路由默认是无状态的。
 
 <a name="configuration"></a>
 ### 配置
@@ -56,7 +56,7 @@ SESSION_ENCRYPT=false
 <a name="the-database-session-table"></a>
 ### 数据库会话表
 
-`database`驱动程序将会话存储在`sessions`表中。新应用程序在其初始迁移中包含此表以及`users`表。如果你的应用还没有，生成一个[迁移](migrations.md)，其中`make:migration`也添加到`database/migrations/migrations.go`中的`All`列表中：
+`database`驱动将会话存储在`sessions`表中。新应用包括创建此表的迁移。如果你的应用还没有，生成一个[迁移](migrations.md)，其中`make:migration`也添加到`database/migrations/migrations.go`中的`All`列表中：
 
 ```shell
 laravel make:migration create_sessions_table
@@ -79,7 +79,7 @@ func createSessionsTable(ctx context.Context) error {
 }
 ```
 
-如果您的用户使用 UUID 作为主键，请使用`schema.Create`创建表并用`table.UUID("user_id")`定义`user_id`。每行记录登录用户的 ID、IP 地址和会话最近请求中的用户代理，这使得可以向用户显示活动设备列表。
+helper 定义`user_id`为`table.ForeignID("user_id").Nullable().Index()`，匹配默认的`users.id`类型，无需添加外键约束。如果你的用户使用 UUID 作为主键，请使用`schema.Create`创建表并用`table.UUID("user_id")`定义`user_id`。每行记录登录用户的 ID、IP 地址和会话最近请求中的用户代理，这使得可以向用户显示活动设备列表。
 
 默认情况下，`database`驱动程序使用您默认的[数据库连接](database.md#configuration)和一个名为`sessions`的表。要使用[不同的连接](database.md#using-more-than-one-database)或表名，请设置`SESSION_CONNECTION`或`SESSION_TABLE`。
 
@@ -110,7 +110,7 @@ SESSION_DRIVER=redis
 <a name="interacting-with-the-session"></a>
 ## 与会话交互
 
-要在处理函数中读取或写入会话数据，请在请求上调用`r.Session()`：
+要在处理函数中读取或写入会话数据，请在请求上调用`r.Session()`。`Value`方法将一个项目读取为你在括号中命名的类型，并告诉你它是否成功。例如，这里理函数将用户的首选主题作为字符串读取，并在`ok`为`false`时使用浅色主题：
 
 ```go
 package settings
@@ -131,7 +131,7 @@ func Show(r *web.Request) *web.Response {
 }
 ```
 
-路由中间件也可能调用`r.Session()`。在不运行`StartSession`的路由上调用`r.Session()`，例如`api`路由，会出现panic，并且请求失败并出现服务器错误。如果您的中间件运行在可能没有会话的路由上，请先检查`r.HasSession()`。
+路由中间件也可能调用`r.Session()`。在不运行`StartSession`的路由（例如`api`路由）上调用`r.Session()`会发生混乱，并且请求会因服务器错误而失败。如果你的中间件运行在可能没有会话的路由上，请先检查`r.HasSession()`。
 
 > [!NOTE]
 > Laravel 在处理函数返回之后和发送响应之前保存会话。如果返回[流式响应](responses.md#streamed-responses)，请在返回`web.Stream`之前在处理函数中进行任何会话更改，因为 Laravel 在保存会话后调用流的函数。
@@ -139,18 +139,25 @@ func Show(r *web.Request) *web.Response {
 <a name="retrieving-data"></a>
 ### 检索数据
 
-`Value`方法从会话中检索一个项目并将其转换为您在括号中命名的类型。如果键丢失或者存储的值不能成为请求的类型，则其第二个结果是`false`。您可以使用“点”表示法来读取嵌套值：
+如果密钥缺失、保留`nil`或无法转换为请求的类型，则`Value`的第二个结果为`false`。你可以使用“点”表示法来读取嵌套值：
 
 ```go
-theme, ok := r.Session().Value[string]("settings.theme")
-
 locale, ok := r.Session().Value[string]("settings.locale")
-if !ok {
-	locale = "en"
-}
 ```
 
-会话将其数据存储为 JSON，因此当您需要特定类型时可以使用`Value`方法。 `Get`方法返回 JSON 解码的项目，或者当项目丢失时返回`nil`，因此您存储为`int`的数字从`Get`返回为`float64`，而结构返回为`map[string]any`：
+如果你只检查`ok`来提供默认值，请使用`ValueOr`代替。Go 从默认推断类型，因此你可以将上面的主题示例缩短为一行：
+
+```go
+theme := r.Session().ValueOr("theme", "light")
+```
+
+仅当`Value`报告`false`为`ok`时，`ValueOr`才返回默认值。例如，如果用户关闭紧凑模式，则此调用将返回存储的`false`，即使默认值为`true`：
+
+```go
+compact := r.Session().ValueOr("settings.compact", true)
+```
+
+会话将其数据存储为 JSON。`Get`方法返回 JSON 解码的项目，或`nil`（当项目丢失时）。存储为`int`的数字从`Get`返回为`float64`，结构体返回为`map[string]any`：
 
 ```go
 status := r.Session().Get("status")
@@ -268,7 +275,7 @@ r.Session().Invalidate()
 <a name="session-stores-of-your-own"></a>
 ## 您自己的会话存储
 
-如果你需要在 Laravel 内置驱动未覆盖的后端存储会话，例如 Memcached，请实现`session.Store`接口：
+如果你需要将会话存储在 Laravel 的内置驱动未覆盖的后端（例如 Memcached），请实现`session.Store`接口：
 
 ```go
 package sessions
@@ -311,7 +318,7 @@ Laravel 会为您对会话进行编码，并在`SESSION_ENCRYPT`为`true`时对�
 
 - `Read`返回存储在ID下的有效负载，或`nil`当不存在会话或会话闲置时间超过其生命周期时，不会出现错误。
 - `Write`存储负载。当`write.Existing`为`true`时，仅当会话仍然存在时才更新记录，因此在请求运行期间因注销而销毁的会话将保持销毁状态。 `write`还保存用户的 ID、IP 地址和记录它们的存储后端的用户代理。
-- `Destroy`删除会话，例如在其 ID 重新生成或失效后。
+- `Destroy`删除会话（例如 ID 重新生成或失效后）。
 
 每种方法都会接收请求的上下文，因此您的存储后端可能会通过`services.From(ctx)`联系[服务](services.md#in-jobs-commands-and-domain-packages)中的客户。
 

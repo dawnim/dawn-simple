@@ -5,6 +5,7 @@
     - [参数和选项](#arguments-and-options)
     - [退出状态](#exit-status)
     - [命令结构](#command-structs)
+    - [可隔离执行的命令](#isolatable-commands)
 - [注册命令](#registering-commands)
 - [写入输出](#writing-output)
     - [样式文本](#styled-text)
@@ -12,6 +13,7 @@
 - [提示输入](#prompting-for-input)
     - [验证答案](#validating-answers)
     - [菜单](#menus)
+    - [搜索](#searching)
     - [自动完成和多行答案](#autocomplete-and-multiline-answers)
     - [无人值守运行](#running-unattended)
 - [显示进度](#showing-progress)
@@ -36,7 +38,7 @@ laravel list                 # list every command
 laravel help route:list      # show a command's help
 ```
 
-在生产中，您运行使用相同参数构建的二进制文件，例如`./app migrate --force`。
+在生产中，你运行使用相同参数（`./app migrate --force`）构建的二进制文件。
 
 每个命令都会启动您的应用程序并在[应用上下文](context.md)内执行，因此`config`、`resolve`、URL 帮助程序和您的[日志通道](logging.md)就像在 HTTP 处理函数中一样工作。由于没有传入 HTTP 请求，因此会话和请求帮助程序不可用。
 
@@ -126,8 +128,8 @@ laravel posts:publish 3 7 12 -f --min-votes=10
 | --- | --- |
 | `i64`、`String`、`PathBuf`等解析类型 | 所需值。 |
 | `Option<T>` | 可选值。 |
-| `bool`与`#[arg(long)]` | 布尔开关，如`--force`。 |
-| `Vec<T>` | 重复值，如`--tag rust --tag laravel`。 |
+| `bool`与`#[arg(long)]` | 布尔开关（`--force`）。|
+| `Vec<T>` | 重复值（`--tag rust --tag laravel`）。|
 | 用`#[arg(value_enum)]`导出`clap::ValueEnum`的枚举 | 枚举的变体之一，列于`--help`中。 |
 | 用`#[command(flatten)]`派生`clap::Args`的结构体 | 跨命令重用的共享选项组。 |
 
@@ -204,6 +206,120 @@ impl PublishPost {
 
 与命令函数不同，命令结构体必须为[明确注册](#registering-commands)。
 
+<a name="isolatable-commands"></a>
+### 可隔离执行的命令
+
+有时你可能希望确保一次只能运行一个命令的一个实例。要选择隔离命令，请将`isolatable`添加到命令函数或命令结构体的`impl`块上的`#[command]`属性：
+
+```rust
+use laravel::console::command;
+
+#[command("posts:publish", isolatable)]
+async fn publish_posts() {
+    // ...
+}
+```
+
+> [!WARNING]
+> 要协调不同进程或服务器之间的锁，请将`database`或`redis`等共享缓存存储配置为应用的默认缓存驱动。默认`memory`仅存储在单个进程内运行的坐标。
+
+将命令标记为`isolatable`会自动为命令添加`--isolated`选项，而无需你自己声明。当你使用`--isolated`运行命令时，Laravel 会尝试使用应用的默认缓存存储来获取[原子锁](cache.md#atomic-locks)：
+
+```shell
+laravel posts:publish --isolated
+```
+
+如果该命令的另一个实例已经在运行，Laravel 将打印`The [posts:publish] command is already running.`并跳过执行处理函数。如果没有`--isolated`标志，命令将正常运行，无需检查或获取锁。
+
+如果你希望命令在每次运行时始终获取锁定，而不需要调用者传递`--isolated`，请使用`isolated`而不是`isolatable`：
+
+```rust
+use laravel::console::command;
+
+#[command("posts:publish", isolated)]
+async fn publish_posts() {
+    // ...
+}
+```
+
+<a name="customizing-the-exit-code"></a>
+#### 自定义退出码
+
+默认情况下，当由于另一个实例已在运行而跳过隔离命令时，它仍然以状态码`0`（成功）退出。如果脚本或监控任务需要知道命令被跳过，可以将自定义退出代码（在`0`和`255`之间）传递给`--isolated`选项：
+
+```shell
+laravel posts:publish --isolated=12
+```
+
+<a name="lock-id"></a>
+#### 锁标识
+
+默认情况下，Laravel 锁定命令名称，因此无论其参数如何，一次只能运行该命令的一个实例。有时你可能希望允许不同输入并发运行，例如让两个不同的团队同时运行`users:import`，同时仍防止同一团队重复导入。
+
+在命令结构体上，定义一个`isolatable_id`方法，返回一个限定锁范围的值（任何实现`Display`的类型）：
+
+```rust
+use laravel::console::clap;
+
+#[derive(clap::Parser)]
+#[command(name = "users:import")]
+struct ImportUsers {
+    team: u64,
+}
+
+#[laravel::console::command(isolated)]
+impl ImportUsers {
+    fn isolatable_id(&self) -> u64 {
+        self.team
+    }
+
+    async fn handle(self) {
+        // ...
+    }
+}
+```
+
+<a name="lock-expiration"></a>
+#### 锁的有效期
+
+Laravel 命令完成后会自动释放锁定，即使它返回错误。如果进程在释放锁之前被终止或中断，则锁会在一小时后自动过期。
+
+对于每隔几分钟运行一次的命令来说，崩溃后一个小时的阻塞时间是很长的。要更改后备到期时间，请将`isolated_for`添加到`#[command]`属性中。选择比命令的预期运行时间更长的持续时间，因为一旦锁定到期，另一个实例就可以启动：
+
+```rust
+use laravel::console::command;
+
+#[command("feeds:sync", isolated, isolated_for = 10.minutes())]
+async fn sync_feeds() {
+    // ...
+}
+```
+
+如果过期时间取决于命令的参数，请在[命令结构](#command-structs)上定义`isolated_for`方法。例如，你可以为完全导入提供比增量导入更多的时间：
+
+```rust
+use laravel::console::clap;
+use laravel::time::{Span, ToSpan};
+
+#[derive(clap::Parser)]
+#[command(name = "users:import")]
+struct ImportUsers {
+    #[arg(long)]
+    full: bool,
+}
+
+#[laravel::console::command(isolated)]
+impl ImportUsers {
+    fn isolated_for(&self) -> Span {
+        if self.full { 2.hours() } else { 15.minutes() }
+    }
+
+    async fn handle(self) {
+        // ...
+    }
+}
+```
+
 <a name="registering-commands"></a>
 ## 注册命令
 
@@ -254,7 +370,7 @@ console.table(
 );
 ```
 
-要在 stderr 上显示标题消息块，例如安装后说明，请使用`note`：
+要在 stderr 上显示标题消息块（例如安装后指令），请使用`note`：
 
 ```rust
 console.note("Next steps", "Review your configuration, then run the import.");
@@ -280,7 +396,7 @@ console.markup(format!(
 ));
 ```
 
-颜色接受 ANSI 名称，例如`red`、[Tailwind CSS 颜色](https://tailwindcss.com/docs/colors)（例如`emerald-400`）或十六进制代码（例如`#ff8800`）。始终用`escape_markup`包裹不受信任或用户提供的文本，这样`<`字符就不会被解析为标签。
+颜色接受 ANSI 名称 (`red`)、[Tailwind CSS 颜色](https://tailwindcss.com/docs/colors) (`emerald-400`) 或十六进制代码 (`#ff8800`)。始终用`escape_markup`扩展包不受信任或用户提供的文本，这样`<`字符就不会被解析为标签。
 
 <a name="quiet-and-verbose-output"></a>
 ### 安静且详细的输出
@@ -365,6 +481,14 @@ let queue = console.ask("Which queue?").default("default").await?;
 
 如果用户在提示期间按下 Ctrl+C，Laravel 将返回`PromptError::Cancelled`。用`?`传播它会退出状态为`130`的命令，而不报告错误。
 
+对于在生产中运行之前应暂停的破坏性命令，请使用命令的`--force`标志调用`confirm_to_proceed`。当`APP_ENV`为`production`且`force`为`false`时，Laravel 警告应用正在生产中并要求确认，默认为否，如果用户拒绝，则在打印`"Command cancelled."`后返回`false`：
+
+```rust
+if !console.confirm_to_proceed(force).await? {
+    return Ok(1);
+}
+```
+
 <a name="validating-answers"></a>
 ### 验证答案
 
@@ -397,7 +521,7 @@ let password = console
     .await?;
 ```
 
-在交互式终端中，验证错误会重新提示用户，直到他们提供有效的答案。因为`validate`是同步的，所以在显示提示之前加载它需要的任何数据（例如现有的电子邮件）。 `placeholder`在空输入中呈现暗淡的提示文本，而不设置默认值。
+在交互式终端中，验证错误会重新提示用户，直到他们提供有效的答案。因为`validate`是同步的，所以在显示提示之前加载它需要的任何数据（例如现有的邮件）。`placeholder`在空输入中呈现暗淡的提示文本，而不设置默认值。
 
 <a name="menus"></a>
 ### 菜单
@@ -416,7 +540,7 @@ let roles = console
     .await?;
 ```
 
-默认值匹配选项的值而不是其索引。在任一菜单上链接`.searchable()`，让用户通过键入来过滤选项，并在`multiselect`上链接`.required(true)`，要求至少选择一个。
+默认值匹配选项的值而不是其索引。在任一菜单上链接`.searchable()`，让用户通过键入来过滤选项，并在`multiselect`上链接`.required(true)`，要求至少选择一个。要从大表中进行选择而不预加载每一行，请改用[搜索提示](#searching)。
 
 当您希望选项的显示标签与其返回值不同时，请传递`Choice`项。每个`Choice`还可以包含提示并保留值的Rust类型，例如枚举：
 
@@ -444,6 +568,47 @@ let environment = console
 ```
 
 默认值、验证回调和脚本化测试答案都对基础选择值而不是其显示标签进行操作。
+
+<a name="searching"></a>
+### 搜索
+
+`searchable`菜单会过滤你已加载到内存中的选项，这在从大表中进行选择时并不实用。相反，使用`search`在用户输入时查询匹配选项。Laravel 使用当前搜索文本调用你的闭包（提示打开时以空字符串开头）并显示你返回的`Choice`项：
+
+```rust
+use laravel::console::Choice;
+
+let user_id = console
+    .search("Which user?", |query: String| async move {
+        let users = User::query()
+            .filter(User::name.contains(&query))
+            .limit(10)
+            .get()
+            .await?;
+
+        Ok(users.into_iter().map(|user| Choice::new(user.id, user.name)))
+    })
+    .placeholder("Search by name")
+    .await?;
+```
+
+Laravel 等待每个查询完成后再重新绘制列表，因此要保持查询快速并限制返回的行数。如果你的闭包返回错误，则提示失败并显示`PromptError::Search`。
+
+你也可以在提示接受之前链接`.validate(...)`来检查所选值：
+
+```rust
+let user_id = console
+    .search("Which user?", search_users)
+    .validate(|&id| {
+        if id == 1 {
+            Err("That user is protected.")
+        } else {
+            Ok(())
+        }
+    })
+    .await?;
+```
+
+由于搜索提示无法定义默认值，因此当命令[无人值守运行](#running-unattended)时，它会失败并返回`PromptError::NonInteractive`。也接受该值作为命令参数，并且仅在调用者省略它时才提示。
 
 <a name="autocomplete-and-multiline-answers"></a>
 ### 自动完成和多行答案
@@ -481,7 +646,7 @@ let description = console.ask("Describe your project").multiline().await?;
 <a name="running-unattended"></a>
 ### 无人值守运行
 
-当部署脚本或 cron 任务运行您的命令时，没有人在场回答交互式提示。通过`--no-interaction`（`-n`）可以自动回答每个提示并以其默认值。当 stdin 未连接到终端时，Laravel 也会自动进入非交互模式。在非交互模式下，每个提示（包括确认）都必须定义`.default(..)`，否则命令会失败并显示`PromptError::NonInteractive`。
+当部署脚本或 cron 任务运行你的命令时，没有人在场回答交互式提示。通过`--no-interaction`（`-n`）可以自动回答每个提示并以其默认值。Laravel 当标准输入未连接到终端时，也会自动进入非交互模式。每个以非交互模式运行的提示（包括确认）都需要`.default(..)`，否则命令会失败并显示`PromptError::NonInteractive`。因为`search`提示不能有默认值，所以当调用者在命令行上提供值时跳过它们。
 
 因为`--quiet`本身不会禁用提示，所以传递两个标志以实现完全无人值守的运行：
 
@@ -554,7 +719,7 @@ console
     .await?;
 ```
 
-该集合必须具有已知的长度（例如`Vec`、数组或范围）。如果任何迭代返回错误，`progress_each`立即停止并返回该错误。
+该集合必须具有已知的长度（`Vec`、数组或范围）。如果任何迭代返回错误，`progress_each`立即停止并返回该错误。
 
 <a name="running-work-with-a-spinner"></a>
 ### 使用旋转器运行工作
@@ -757,7 +922,9 @@ async fn it_creates_a_user(app: Application) {
 }
 ```
 
-使用`expects_choice`和`expects_multiselect`作为菜单，传递底层选择值，例如`Environment::Staging`。一旦您编写了任何答案，您必须编写该命令询问的每个提示；由于未使用的期望、意外的提示或验证拒绝的答案，测试失败。如果没有脚本化的答案，每个提示都会使用其默认值。
+使用`expects_choice`和`expects_multiselect`作为菜单，传递底层选择值（如`Environment::Staging`）。对于搜索提示，请使用提示文本、搜索查询和所选值（例如，`.expects_search("Which user?", "tay", 1)`）调用`expects_search`。Laravel 使用该查询运行搜索闭包，如果所选值不在结果中，则测试失败。
+
+一旦你编写了任何答案，你必须编写该命令询问的每个提示；由于未使用的期望、意外的提示或验证拒绝的答案，测试失败。如果没有脚本化的答案，每个提示都会使用其默认值。
 
 要测试信号陷阱，请发送带有`sends_signal`的模拟信号：
 

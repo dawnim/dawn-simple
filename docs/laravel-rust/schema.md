@@ -32,9 +32,9 @@
 
 ```rust
 // database/migrations/2026_10_27_143000_create_posts_table.rs
-use laravel::db::AnyTransaction;
+use laravel::db::Transaction;
 
-pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     tx.schema()
         .create("posts", |table| {
             table.id();
@@ -143,20 +143,23 @@ tx.schema().drop_if_exists("drafts").await?;
 | `enumeration(name, ["draft", "published"])` | 文本仅限于列出的允许值 |
 | `set(name, values)` | MySQL和MariaDB`set` |
 | `json`, `jsonb` | JSON 文档。只有PostgreSQL区分`jsonb` |
-| `date`, `time`, `time_tz` | 日历日期或一天中的某个时间。只有PostgreSQL存储`time_tz`的时区 |
+| `date`, `time`, `time_tz` | 日历日期或一天中的某个时间。仅 PostgreSQL 存储`time_tz`的时区，Laravel 读取该值作为其 UTC 时间 |
 | `date_time` | 没有时区的挂钟日期和时间，例如无论发生在 9:00 的约会 |
 | `timestamp` | Laravel 在 UTC 中写入的某个时刻：PostgreSQL 上的`timestamp`，MySQL、MariaDB 和 SQLite 上的`datetime` |
 | `timestamps()` | 可为空的`created_at`和`updated_at`时间戳 |
 | `soft_deletes()` | 可为空的`deleted_at`时间戳 |
+| `timestamp_tz`, `timestamps_tz()`, `soft_deletes_tz()` | 相同时区的列：PostgreSQL 上的`timestamp with time zone`，其他数据库上的`timestamp`相同 |
 | `year` | 一年 |
 | `binary` | 二进制数据 |
 | `uuid`, `ulid` | UUID 或 ULID |
 | `foreign_id`, `foreign_uuid`, `foreign_ulid` | 另一张桌子的钥匙，准备[外键](#foreign-keys) |
-| `ip_address`, `mac_address` | 以文本形式存储的网络地址 |
+| `ip_address` | IPv4 或 IPv6 地址，在 PostgreSQL 上存储为`inet`，在其他数据库中存储为文本 |
+| `mac_address` | 以文本形式存储的 MAC 地址 |
 | `geometry`, `geography` | 空间值。 PostgreSQL 需要 PostGIS 扩展 |
 | `vector(name, dimensions)` | [向量列](#vector-columns)的固定长度嵌入 |
 | `morphs`、`uuid_morphs`、`ulid_morphs`及其`nullable_`形式 | `{name}_type`和`{name}_id`列都有索引 |
 | `remember_token()` | 100 个字符的可为空的`remember_token` |
+| `raw_column(name, "ltree")` | 你的数据库支持的任何其他类型，以 SQL 形式编写。阅读专栏，[为其定义一个 Rust 类型](database.md#custom-database-types) |
 
 无论您将其映射到[模型](models.md)还是[`db::FromRow`](database.md#mapping-rows-to-structs)结构，每列都会在每个受支持的数据库中解码为相同的Rust类型：
 
@@ -170,7 +173,7 @@ tx.schema().drop_if_exists("drafts").await?;
 | `json`, `jsonb` | `serde_json::Value`，或者您自己输入`db::Json<T>` |
 | `date` | `laravel::time::civil::Date` |
 | `time`, `time_tz` | `laravel::time::civil::Time` |
-| `timestamps()`、`soft_deletes()`等日期时间类型 | `laravel::time::Timestamp`或`civil::DateTime`表示挂钟时间 |
+| `timestamps()`、`soft_deletes()`及其`_tz`形式，以及其他日期和时间类型 | `laravel::time::Timestamp`或`civil::DateTime`表示挂钟时间 |
 | `year` | `i32` |
 | `binary` | `Vec<u8>` |
 | `uuid`, `foreign_uuid` | `laravel::str::Uuid` |
@@ -473,12 +476,12 @@ tx.schema()
 
 如果数据库重写行或锁定写入，则在新表上立即完成的更改可能会阻塞繁忙的生产表几分钟。每个数据库引擎都提供特定的选项来保持表在更改期间可用。
 
-在 PostgreSQL 上，创建索引通常会阻止对表的写入，直到索引完成构建。链接`.online()`以发出`CREATE INDEX CONCURRENTLY`，以便可以继续写入。由于 PostgreSQL 不允许在事务内并发创建索引，因此将其放置在接受`&AnyConnection`的[非事务性迁移](migrations.md#running-a-migration-without-a-transaction)中。其他数据库忽略`.online()`：
+在 PostgreSQL 上，创建索引通常会阻止对表的写入，直到索引完成构建。链接`.online()`以发出`CREATE INDEX CONCURRENTLY`，以便可以继续写入。由于 PostgreSQL 不允许在事务内并发创建索引，因此将其放置在接受`&Connection`的[非事务性迁移](migrations.md#running-a-migration-without-a-transaction)中。其他数据库忽略`.online()`：
 
 ```rust
-use laravel::db::AnyConnection;
+use laravel::db::Connection;
 
-pub async fn migrate(db: &AnyConnection) -> laravel::Result<()> {
+pub async fn migrate(db: &Connection) -> laravel::Result<()> {
     db.schema()
         .alter("users", |table| {
             table.index("last_seen_at").online();

@@ -284,9 +284,10 @@ $response = Http::retry(3, function (int $attempt, Exception $exception) {
 $response = Http::retry([100, 200])->post(/* ... */);
 ```
 
-如果需要，您可以将第三个参数传递给`retry`方法。第三个参数应该是一个可调用的，用于确定是否应该实际尝试重试。例如，您可能希望仅在初始请求遇到`ConnectionException`时才重试请求：
+如果需要，你可以将第三个参数传递给`retry`方法。第三个参数应该是一个可调用的，用于确定是否应该实际尝试重试。例如，你可能希望仅在初始请求遇到`ConnectionException`时才重试请求：
 
 ```php
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Throwable;
 

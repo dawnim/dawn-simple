@@ -15,7 +15,7 @@
 <a name="introduction"></a>
 ## 简介
 
-一个请求常常需要多项互不依赖的数据，例如仪表盘上的用户数和订单数。并发加载时，等待时间取决于最慢的查询，无须把多个查询的耗时相加。让 webhook 得知订单已发货这样的操作，甚至可以完全移到响应之后执行。
+请求通常需要多个独立的数据，例如控制台的用户数量和订单数量。如果同时加载它们，则响应速度仅与最慢的查询一样慢，而不是它们的总和。其他工作（例如告诉 Webhook 订单已发货）根本不需要阻止响应。
 
 `task`包同时运行工作，给工作一个时间限制，并在一个 goroutine 中开始工作，您稍后会收集其结果。更喜欢它而不是纯粹的`go`声明。您传递的每个函数都会接收一个上下文，其中包含调用者的应用程序、登录用户和跟踪，因此查询、缓存、HTTP 客户端和日志记录在其中的工作就像在处理函数中一样。函数中的panic会以错误的形式返回给您，并以`500`响应，其中您自己的 goroutine 中的panic会结束整个过程。
 
@@ -67,7 +67,7 @@ users, orders, err := task.Both(r,
 )
 ```
 
-当任务集是动态决定的时，例如在循环中或在条件后面，用`task.NewGroup`创建一个组，用`g.Go`启动每个函数，并用`g.Wait`等待所有函数：
+当任务集是动态决定的（例如，在循环中或在条件后面），用`task.NewGroup`创建一个组，用`g.Go`启动每个函数，并用`g.Wait`等待所有函数：
 
 ```go
 g := task.NewGroup(r)
@@ -161,11 +161,11 @@ func Index(r *web.Request) *web.Response {
 
 `responses[0]`是对`laravel`的响应，以先完成的请求为准。当一个调用失败时，`Map`返回该调用的错误，不再启动更多调用，并结束仍在运行的调用的上下文，如`task.Run`所做的那样。
 
-当工作没有产生结果切片时，例如向收件人列表发送通知，请使用`task.Each`代替：
+当你不需要每次调用都有结果时，请使用`task.Each`。例如，你可以向邮箱地址列表发送欢迎信息[可邮寄的](mail.md)，一次最多发送五条消息：
 
 ```go
 err := task.Each(r, emails, 5, func(ctx context.Context, email string) error {
-	return mail.Send(ctx, email, welcome)
+	return mail.To(mail.Addr(email)).Send(ctx, welcome)
 })
 ```
 
@@ -198,7 +198,7 @@ func Latest(r *web.Request) *web.Response {
 }
 ```
 
-一旦超过限制，`Timeout`就会返回，即使函数忽略其上下文，并且以`*task.TimeoutError`失败的处理函数会以`504 Gateway Timeout`响应。当作品有后备时，用`errors.AsType`检查是否有错误，并使用后备代替，例如您上次存储在[缓存](cache.md)中的费率：
+一旦超过限制，`Timeout`就会返回，即使函数忽略其上下文，并且以`*task.TimeoutError`失败的处理函数会以`504 Gateway Timeout`响应。当作品有后备时，用`errors.AsType`检查错误并使用后备代替（如你上次存储在[缓存](cache.md)中的费率）：
 
 ```go
 func Latest(r *web.Request) *web.Response {
@@ -221,7 +221,7 @@ func Latest(r *web.Request) *web.Response {
 }
 ```
 
-要暂停，例如在调用限制调用频率的 API 之间，请使用`task.Sleep`。与`time.Sleep`不同的是，当上下文结束时，例如当访问者离开或服务器关闭时，它会提前返回并出现错误，因此长时间的暂停不会让无人需要的工作继续运行：
+要暂停（例如，在调用限速 API 之间），请使用`task.Sleep`。与`time.Sleep`不同的是，当上下文结束时，例如当访问者离开或服务器关闭时，它会提前返回并出现错误，因此长时间的暂停不会让无人需要的工作继续运行：
 
 ```go
 if err := task.Sleep(ctx, 500*time.Millisecond); err != nil {
@@ -264,7 +264,7 @@ func Ship(r *web.Request) *web.Response {
 }
 ```
 
-工作的上下文承载应用程序，但不承载请求的取消或事务，因此一旦发送响应，工作就会继续。在开始之前从请求中读取工作所需的内容，例如上面的订单 ID，因为一旦处理函数返回，请求的正文和上传就会消失。 Laravel [报告](errors.md#reporting-errors) 工作的错误或panic，因为它报告了处理函数。在事务内部，一旦事务提交，工作就会开始，因此 Webhook 永远不会听说已回滚的订单。
+工作的上下文承载应用，但不承载请求的取消或事务，因此一旦发送响应，工作就会继续。在开始之前从请求中读取工作需要的内容（如上面的订单 ID），因为一旦处理函数返回，请求的正文和上传就会消失。Laravel [报告](errors.md#reporting-errors) 工作报告处理函数时的错误或 panic。在事务内部，一旦事务提交，工作就会开始，因此 Webhook 永远不会听说已回滚的订单。
 
 在正常关闭期间，服务器等待正在进行的后台工作，直至`SERVER_SHUTDOWN_TIMEOUT`。命令和任务通过将其`ctx`传递给`laravel.Background`来启动后台工作，命令在进程退出之前等待其后台工作。要了解更多信息，请查看控制台指南的[背景工作](console.md#background-work)部分。
 
@@ -309,7 +309,7 @@ func Show(r *web.Request) *web.Response {
 <a name="tasks-in-a-transaction"></a>
 ## 事务中的任务
 
-在事务内部，例如在`db.Transaction`内部或在使用[`RefreshDatabase`](testing.md#refreshing-the-database)的测试中，您传递给`task`包的函数仍然同时运行，并且它们的查询在事务中运行。事务一次运行一个查询，因此函数的查询在其连接上轮流进行，而它们的其他工作（例如 HTTP 请求）则同时运行。这意味着使用`task.Run`加载数据的处理函数在测试中的工作方式与在生产中的工作方式相同。要在事务中运行您自己的 goroutine，请查看数据库指南的[事务中的并发工作](database.md#concurrent-work-in-a-transaction)部分。
+在事务内部（在`db.Transaction`内部，或在使用[`RefreshDatabase`](testing.md#refreshing-the-database)的测试中），传递给`task`包的函数仍然同时运行，并且它们的查询在事务中运行。事务一次运行一个查询，因此函数的查询轮流在其连接上进行，而它们的其他工作（如 HTTP 请求）则同时运行。这意味着使用`task.Run`加载数据的处理函数在测试中的工作方式与在生产中的工作方式相同。要在事务中运行你自己的 goroutine，请查看数据库指南的[事务中的并发工作](database.md#concurrent-work-in-a-transaction)部分。
 
 <a name="ticks"></a>
 ## 周期性任务
@@ -386,7 +386,7 @@ Ticks: []laravel.Tick{
 
 `host.IsServer()`匹配HTTP服务器，`host.IsWorker()`匹配`queue:work`（与`host.Connection`和`host.Queues`），`host.IsCommand()`匹配启用勾选的[长时间运行的命令](console.md#long-running-commands)（与`host.Command`）。
 
-您还可以通过调用`laravel.CurrentHost(ctx)`来检查应用程序中任何位置的当前主机，例如任务或服务内部。它在一次性控制台命令和测试中返回`false`：
+你还可以通过调用`laravel.CurrentHost(ctx)`来检查应用中任何位置的当前主机（例如，在任务或服务内）。它在一次性控制台命令和测试中返回`false`：
 
 ```go
 if host, ok := laravel.CurrentHost(ctx); ok && host.IsWorker() {

@@ -9,6 +9,7 @@
     - [为每个请求选择限制](#choosing-a-limit-for-each-request)
     - [响应](#responses)
 - [限制你自己的代码](#limiting-your-own-code)
+    - [清除尝试次数](#clearing-attempts)
     - [只计算一些尝试](#counting-only-some-attempts)
     - [请求之外](#outside-a-request)
 - [测试](#testing)
@@ -62,7 +63,7 @@ route
     .middleware(Throttle::per_minute(60).bucket("uploads"));
 ```
 
-如果一条路由位于多个组内，每个组都定义一个限制，则每个限制都会评估该请求。要从继承的限制中排除路由，例如监控服务轮询的健康检查端点，请使用[`without_middleware`](middleware.md#excluding-middleware)：
+如果一路由位于多个组内，每个组都定义一个限制，则每个限制都会评估该请求。要从继承的限制中排除路由（例如，由你的监控服务轮询的健康检查端点），请使用[`without_middleware`](middleware.md#excluding-middleware)：
 
 ```rust
 route.get("/status", status::show).without_middleware::<Throttle>();
@@ -71,9 +72,9 @@ route.get("/status", status::show).without_middleware::<Throttle>();
 <a name="how-requests-are-counted"></a>
 ### 如何计算请求数
 
-节流阀为每个客户端跟踪一个单独的计数器。对于经过身份验证的用户，Laravel 通过用户 ID 键入计数器，以便他们的所有请求在设备和 IP 地址之间共享一个限制。对于客人，Laravel 通过由您的[可信代理](middleware.md#trusting-proxies)解析的 IP 地址来输入计数器。
+对于经过身份认证的用户，Laravel 按用户 ID 跨设备和 IP 地址统计请求。对于客人，Laravel 使用你[可信代理](middleware.md#trusting-proxies)报告的客户地址。每个 IPv4 地址都有自己的限制。同一`/64`网络上的 IPv6 地址共享限制，因此更改该网络内的地址不会重置计数。
 
-Laravel 从会话或从[请求认证守卫](authentication.md#request-guards)（例如`ApiTokens`守卫）解析经过身份验证的用户。由于请求防护在`Authenticate::via`内进行身份验证，因此请在其后附加`Throttle`，以便节流阀可以识别用户而不是回退到其 IP 地址：
+Laravel 从会话或从[请求守卫](authentication.md#request-guards)（如`ApiTokens`）解析经过身份认证的用户。由于请求防护在`Authenticate::via`内进行身份认证，因此请在其后附加`Throttle`，以便节流阀可以识别用户而不是将其视为访客：
 
 ```rust
 use laravel::auth::Authenticate;
@@ -115,9 +116,9 @@ route
 <a name="choosing-a-limit-for-each-request"></a>
 ### 为每个请求选择限制
 
-若限额取决于调用方（例如付费方案享有更高的 API 配额），请编写[`#[middleware]`函数](middleware.md#defining-middleware)，动态构造`Throttle`，再调用其`handle`方法。
+当限额取决于调用者时（例如付费套餐享有更高的 API 配额），可以编写一个[`#[middleware]`函数](middleware.md#defining-middleware)，动态构造`Throttle`并将请求交给它的`handle`方法处理。
 
-例如，假设每个`User`都是计划设置`api_requests_per_minute`的`Team`的成员。此中间件调用`by`在登录用户团队的所有成员之间共享每个团队的限制，并为来宾回退到较低的每个 IP 限制：
+例如，假设每个`User`都是计划设置`api_requests_per_minute`的`Team`的成员。该中间件调用`by`在登录用户团队的所有成员之间共享限制，并为访客设置下限：
 
 ```rust
 use laravel::auth::Auth;
@@ -151,7 +152,7 @@ pub async fn throttle_api(
 }
 ```
 
-`bucket`指定要计数的功能或一组路由，`by`选择计数器跟踪谁来代替经过身份验证的用户或 IP 地址，`global`在所有客户端之间共享一个计数器。您可以组合`bucket`和`by`，为同一键的每个功能保留单独的计数器，或者在计划限制发生变化时保留团队的使用。
+`bucket`指定要计数的功能或一组路由，`by`选择计数器跟踪谁来代替经过身份认证的用户或客户端网络，`global`在所有客户端之间共享一个计数器。你可以组合`bucket`和`by`，为同一键的每个功能保留单独的计数器，或者在计划限制发生变化时保留团队的使用。
 
 然后将`throttle_api`附加到您的路由或路由组中：
 
@@ -224,48 +225,62 @@ pub async fn store(user: Authenticated<User>) -> laravel::Result<Redirect> {
 }
 ```
 
+<a name="clearing-attempts"></a>
+### 清除尝试次数
+
+有时，成功的操作应该重置客户端的速率限制。例如 Laravel[限制登录尝试](authentication.md#throttling-login-attempts)，密码匹配时清除计数。要重置自己的限制，请在操作成功后将相同的密钥传递给`rate_limit::clear`：
+
+```rust
+use laravel::rate_limit;
+
+rate_limit::clear(&format!("invitations:{}", user.id)).await?;
+```
+
 <a name="counting-only-some-attempts"></a>
 ### 只计算一些尝试
 
-有时，只有失败的尝试才应计入限制。例如，在登录表单上，您希望限制重复的错误密码，而不计算成功的登录次数。调用`check`验证剩余容量而不增加计数器，仅在尝试失败时调用`hit`，成功后调用`clear`重置计数器。
+其他时候，你只想对失败的尝试进行计数，而不让有效的请求清除以前的失败。例如，在兑换优惠券代码时，有效代码不应计入用户的限制，并且有效代码不应重置用户失败的猜测。调用`check`验证剩余容量而不增加计数器，然后仅在尝试失败时调用`hit`。
 
-此登录处理函数允许每个电子邮件地址和 IP 地址每分钟 5 次失败尝试，并在用户登录后清除计数器：
+这里理函数允许每个用户每小时使用 5 个无效优惠券代码：
 
 ```rust
-use laravel::auth::Auth;
-use laravel::hash::Password;
 use laravel::prelude::*;
 use laravel::rate_limit::{self, Limit};
-use laravel::validation::ValidRequest;
+use laravel::validation::invalid;
+
+use crate::models::{Coupon, User};
 
 #[laravel::input]
-#[validate(anyone)]
-pub struct Login {
-    #[validate(required, email)]
-    email: String,
-    #[validate(required)]
-    password: Password,
+#[validate(authenticated)]
+pub struct RedeemCoupon {
+    #[validate(required, max_length(64))]
+    code: String,
 }
 
-pub async fn login(auth: Auth<User>, login: ValidRequest<Login>) -> laravel::Result<Redirect> {
-    let limit = Limit::per_minute(5);
+pub async fn redeem(
+    user: Authenticated<User>,
+    input: Valid<RedeemCoupon>,
+) -> laravel::Result<Redirect> {
+    let limit = Limit::per_hour(5);
 
-    let key = format!("login:{}|{}", login.email.to_lowercase(), login.request().ip());
+    let key = format!("coupon-failures:{}", user.id);
 
     rate_limit::check(&key, limit).await??;
 
-    if let Err(error) = auth.attempt(&login.email, &login.password).await {
+    let Some(coupon) = Coupon::query()
+        .filter(Coupon::code.eq(&input.code))
+        .first()
+        .await?
+    else {
         rate_limit::hit(&key, limit).await?;
-        return Err(error);
-    }
+        invalid!(code => "That coupon code is invalid.");
+    };
 
-    rate_limit::clear(&key).await?;
+    // Apply the coupon...
 
-    Ok(Redirect::intended(dashboard::show, ()))
+    Ok(Redirect::back())
 }
 ```
-
-处理函数提取[`ValidRequest`](validation.md#reading-the-request-with-the-input)而不是`Valid`，因此它可以访问经过验证的`Login`字段和基础请求上的客户端 IP 地址。
 
 <a name="outside-a-request"></a>
 ### 请求之外
@@ -296,7 +311,7 @@ impl SendNewsletter {
 
 由于限速任务在运行前可能会被释放多次，因此请配置`retry_for`而不是固定的`tries`计数。如果下一个可用的槽位超出了任务的`retry_for`窗口，Laravel 会立即使任务失败并返回`TooManyAttempts`，而不是让它等待。为了在允许发布的同时限制真正的故障，请按照[限制误差](queues.md#limiting-errors)中的描述配置`max_errors`。
 
-如果您希望在任务达到速率限制时自定义行为（例如删除它），请匹配内部结果而不是使用`??`：
+如果你希望在任务达到速率限制时自定义行为（例如删除它），请匹配内部结果而不是使用`??`：
 
 ```rust
 use laravel::queue::Attempt;

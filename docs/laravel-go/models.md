@@ -48,7 +48,7 @@
 
 Laravel 内置对象关系映射器（ORM），可以使用普通 Go 结构体操作数据库。每张表对应一个模型，通过模型即可查询、新增、更新和删除记录，省去重复的 SQL。
 
-模型是一个 Go 结构，其中每个字段映射到一列，每个实例代表一行。模型构建在用于原始表的相同[查询构造器](queries.md)上，不需要基本结构或代码生成。
+模型是一个代表数据库表中行的 Go 结构。嵌入`model.Model`，以便 Laravel 跟踪哪个连接返回了该行以及你加载了哪个[关联](model-relationships.md#reading-loaded-relationships)。你自己定义列，包括主键和时间戳。
 
 在开始之前，[配置你的数据库](database.md#configuration)并创建带有[迁移](migrations.md)的模型表。模型位于应用程序的`models`包中，每个模型一个文件，以及包含的`User`模型：
 
@@ -56,9 +56,15 @@ Laravel 内置对象关系映射器（ORM），可以使用普通 Go 结构体�
 // models/post.go
 package models
 
-import "time"
+import (
+	"time"
+
+	"go.laravel.com/model"
+)
 
 type Post struct {
+	model.Model
+
 	ID          int64      `json:"id"`
 	UserID      int64      `json:"user_id"`
 	Title       string     `json:"title"`
@@ -106,7 +112,9 @@ func Index(r *web.Request) *web.Response {
 <a name="declaring-models"></a>
 ## 声明模型
 
-模型是一个带有`ID`字段和每个[列](#defining-fields)字段的 Go 结构体。每个字段的 Go 类型决定了其列的读写方式，可为空的列是指针（`*T`）。
+声明一个`ID`字段和每个附加的[专栏](#defining-fields)字段。每个字段的 Go 类型决定 Laravel 如何读写该列。嵌入的`model.Model`不添加数据库列或 JSON 字段。
+
+你也可以查询并保存不带`model.Model`的结构体。在这种情况下，Laravel 只能在其字段非零时才知道关联已加载，而`model.Is`仅比较主键。
 
 模型使用标准`json`结构标签序列化为 JSON。要控制 JSON 和 Inertia 响应中显示哪些字段，请查看[序列化模型](#serializing-models)。
 
@@ -123,6 +131,8 @@ Laravel 按惯例推断表名和列名，因此大多数模型不需要覆盖：
 
 ```go
 type Person struct {
+	model.Model
+
 	ID    int64  `json:"id"`
 	Admin bool   `json:"admin" db:"is_admin"`
 	Notes string `json:"-" db:"-"`
@@ -140,7 +150,7 @@ Laravel 决定如何根据`ID`字段的类型和`db`标签生成新的主键。�
 
 | 关键字段 | 新钥匙 |
 | --- | --- |
-| `int64`、`int32`等整数类型 | 由数据库分配，如`table.ID()`创建的自增列 |
+| `int64`、`int32`等整数类型 | 由数据库分配（例如`table.ID()`创建的自增列） |
 | `uuid.UUID` | `Create`、`FirstOrCreate`、`InsertMany`和`Upsert`取零值时会生成按时间排序的 UUIDv7；添加`db:",default"`标签则交给数据库分配。 |
 | `string`已标记`db:",uuid"` | 空时生成版本 7 UUID 字符串 |
 | `string`已标记`db:",ulid"` | 为空时生成 26 个字符的 ULID 字符串 |
@@ -151,7 +161,7 @@ Laravel 决定如何根据`ID`字段的类型和`db`标签生成新的主键。�
 <a name="defining-fields"></a>
 ### 定义字段
 
-模型结构上的每个字段对应于其数据库表中的一列。对可为空的列使用指针（`*T`），并使用`db:",default"`标记具有数据库默认值的列，以便在创建记录时可以省略它们。
+对可为空的列使用指针（`*T`），并使用`db:",default"`标记具有数据库默认值的列，以便在创建记录时可以省略它们。
 
 例如，`Invoice`模型可能会组合数字、精确小数、日历日期、IP 地址和时间戳：
 
@@ -165,10 +175,13 @@ import (
 	"uuid"
 
 	"go.laravel.com/date"
+	"go.laravel.com/model"
 	"go.laravel.com/numeric"
 )
 
 type Invoice struct {
+	model.Model
+
 	ID         uuid.UUID       `json:"id"`
 	Number     string          `json:"number"`
 	Subtotal   numeric.Decimal `json:"subtotal"`
@@ -209,6 +222,8 @@ Laravel 开箱即用地支持以下字段类型（其中任何一个都可以是
 
 ```go
 type Order struct {
+	model.Model
+
 	ID        int64     `json:"id"`
 	Status    string    `json:"status" db:",default"`
 	CreatedAt time.Time `json:"created_at"`
@@ -216,9 +231,9 @@ type Order struct {
 }
 ```
 
-显式设置字段（例如`Order{Status: "paid"}`）会写入您的值。您可以将`default`与自定义列名称结合起来，如`db:"state,default"`所示。
+显式设置字段（`Order{Status: "paid"}`）会写入你的值。你可以将`default`与自定义列名称结合起来，如`db:"state,default"`所示。
 
-由于 Go 无法区分显式零值和省略字段，因此当需要向默认列写入零值时（例如`active`默认为`true`时的`Active *bool`），请使用指针：`nil`使用数据库默认值，而指向`false`的指针写入`false`。
+由于 Go 无法区分显式零值和省略字段，因此当你需要向默认列写入零值时，请使用指针（例如，当`active`默认为`true`时，使用`Active *bool`）：`nil`使用数据库默认值，而指向`false`的指针写入`false`。
 
 <a name="timestamps"></a>
 ### 时间戳
@@ -236,6 +251,8 @@ type Order struct {
 // models/customer.go
 package models
 
+import "go.laravel.com/model"
+
 type Plan string
 
 const (
@@ -244,6 +261,8 @@ const (
 )
 
 type Customer struct {
+	model.Model
+
 	ID    int64  `json:"id"`
 	Email string `json:"email"`
 	Plan  Plan   `json:"plan"`
@@ -265,13 +284,15 @@ type Preferences struct {
 }
 
 type User struct {
+	model.Model
+
 	ID          int64                `json:"id"`
 	Email       string               `json:"email"`
 	Preferences db.JSON[Preferences] `json:"preferences"`
 }
 ```
 
-`model.Create`将值序列化为JSON，读取模型将其解码为`user.Preferences.V`。要就地更新单个嵌套键而不替换整个 JSON 文档，请在[`model.Update`](#updating-models)中使用箭头符号（`column->key`）。调用`model.Update`会在 SQL 中写入更改并重新加载结构上的列，而在查询上调用`Update`会更新单个语句中的所有匹配行：
+`model.Create`将值序列化为 JSON，读取模型将其解码为`user.Preferences.V`。在`model.Update`、`model.Query[T]().Update`、`model.FirstOrCreate`和`model.UpdateOrCreate`中，可以直接在`db.Values`中传递扩展包的值（或指向 1 的指针，或`validation.Sometimes`字段），而无需将其扩展包在`db.NewJSON`中。要就地更新单个嵌套键而不替换整个 JSON 文档，请在[`model.Update`](#updating-models)中使用箭头符号（`column->key`）。调用`model.Update`会在 SQL 中写入更改并重新加载结构上的列，而在查询上调用`Update`会更新单个语句中的所有匹配行：
 
 ```go
 err := model.Update(r, &user, db.Values{"preferences->theme": "dark"})
@@ -294,7 +315,7 @@ darkModeUsers, err := model.Query[models.User]().
 <a name="values-over-several-columns"></a>
 ### 多列的值
 
-当一个值跨越多个列时，例如您想要单独求和和索引的金额和货币的价格，请定义一个包含这些列的结构体，并用`db:",embed"`标记模型字段：
+当一个值跨越多个列时（例如你想要分别求和和索引的金额和货币的价格），定义一个包含这些列的结构体并用`db:",embed"`标记模型字段：
 
 ```go
 // models/order.go
@@ -304,6 +325,8 @@ type Money struct {
 }
 
 type Order struct {
+	model.Model
+
 	ID       int64 `json:"id"`
 	Total    Money `json:"total" db:",embed"`
 	Refunded Money `json:"refunded" db:"refund,embed"`
@@ -324,7 +347,7 @@ matching, err := model.Query[models.Order]().WhereEq("total", order.Total).Get(r
 large, err := model.Query[models.Order]().WhereGt("total_amount", 1000).Get(r)
 ```
 
-JSON序列化将嵌入字段表示为嵌套对象（例如`"total": {"amount": 1500, "currency": "USD"}`）。 `db:",embed"`标签也适用于[`db.Table`](queries.md)查询。
+JSON 序列化将嵌入字段表示为嵌套对象（`"total": {"amount": 1500, "currency": "USD"}`）。`db:",embed"`标签也适用于[`db.Table`](queries.md)查询。
 
 <a name="retrieving-models"></a>
 ## 检索模型
@@ -406,7 +429,7 @@ title, err := model.Query[models.Post]().WhereEq("id", 1).Value[string](r, "titl
 ```
 
 > [!NOTE]
-> 模型查询选择每一列来填充结构。要包含相关行的计算值（例如每个帖子的评论数），请使用[`WithCount`与其他关系聚合](model-relationships.md#counting-related-models)。要将列的子集选择到自定义结构中，请改用[`db.Table`](queries.md#retrieving-rows)。
+> 模型查询选择每一列来填充结构。要包含相关行的计算值（例如，每个帖子的评论数），请使用[`WithCount`与其他关联聚合](model-relationships.md#counting-related-models)。要将列的子集选择到自定义结构中，请改用[`db.Table`](queries.md#retrieving-rows)。
 
 <a name="filtering-models"></a>
 ### 过滤模型
@@ -489,7 +512,7 @@ averageVotes, err := model.Query[models.Post]().Avg[*float64](r, "votes")
 topVotes, err := model.Query[models.Post]().Max[*int64](r, "votes")
 ```
 
-当没有行匹配时，`Sum`返回`0`。由于 SQL 在空集上对`Avg`、`Min`和`Max`返回`NULL`，因此当查询可能匹配零行时请求指针类型（例如`*float64`或`*int64`）。
+当没有行匹配时，`Sum`返回`0`。由于 SQL 在空集上对`Avg`、`Min`和`Max`返回`NULL`，因此当查询可能匹配零行时请求指针类型（`*float64`或`*int64`）。
 
 <a name="comparing-with-subqueries"></a>
 ### 与子查询比较
@@ -556,12 +579,13 @@ func By(userID int64) func(*model.Builder[Post]) *model.Builder[Post] {
 }
 ```
 
-要根据运行时输入有条件地应用子句，请使用`When`：
+仅当访问者输入搜索词时才使用[`WhereContainsIf`](queries.md#conditional-clauses)搜索标题。Laravel 将`%`和`_`视为普通字符。要将多个子句一起应用，请使用`When`：
 
 ```go
 posts, err := model.Query[models.Post]().
-	When(search != "", func(q *model.Builder[models.Post]) *model.Builder[models.Post] {
-		return q.WhereLike("title", "%"+search+"%", false)
+	WhereContainsIf(search != "", "title", search).
+	When(publishedOnly, func(q *model.Builder[models.Post]) *model.Builder[models.Post] {
+		return q.WhereNotNull("published_at").Latest("published_at")
 	}).
 	Get(r)
 ```
@@ -608,13 +632,13 @@ posts, err := model.Query[models.Post]().
 	Get(r)
 ```
 
-`Latest`和`Oldest`按时间戳列降序或升序排序：
+`Latest()`和`Oldest()`按`created_at`排序，最新或最旧在前。要按另一列排序，请传递其名称，如`Latest("published_at")`：
 
 ```go
-posts, err := model.Query[models.Post]().Latest("created_at").Limit(10).Get(r)
+posts, err := model.Query[models.Post]().Latest().Limit(10).Get(r)
 ```
 
-要按另一个表中的值对模型进行排序（例如按最近登录对用户进行排序），请将标量[`db.Table`](queries.md)子查询传递给`OrderBySub`或`OrderBySubDesc`：
+要按另一个表中的值对模型进行排序（例如，按最近登录对用户进行排序），请将标量[`db.Table`](queries.md)子查询传递给`OrderBySub`或`OrderBySubDesc`：
 
 ```go
 lastLogin := db.Table("logins").
@@ -632,7 +656,11 @@ users, err := model.Query[models.User]().OrderBySubDesc(lastLogin).Get(r)
 // models/ticket.go
 package models
 
-import "time"
+import (
+	"time"
+
+	"go.laravel.com/model"
+)
 
 type Priority string
 
@@ -644,6 +672,8 @@ const (
 )
 
 type Ticket struct {
+	model.Model
+
 	ID        int64     `json:"id"`
 	Priority  Priority  `json:"priority"`
 	CreatedAt time.Time `json:"created_at"`
@@ -662,7 +692,7 @@ tickets, err := model.Query[models.Ticket]().
 <a name="comparing-models"></a>
 ### 模型比较
 
-要检查两个模型实例是否代表同一数据库行（例如验证评论的作者是否也写了该帖子），请将指针传递给`model.Is`：
+要检查两个模型实例是否代表同一数据库行（例如，验证评论的作者是否也撰写了该帖子），请将指针传递给`model.Is`：
 
 ```go
 post, err := model.Query[models.Post]().With("user", "comments.user").Find(r, r.PathValue("post"))
@@ -676,12 +706,14 @@ for _, comment := range post.Comments {
 }
 ```
 
-`model.Is`比较主键并忽略内存中的字段更改，当任一指针为`nil`或任一模型的 ID 为零时返回`false`。要比较测试中的字段值，请使用`==`或`cmp.Diff`。
+`model.Is`比较主键和返回记录的数据库连接。例如，存档数据库中的用户和主数据库中的用户可能都有一个 ID`1`。Laravel 将他们视为不同的用户。事务及其父连接算作同一个连接。
+
+更改`Name`等字段不会影响比较。如果任一指​​针为`nil`、任一 ID 为零或只有一个模型具有记录的连接，则`model.Is`返回`false`。你通过上下文传递的连接仍然决定后续查询的运行位置。
 
 <a name="finding-a-model-from-a-route"></a>
 ## 从路由中查找模型
 
-对于通过 key 引用模型的路由（如`/posts/{post}`），`model.FromRoute`解析路由参数并加载匹配的记录：
+`model.FromRoute`使用模型类型的蛇形名称作为路径参数。例如，`BlogPost`读作`{blog_post}`。从`/posts/{post}`加载`Post`的方法如下：
 
 ```go
 // routes/web.go
@@ -690,7 +722,7 @@ route.Get("/posts/{post}", posts.Show).Name("posts.show")
 
 ```go
 func Show(r *web.Request) *web.Response {
-	post, err := model.FromRoute[models.Post](r, "post")
+	post, err := model.FromRoute[models.Post](r)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -698,6 +730,8 @@ func Show(r *web.Request) *web.Response {
 	return inertia.Render("Posts/Show", inertia.Props{"post": post})
 }
 ```
+
+如果参数有其他名称，则显式传递，如`model.FromRoute[models.Post](r, "article")`代表`/articles/{article}`。
 
 `FromRoute`将参数解析为模型`ID`字段的类型，解析失败或没有行匹配时返回`*db.NotFoundError`（`404`响应）。当您已有键入的按键（如`post.UserID`）时，直接调用`model.Find`：
 
@@ -718,7 +752,7 @@ func (Post) RouteKeyName() string { return "slug" }
 当您传递模型时，URL 生成会自动遵循`RouteKeyName`：
 
 ```go
-return web.RedirectRoute("posts.show", "post", &post) // /posts/hello-world
+return web.RedirectRoute("posts.show", &post) // /posts/hello-world
 ```
 
 要绑定单个路由上的另一列，同时在其他位置保留`id`，请在路由路径中以冒号命名该列：
@@ -733,7 +767,7 @@ route.Get("/blog/{post:slug}", posts.Show).Name("blog.show")
 ```go
 post, err := model.FromRouteBy[models.Post](r, "post", "slug")
 
-post, err = model.Query[models.Post]().Scope(models.Published).FromRoute(r, "post")
+post, err = model.Query[models.Post]().Scope(models.Published).FromRoute(r)
 ```
 
 <a name="nested-models"></a>
@@ -743,12 +777,12 @@ post, err = model.Query[models.Post]().Scope(models.Published).FromRoute(r, "pos
 
 ```go
 func Show(r *web.Request) *web.Response {
-	user, err := model.FromRoute[models.User](r, "user")
+	user, err := model.FromRoute[models.User](r)
 	if err != nil {
 		return web.Fail(err)
 	}
 
-	post, err := model.Related[models.Post](&user, "posts").FromRoute(r, "post")
+	post, err := model.Related[models.Post](&user).FromRoute(r)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -757,7 +791,9 @@ func Show(r *web.Request) *web.Response {
 }
 ```
 
-这种写法也适用于`belongs_to_many`关联（例如`/teams/{team}/members/{user}`），只匹配该团队的成员。
+如果`User`与`Post`有多个关联，则将关联名称传递给`Related`。你还可以显式命名路由参数。例如，`model.Related[models.Post](&user, "published_posts").FromRoute(r, "article")`在用户发布的帖子中查找`{article}`。
+
+这也适用于`belongs_to_many`关联（例如，`/teams/{team}/members/{user}`），仅匹配该团队的成员。
 
 <a name="creating-models"></a>
 ## 创建模型
@@ -770,7 +806,7 @@ if err := model.Create(r, &post); err != nil {
 	return web.Fail(err)
 }
 
-return web.RedirectRoute("posts.show", "post", &post)
+return web.RedirectRoute("posts.show", &post)
 ```
 
 当插入违反唯一约束（例如重复的电子邮件地址）时，`db.IsUniqueViolation(err)`返回`true`，因此您可以返回友好的验证错误，而不是使请求失败。
@@ -815,7 +851,7 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	return web.RedirectRoute("posts.show", "post", &post)
+	return web.RedirectRoute("posts.show", &post)
 }
 ```
 
@@ -850,6 +886,8 @@ if err := model.CreateMany(r, posts); err != nil {
 ```go
 // models/tag.go
 type Tag struct {
+	model.Model
+
 	ID        int64     `json:"id"`
 	Slug      string    `json:"slug"`
 	Name      string    `json:"name"`
@@ -890,12 +928,12 @@ if created {
 }
 ```
 
-在查找列上添加唯一索引（如`slug`或`email`），以便并发请求无法插入重复行；当两个请求竞争时，唯一约束捕获冲突，第二个调用返回第一个请求创建的行。
+在查找列（`slug`或`email`）上添加唯一索引，以便并发请求无法插入重复行。如果另一个请求先插入该行，则 Laravel 读取该行。在 MariaDB 上，此读取可能会导致数据库回滚事务。使用[`db.TransactionWithAttempts`](database.md#handling-deadlocks)重试整个事务。
 
 <a name="upserts"></a>
 ### 更新插入
 
-要在单个 SQL 语句中插入新行并更新现有行（例如同步产品提要），请使用模型、唯一标识列以及冲突时要更新的列调用`model.Upsert`：
+要在单个 SQL 语句中插入新行并更新现有行（例如，同步产品提要），请使用模型、唯一标识列以及冲突时要更新的列调用`model.Upsert`：
 
 ```go
 func ImportProducts(ctx context.Context) error {
@@ -927,7 +965,7 @@ if err := model.Create(r, &billing); err != nil {
 }
 ```
 
-重置为零值（例如`Instructions = nil`）的任何字段都会存储`NULL`或创建时该列的数据库默认值。
+重置为零值（`Instructions = nil`）的任何字段都会存储`NULL`或创建时该列的数据库默认值。
 
 <a name="updating-models"></a>
 ## 更新模型
@@ -946,7 +984,7 @@ import (
 )
 
 func Update(r *web.Request) *web.Response {
-	post, err := model.FromRoute[models.Post](r, "post")
+	post, err := model.FromRoute[models.Post](r)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -960,7 +998,7 @@ func Update(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	return web.RedirectRoute("posts.show", "post", &post)
+	return web.RedirectRoute("posts.show", &post)
 }
 ```
 
@@ -1043,7 +1081,7 @@ err := model.Increment(r, &post, "votes", 1)
 err = model.Decrement(r, &post, "votes", 1)
 ```
 
-对于其他SQL表达式，将`db.Raw`传递给`model.Update`，例如`db.Values{"rating": db.Raw("rating * ?", 1.1)}`。
+对于其他 SQL 表达式，将`db.Raw`传递给`model.Update`：`db.Values{"rating": db.Raw("rating * ?", 1.1)}`。
 
 <a name="updating-many-rows"></a>
 ### 更新多行
@@ -1109,7 +1147,7 @@ stored, err := model.Fresh(r, &post)
 
 ```go
 func Destroy(r *web.Request) *web.Response {
-	post, err := model.FromRoute[models.Post](r, "post")
+	post, err := model.FromRoute[models.Post](r)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -1141,7 +1179,7 @@ deleted, err := model.Query[models.Post]().WhereNull("published_at").Delete(r)
 
 ```go
 func Vote(r *web.Request) *web.Response {
-	post, err := model.FromRoute[models.Post](r, "post")
+	post, err := model.FromRoute[models.Post](r)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -1174,6 +1212,8 @@ func Vote(r *web.Request) *web.Response {
 ```go
 // models/user.go
 type User struct {
+	model.Model
+
 	ID            int64     `json:"id"`
 	Name          string    `json:"name"`
 	Email         string    `json:"email"`
@@ -1195,7 +1235,7 @@ type PublicProfile struct {
 }
 
 func Show(r *web.Request) *web.Response {
-	user, err := model.FromRoute[models.User](r, "user")
+	user, err := model.FromRoute[models.User](r)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -1220,11 +1260,14 @@ import (
 	"time"
 
 	"go.laravel.com/db"
+	"go.laravel.com/model"
 )
 
 var ErrLocked = errors.New("the article is locked")
 
 type Article struct {
+	model.Model
+
 	ID        int64     `json:"id"`
 	Title     string    `json:"title"`
 	Slug      string    `json:"slug"`
@@ -1276,7 +1319,7 @@ func slug(title string) string {
 <a name="events"></a>
 ## 事件
 
-每次单模型写入后，Laravel 都会调度`model.Created[M]`、`model.Updated[M]`或`model.Deleted[M]`[事件](events.md)。注册一个监听器以对模型写入做出反应，而不会将副作用耦合到处理函数，例如每当新用户注册时发送欢迎电子邮件：
+每次单模型写入后，Laravel 派发`model.Created[M]`、`model.Updated[M]`或`model.Deleted[M]`[事件](events.md)。注册一个监听器以对模型写入做出反应，而不会对处理函数产生副作用（例如，每当新用户注册时发送欢迎邮件）：
 
 ```go
 // listeners/send_welcome_email.go
@@ -1375,7 +1418,7 @@ func users(ctx context.Context) error {
 func TestUsersCanDeleteTheirPosts(t *testing.T) {
 	client := tests.New(t)
 	user := client.Create(factories.User)
-	post := client.Create(factories.Post.For("user", user))
+	post := client.Create(factories.Post.For(user))
 
 	client.ActingAs(&user).Delete(fmt.Sprintf("/posts/%d", post.ID)).AssertRedirect("/posts")
 
@@ -1383,4 +1426,4 @@ func TestUsersCanDeleteTheirPosts(t *testing.T) {
 }
 ```
 
-由于自动递增序列在测试中不断递增，因此请针对工厂返回的 ID（例如`post.ID`）而不是硬编码数字（例如`1`）进行断言。要了解有关数据库断言、刷新和数据填充测试数据库以及测试模型事件的更多信息，请查看测试指南的[数据库断言](testing.md#database-assertions)部分。
+由于自动增量序列在测试中不断递增，因此请针对工厂返回的 ID (`post.ID`) 进行断言，而不是像`1`这样的硬编码数字。要了解有关数据库断言、刷新和播种测试数据库以及测试模型事件的更多信息，请查看测试指南的[数据库断言](testing.md#database-assertions)部分。

@@ -4,6 +4,7 @@
 - [同时运行操作](#concurrent-operations)
     - [限制并发数](#limiting-concurrency)
 - [时间限制和暂停](#time-limits-and-pauses)
+    - [测试暂停](#testing-pauses)
 - [后台工作](#managed-background-work)
 - [派生任务](#spawned-tasks)
 - [阻塞工作](#blocking-work)
@@ -14,7 +15,7 @@
 <a name="introduction"></a>
 ## 简介
 
-请求通常要执行若干彼此独立的操作，例如为仪表盘分别统计用户和订单。并发执行时，总等待时间取决于最慢的查询。还有些工作，例如订单发货后通知 webhook，可以完全移出 HTTP 响应流程。
+请求通常需要执行多个独立的操作，例如对控制台的用户和订单进行计数。同时运行这些操作使得响应速度仅与最慢的查询一样慢，而不是所有查询的总和。其他工作（例如在订单发货后通知 Webhook）根本不需要延迟 HTTP 响应。
 
 `laravel::task`模块提供了在后台并发运行工作的帮助程序。优先使用这些帮助程序而不是`tokio::spawn`：它们将应用程序的上下文和跟踪范围传播到生成的工作中，以便`resolve`、`config`、HTTP 客户端和日志记录继续按预期工作。
 
@@ -62,7 +63,7 @@ pub async fn rates() -> laravel::Result<String> {
 <a name="limiting-concurrency"></a>
 ### 限制并发数
 
-有时，您需要处理一系列项目，例如获取用户帐户上每个组织的 GitHub 配置文件，并且上游 API 限制您一次可以发送的请求数量。将集合、同时运行的最大操作数和异步闭包传递给`task::map`：
+有时，你有一个要处理的项目列表（例如，获取用户账户上每个组织的 GitHub 个人资料），并且上游 API 限制你一次可以发送的请求数量。将集合、同时运行的最大操作数和异步闭包传递给`task::map`：
 
 ```rust
 use laravel::http::client;
@@ -108,7 +109,7 @@ pub async fn rates() -> laravel::Result<String> {
 }
 ```
 
-如果操作没有及时完成，`timeout`会取消它并返回`task::TimedOut`错误，Laravel 将其渲染为`504 Gateway Timeout`响应。由于外部`Result`仅在超时时失败，因此您可以对其进行匹配以干净地回退，例如返回缓存的速率：
+如果操作没有及时完成，`timeout`会取消它并返回`task::TimedOut`错误，Laravel 呈现为`504 Gateway Timeout`响应。由于外部`Result`仅在超时时失败，因此你可以对其进行匹配以干净地回退，例如通过返回缓存的速率：
 
 ```rust
 use laravel::cache;
@@ -134,6 +135,40 @@ use laravel::task;
 
 task::sleep(500.milliseconds()).await;
 ```
+
+<a name="testing-pauses"></a>
+### 测试暂停
+
+为了保护生产中的速率限制而暂停只会减慢你的测试速度。例如，假设`import_products`从服务商的 API 中获取三页产品，并在每页后休眠一秒钟。在运行导入之前调用`task::fake_sleep()`，应用中的每个`task::sleep`都会立即返回。模拟的记录每个持续时间，因此你的测试仍然可以检查导入是否符合其请求：
+
+```rust
+use app::services::suppliers::import_products;
+use laravel::http::client;
+use laravel::task;
+use laravel::testing::prelude::*;
+
+#[laravel::test]
+async fn imports_pace_their_requests(app: Application) -> laravel::Result<()> {
+    let _http = client::fake();
+    let sleeps = task::fake_sleep();
+
+    import_products().await?;
+
+    assert_eq!(sleeps.slept(), [1.seconds(), 1.seconds(), 1.seconds()]);
+
+    Ok(())
+}
+```
+
+将假值绑定到变量，因为删除它会恢复真正的暂停。
+
+虚假睡眠不会影响应用的时钟。如果你的代码休眠然后读取[`laravel::now()`](time.md#the-current-time)，例如在截止日期过去之前轮询付款状态的循环，则链接`and_travel`以在每次休眠时将时钟向前移动：
+
+```rust
+let sleeps = task::fake_sleep().and_travel();
+```
+
+与[时间旅行](testing.md#time-travel)一样，时钟在睡眠之间保持静止，直到你拨打`app.travel_back()`。
 
 <a name="managed-background-work"></a>
 ## 后台工作
@@ -281,9 +316,9 @@ Application::configure()
     })
 ```
 
-`Host::Server`代表HTTP服务器，`Host::Worker`代表队列工作进程，携带其处理的连接和队列名称。要在您自己的[长时间运行的控制台命令](console.md#long-running-commands)内运行周期性任务，请将`with_ticks`添加到`#[command]`（例如`#[command("feeds:watch", long_running, with_ticks)]`），这会将主机设置为包含命令名称的`Host::Command`。
+`Host::Server`代表 HTTP 服务器，`Host::Worker`代表队列工作进程，携带其处理的连接和队列名称。要在你自己的[长时间运行的控制台命令](console.md#long-running-commands)内运行刻度，请将`with_ticks`添加到`#[command]`（例如`#[command("feeds:watch", long_running, with_ticks)]`），这会将主机设置为包含命令名称的`Host::Command`。
 
-您还可以通过调用`foundation::host()`来检查应用程序中任何位置的当前进程主机，例如任务或服务内部。它在一次性控制台命令和测试中返回`None`：
+你还可以通过调用`foundation::host()`来检查应用中任何位置（例如任务或服务内）的当前进程主机。它在一次性控制台命令和测试中返回`None`：
 
 ```rust
 use laravel::foundation;

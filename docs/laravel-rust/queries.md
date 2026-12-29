@@ -20,9 +20,12 @@
 - [加入](#joins)
 - [UNION 联合查询](#unions)
 - [原始表达式](#raw-expressions)
+    - [捕获表达式](#capturing-expressions)
 - [插入记录](#inserts)
     - [更新插入](#upserts)
 - [更新](#updates)
+    - [更新或插入](#update-or-insert)
+    - [根据其他数据源更新](#updating-from-another-source)
 - [删除](#deletes)
 - [连接与事务](#connections-and-transactions)
     - [悲观锁](#pessimistic-locking)
@@ -82,13 +85,15 @@ let users: Vec<User> = active.order_by("id").limit(20).get().await?;
 | --- | --- |
 | `get::<T>()` | 每一行，如`Vec<T>` |
 | `first::<T>()` | 第一行，或`None` |
+| `first_or_fail::<T>()` | 第一行，如果没有行匹配则为`404` |
 | `find::<T>(id)` | `id`列等于`id`或`None`的行 |
+| `find_or_fail::<T>(id)` | 具有给定`id`的行，如果没有行匹配则为`404` |
 | `sole::<T>()` | 唯一匹配的行。当没有行匹配时失败，返回`404`；当有多个行匹配时，失败返回`500` |
 | `value::<T>(column)` | 第一行一列，或`None` |
 | `pluck::<T>(column)` | 每行一列，如`Vec<T>` |
 | `exists()` | 是否有行匹配 |
 
-用类型注解或者turbofish指定行类型，如`first::<User>()`：
+使用类型注释或 turbofish（`first::<User>()`）指定行类型：
 
 ```rust
 let user: Option<User> = db::table("users").find(42).await?;
@@ -104,14 +109,23 @@ let titles: Vec<String> = db::table("posts")
     .await?;
 ```
 
-要将缺失的行变成`404`响应，请使用预导入模块中的`or_abort`：
+如果页面需要某一行，则使用`find_or_fail`按 ID 查找。当行缺失时，Laravel 返回`404`响应：
 
 ```rust
 pub async fn show(Params(id): Params<i64>) -> laravel::Result<Json<User>> {
-    let user: User = db::table("users").find(id).await?.or_abort(404)?;
+    let user: User = db::table("users").find_or_fail(id).await?;
 
     Ok(Json(user))
 }
+```
+
+要在没有行与另一个条件匹配时返回`404`，请使用`first_or_fail`：
+
+```rust
+let user: User = db::table("users")
+    .filter(col("email").eq("taylor@laravel.com"))
+    .first_or_fail()
+    .await?;
 ```
 
 您还可以将行解码为元组，按顺序匹配选定的列。例如，您可以选择两列成对并将它们收集到`HashMap`中：
@@ -152,7 +166,7 @@ let rating: Option<f64> = db::table("reviews").avg("stars").await?;
 <a name="chunking-and-streaming"></a>
 ### 分块和流式传输
 
-当您需要处理数千行时，您不希望它们同时全部存储在内存中。 `chunk_by_id`返回按整数键排序的行页流。每个页面在前一页的最后一个键之后开始，因此循环可能会更新或删除它读取的行：
+当你需要处理数千行时，你不希望它们同时全部存储在内存中。`chunk_by_id`返回按唯一的非空键（例如整数、UUID、ULID 或字符串）排序的行页流。每个页面在前一页的最后一个键之后开始，因此循环可能会更新或删除它读取的行：
 
 ```rust
 use laravel::db::{self, col, values};
@@ -238,15 +252,15 @@ db::table("posts").filter(col("updated_at").gt(col("created_at")));
 
 `like`匹配一个模式，忽略大小写，每个数据库的默认设置。对于与用户输入匹配的文字前缀、后缀或子字符串，请使用`starts_with`、`ends_with`或`contains`，它们会自动转义`%`、`_`和`\`。
 
-当大小写重要时，例如优惠券代码，请使用`like_case_sensitive`。无论列的排序规则如何，它都会在每个数据库上区分`SUMMER25`和`summer25`：
+当大小写重要时（例如优惠券代码），请使用`like_case_sensitive`。无论列的排序规则如何，它都会在每个数据库上区分`SUMMER25`和`summer25`：
 
 ```rust
 db::table("coupons").filter(col("code").like_case_sensitive("SUMMER%"));
 ```
 
-在 SQLite 上，其模式必须是一个值，例如字符串，而不是另一列。
+在 SQLite 上，其模式必须是一个值（如字符串）而不是另一列。
 
-`is_null`和`is_not_null`检查`NULL`和`NOT NULL`。对比`None`（比如`Option`字段）还写`is null`：
+`is_null`和`is_not_null`检查`NULL`和`NOT NULL`。与`None`（例如`Option`字段）相比，也写`is null`：
 
 ```rust
 db::table("users").filter(col("email_verified_at").is_not_null());
@@ -292,32 +306,32 @@ where "published" = $1
 
 多个`filter`调用与`and`组合在一起，并且每个调用在生成的 SQL 中都用自己的括号括起来。因为每个调用都是以这种方式隔离的，所以一个`filter`调用中的`or`（`|`）永远不会绕过另一个`filter`调用添加的约束。
 
-条件是一个值，因此您可以命名它，将其传递给函数，然后在循环中构建它。 `db::any`和`db::all`组合条件列表，`filter`跳过`None`值，这在使用可选过滤器构建搜索表单时非常方便：
+条件是一个值，因此你可以命名它，将其传递给函数，然后在循环中构建它。要匹配列表中的任何条件，请使用`db::any`。要匹配每个条件，请使用`db::all`。
+
+在搜索表单上，你通常希望跳过用户留空的字段。仅当你提供值时，`eq_if_some`和`contains_if_some`才适用`eq`和`contains`。对于`None`，它们返回`None`，`filter`会跳过。
+
+例如，该处理函数从[查询字符串](requests.md#query-string-input)读取其过滤器。对`/users?role=admin&name=Taylor`的请求会查找姓名包含“Taylor”的管理员。如果你同时提供姓名和邮箱地址，`db::any_present`会将这些条件与`or`连接起来。如果你两者都不提供，则 Laravel 仅按角色过滤：
 
 ```rust
-use laravel::db::{self, Condition, col};
+use laravel::db::{self, col};
 use laravel::prelude::*;
 
-#[laravel::input]
-#[validate(anyone)]
+#[laravel::query]
 pub struct UserSearch {
     role: Option<String>,
     name: Option<String>,
     email: Option<String>,
 }
 
-pub async fn index(search: Valid<UserSearch>) -> laravel::Result<Json<Vec<User>>> {
-    let terms: Vec<Condition> = [
-        search.name.as_deref().map(|name| col("name").contains(name)),
-        search.email.as_deref().map(|email| col("email").contains(email)),
-    ]
-    .into_iter()
-    .flatten()
-    .collect();
-
+pub async fn index(
+    Query(search): Query<UserSearch>,
+) -> laravel::Result<Json<Vec<User>>> {
     let users = db::table("users")
-        .filter(search.role.as_deref().map(|role| col("role").eq(role)))
-        .when(!terms.is_empty(), |query| query.filter(db::any(terms)))
+        .filter(col("role").eq_if_some(search.role))
+        .filter(db::any_present([
+            col("name").contains_if_some(search.name),
+            col("email").contains_if_some(search.email),
+        ]))
         .get()
         .await?;
 
@@ -325,7 +339,7 @@ pub async fn index(search: Valid<UserSearch>) -> laravel::Result<Json<Vec<User>>
 }
 ```
 
-处理函数在过滤之前检查空列表，因为没有条件的`db::any`不匹配任何行，而空搜索表单应该显示每个人。 `db::all`无条件匹配每一行。
+一个空的搜索表单显示了所有人。相反，不带条件的`db::any`不匹配任何行。`db::all`无条件匹配每一行。
 
 <a name="lists-and-ranges"></a>
 ### 列表和范围
@@ -432,7 +446,7 @@ db::table("users").filter(col("options->languages").json_length().gt(1));
 
 在 PostgreSQL、MySQL、MariaDB 上，`json_contains`也可以匹配部分 JSON 对象，例如`col("options").json_contains(json!({ "theme": "dark" }))`。 SQLite 仅支持单个值和值数组，因此传递 JSON 对象会返回错误。
 
-当选定的 JSON 路径包含文本时，它会解码为`String`。 PostgreSQL、MySQL 和 MariaDB 以文本形式返回提取的 JSON 数字和布尔值，而 SQLite 以数字形式返回它们（布尔值的`1`或`0`），因此在条件中比较非文本 JSON 值，而不是直接选择它们。
+当选定的 JSON 路径包含文本时，它会解码为`String`。PostgreSQL、MySQL 和 MariaDB 以文本形式返回提取的 JSON 数字和布尔值，而 SQLite 以数字形式返回它们（布尔值的`1`或`0`），因此在条件中比较非文本 JSON 值，而不是直接选择它们。JSON`null`在每个数据库上读取为`NULL`，因此它解码为`None`并匹配`is_null`，而不是文本`"null"`。在 MySQL 和 MariaDB 上，这些读取不使用`json_unquote(json_extract(..))`上的功能索引，因此要索引 JSON 路径，请添加索引生成列并对该列进行过滤。
 
 <a name="dates"></a>
 ### 日期
@@ -448,7 +462,7 @@ db::table("orders").filter(col("created_at").date().eq(halloween));
 db::table("orders").filter(col("created_at").year().eq(2026));
 ```
 
-许多日期条件与当前时间进行比较，例如逾期的发票或今天下的订单。 `is_past`和`is_future`将某列与`laravel::now()`进行比较。 `is_today`、`is_before_today`、`is_after_today`将其日期与今天的日期进行比较：
+许多日期条件与当前时间进行比较，例如逾期发票或今天下的订单。`is_past`和`is_future`将某列与`laravel::now()`进行比较。`is_today`、`is_before_today`、`is_after_today`将其日期与今天的日期进行比较：
 
 ```rust
 db::table("invoices").filter(col("due_at").is_past() & col("paid_at").is_null());
@@ -480,7 +494,7 @@ let search = db::search(["title", "body"], "query builder");
 let articles = db::table("articles").filter(search.clone()).order_by(search).limit(10);
 ```
 
-这些列需要精确地在搜索列上建立全文索引。在迁移中创建[`table.full_text`](schema.md#creating-indexes)，如`table.full_text(["title", "body"])`。
+这些列需要精确地在搜索列上建立全文索引。在迁移中创建[`table.full_text`](schema.md#creating-indexes)，例如`table.full_text(["title", "body"])`。
 
 您可以通过在`db::search`上链接多种方法来自定义数据库解析搜索词的方式：
 
@@ -513,22 +527,22 @@ let articles = db::table("articles")
 <a name="vector-similarity"></a>
 ### 向量相似度
 
-矢量搜索通过含义而不是精确的单词匹配来查找行。存储每行的向量嵌入，例如 AI 模型返回的嵌入，并查询最接近目标嵌入的行。矢量查询在扩展名为[PG向量](https://github.com/pgvector/pgvector)的 PostgreSQL 和 MariaDB 11.7 或更高版本上运行。
+向量搜索通过含义而不是精确的单词匹配来查找行。存储每行的向量嵌入并查询最接近目标嵌入的行。向量查询在扩展名为[PG 向量](https://github.com/pgvector/pgvector)的 PostgreSQL 上以及 MariaDB 11.7 或更高版本上运行。
 
-要存储嵌入，请将其包装在`db::vector`中：
+启用[AI SDK](ai.md#querying-embeddings)（`ai`功能）后，插入行时可以直接将纯字符串传递给`db::vector`，Laravel 在运行查询之前自动生成嵌入：
 
 ```rust
 use laravel::db::{self, values};
 
-// The embedding your AI provider returns for the document's text...
-let embedding: Vec<f32> = vec![0.12, -0.53, 0.88];
-
 db::table("documents")
-    .insert(values! { title: "Napa Valley wineries", embedding: db::vector(&embedding) })
+    .insert(values! {
+        title: "Napa Valley Guide",
+        embedding: db::vector("Napa Valley has great wine."),
+    })
     .await?;
 ```
 
-`similar_to(column, embedding, min_similarity)`过滤到与嵌入相似度至少为`min_similarity`的行，首先对最接近的匹配进行排序。余弦相似度范围为 -1 到 1。指向相同方向的向量得分为 1，垂直向量得分为 0，指向相反方向的向量得分为 -1：
+`similar_to(column, embedding, min_similarity)`过滤与目标相似度至少为`min_similarity`的行，首先对最接近的匹配进行排序。余弦相似度范围为 -1 到 1，其中指向相同方向的向量得分为 1，垂直向量得分为 0，相反向量得分为 -1。传递纯字符串会自动生成并缓存搜索嵌入：
 
 ```rust
 #[derive(db::FromRow)]
@@ -538,13 +552,25 @@ pub struct Document {
 }
 
 let documents: Vec<Document> = db::table("documents")
+    .similar_to("embedding", "best wineries in Napa Valley", 0.4)
+    .limit(10)
+    .get()
+    .await?;
+```
+
+如果你已有嵌入向量（例如从另一行读回的`ai::Embedding`、`Vec<f32>`、`&[f32]`或`db::Vector`），请将其直接传递给`db::vector`或`similar_to`：
+
+```rust
+let embedding: Vec<f32> = vec![0.12, -0.53, 0.88];
+
+let documents: Vec<Document> = db::table("documents")
     .similar_to("embedding", &embedding, 0.4)
     .limit(10)
     .get()
     .await?;
 ```
 
-您搜索的嵌入必须具有与列一样多的维度。为了获得更多控制，`col("embedding").cosine_distance(&embedding)`是您可以选择、过滤和排序的表达式。要读回存储的向量，请将其解码为`db::Vector`，您可以将其按原样传递给`similar_to`。
+你搜索的嵌入必须具有与列一样多的维度。为了获得更多控制，`col("embedding").cosine_distance(...)`接受字符串或向量并返回你可以选择、过滤和排序的表达式。要了解有关生成、缓存和查询嵌入的更多信息，请查看[AISDK 使用指南](ai.md#querying-embeddings)。
 
 <a name="ordering-grouping-limit-and-offset"></a>
 ## 排序、分组、限制和偏移
@@ -604,6 +630,14 @@ db::table("users").order_by("id").for_page(3, 15); // limit 15 offset 30
 ```
 
 要从请求中读取当前页面并自动生成分页链接，请使用`paginate`。要了解更多信息，请查看[分页](pagination.md)指南。
+
+要删除查询已有的限制或偏移量（例如由共享助手设置的限制或偏移量），请调用`without_limit`或`without_offset`：
+
+```rust
+let page = db::table("users").order_by("id").for_page(3, 15);
+
+let every_user = page.without_limit().without_offset();
+```
 
 <a name="conditional-clauses"></a>
 ## 条件子句
@@ -670,7 +704,7 @@ let authors = db::table("users")
 <a name="unions"></a>
 ## UNION 联合查询
 
-您可以使用`db::union`（删除重复行）或`db::union_all`（保留所有行）组合两个或多个查询的结果。链接到并集的任何子句，例如`order_by`、`limit`或`filter`，都适用于组合结果集：
+你可以使用`db::union`（删除重复行）或`db::union_all`（保留所有行）组合两个或多个查询的结果。链接到并集的任何子句（例如`order_by`、`limit`或`filter`）都适用于组合结果集：
 
 ```rust
 use laravel::db::{self, col};
@@ -690,7 +724,7 @@ let smallest = db::table("orders").order_by("total").limit(3);
 let extremes = db::union_all([largest, smallest]);
 ```
 
-查询必须选择相同数量的列。当您组合模型查询时，例如`db::union([Post::query().filter(..), Post::query().filter(..)])`，并集返回模型。
+查询必须选择相同数量的列。当你组合模型查询（`db::union([Post::query().filter(..), Post::query().filter(..)])`）时，并集返回模型。
 
 <a name="raw-expressions"></a>
 ## 原始表达式
@@ -719,10 +753,37 @@ let views = 1000;
 let popular = db::table("posts").filter(db::raw!("views > {views}") & col("draft").eq(false));
 ```
 
+<a name="capturing-expressions"></a>
+### 捕获表达式
+
+当你为特定于数据库的函数或运算符（例如 PostGIS 空间检查或 PostgreSQL`ltree`运算符）编写可重用辅助函数时，你不希望将列名称硬编码到 SQL 字符串中。`db::raw!`中的捕获除了绑定值之外还接受查询表达式，例如列、条件、子查询和其他原始片段。
+
+在你的助手中接受`impl db::IntoExpr`，用`into_expr()`转换每个参数，并将其嵌入`db::raw!`中。Laravel 引用列标识符，将值绑定为参数，并自动更新表别名，无论你传递`col(...)`还是键入的[模型](models.md)列：
+
+```rust
+use laravel::db::{self, Condition, IntoExpr, col};
+
+pub fn intersects(left: impl IntoExpr, right: impl IntoExpr) -> Condition {
+    let (left, right) = (left.into_expr(), right.into_expr());
+
+    db::raw!("st_intersects({left}, {right})").into()
+}
+
+let nearby = db::table("stores")
+    .filter(intersects(col("stores.location"), delivery_zone))
+    .get()
+    .await?;
+
+let nearby = Store::query()
+    .filter(intersects(Store::location, delivery_zone))
+    .get()
+    .await?;
+```
+
 当您需要在运行时动态构造原始 SQL 时，请在验证字符串不包含不受信任的用户输入后，将字符串包裹在`AssertSqlSafe`中。 Laravel 逐字嵌入字符串，无需参数绑定：
 
 ```rust
-use laravel::db::sqlx::AssertSqlSafe;
+use laravel::db::AssertSqlSafe;
 
 let latest = true;
 let function = if latest { "max" } else { "min" };
@@ -823,7 +884,7 @@ db::table("flights")
     .await?;
 ```
 
-在 PostgreSQL 和 SQLite 上，标识列必须具有唯一索引。 MySQL 和 MariaDB 忽略标识列的列表，并使用表上的每个主索引或唯一索引来检测冲突。
+标识列必须具有唯一索引。当传入行与另一个唯一索引上的现有行冲突时，`upsert`会因唯一冲突而失败。
 
 当您需要从现有行计算更新值而不是直接替换它们时，请将`values!`作为第三个参数传递，并用`db::excluded(column)`引用传入值。使用表名称限定现有列，以便 PostgreSQL 可以将它们与传入值区分开来。例如，当路径已存在时，此更新插入会增加页面的视图计数：
 
@@ -855,11 +916,16 @@ db::table("users")
 db::table("users").filter(col("id").eq(1)).increment("votes", 5).await?;
 ```
 
-要更新 JSON 列中的单个字段而不覆盖文档的其余部分，请在列键中使用`->`语法。路径上的父键必须已经存在：
+要更新 JSON 列中的单个字段而不覆盖文档的其余部分，请在列键中使用`->`语法：
 
 ```rust
 db::table("users").filter(col("id").eq(1)).update(values! { "options->theme": "dark" }).await?;
 ```
+
+表级更新和删除不能包含联接、`having`、并集、排序或限制。如果你需要使用这些子句限制写入，请改为通过子查询（`col("id").is_in(db::table(..))`）进行过滤。[模型查询](models.md#deleting-models)自动将查询包装在子查询中，因此它们直接支持连接、排序和限制。
+
+<a name="update-or-insert"></a>
+### 更新或插入
 
 如果要更新现有记录或在不存在匹配记录的情况下插入该记录，请使用`update_or_insert`。第一个`values!`参数定义用于定位现有行的属性，第二个参数提供要更新或插入的值：
 
@@ -874,7 +940,49 @@ db::table("users")
 
 因为`update_or_insert`在写入之前检查是否有匹配的行，所以两个并发请求可能都会插入。当您需要原子冲突处理时，首选[`upsert`](#upserts)。
 
-表级更新和删除不能包含联接、`having`、并集、排序或限制。如果您需要使用这些子句限制写入，请改为通过子查询（例如`col("id").is_in(db::table(..))`）进行过滤。 [模型查询](models.md#deleting-models)自动将查询包装在子查询中，因此它们直接支持连接、排序和限制。
+<a name="updating-from-another-source"></a>
+### 根据其他数据源更新
+
+有时，每一行都需要不同的新值，并且这些值来自另一个表或查询。例如，一次处理一天退货的商店需要为每种产品的库存添加不同的数量。使用`update_from`可以更新一条语句中的每一个产品。向其传递值的来源、将其行与表的行配对的条件以及要设置的值：
+
+```rust
+use laravel::db::{self, col, values};
+
+let returned = db::table("returns")
+    .select(("product_id", col("quantity").sum().alias("quantity")))
+    .filter(col("processed_at").is_null())
+    .group_by(["product_id"]);
+
+db::table("products")
+    .update_from(
+        db::sub(returned, "returned"),
+        col("returned.product_id").eq(col("products.id")),
+        values! { stock: col("products.stock") + col("returned.quantity") },
+    )
+    .await?;
+```
+
+没有匹配行的产品保留其库存。由于该语句读取两个源，因此请用其表限定你读取的每一列，如`products.stock`中。对于你更新的每一行，源最多应包含一行，因此当它可以包含更多行时，请先对其进行分组。模型查询也提供`update_from`，它设置模型的`updated_at`时间戳。
+
+如果新值已在你的应用中，例如仓库扫描的计数，你可以将它们作为原始源传递。在 PostgreSQL、`unnest`上将列表变成行：
+
+```rust
+let ids = vec![1_i64, 2, 3];
+let counts = vec![40_i64, 12, 0];
+
+let source = db::raw!(
+    "unnest(array[{...ids}]::bigint[], array[{...counts}]::bigint[]) \
+     as counted (id, stock)"
+);
+
+db::table("products")
+    .update_from(
+        source,
+        col("counted.id").eq(col("products.id")),
+        values! { stock: col("counted.stock") },
+    )
+    .await?;
+```
 
 <a name="deletes"></a>
 ## 删除
@@ -954,6 +1062,9 @@ db::transaction(async |_| {
 
 锁定查询始终针对主写入器连接运行。 SQLite 不支持行级锁，但由于它一次只允许一个写入者，因此您可以使用[`db::transaction_with_attempts`](database.md#retrying-concurrency-failures)安全地重试有争议的事务。
 
+<a name="skipping-or-failing-on-locked-rows"></a>
+#### 遇到锁定行时跳过或报错
+
 默认情况下，锁定查询会等待，直到释放冲突的锁。调用`skip_locked()`可以忽略被其他事务锁定的行，这在多个worker从共享表中领取任务时很有用，或者调用`no_wait()`在行被锁定时立即失败。在 MySQL 上，两种方法都需要 MySQL 8.0 或更高版本；在MariaDB上，`skip_locked`需要MariaDB 10.6或更高版本：
 
 ```rust
@@ -962,6 +1073,34 @@ let next: Option<i64> = db::table("exports")
     .order_by("id")
     .skip_locked()
     .value("id")
+    .await?;
+```
+
+<a name="locking-specific-tables"></a>
+#### 锁定指定表
+
+当查询连接其他表时，锁会覆盖它读取的每个表的行。如果你只想更改其中之一，请使用该表的名称或别名调用`lock_only`，这样其他事务仍可能锁定其余部分。例如，此查询锁定订单，但不锁定其客户。在 MySQL 上，`lock_only`需要 MySQL 8.0 或更高版本，MariaDB 会锁定每个表的行，无论：
+
+```rust
+let status: Option<String> = db::table("orders as o")
+    .join("customers as c", col("c.id").eq(col("o.customer_id")))
+    .filter(col("o.id").eq(42) & col("c.active").eq(true))
+    .lock_for_update()
+    .lock_only(["o"])
+    .value("o.status")
+    .await?;
+```
+
+<a name="non-key-updates"></a>
+#### 非键值更新
+
+在 PostgreSQL 上，`lock_for_update`还使其他事务在插入外键引用锁定行的行之前等待，例如锁定客户的新订单。如果你不更改锁定行的键或删除该行，请使用`lock_for_no_key_update`让这些插入通过。MySQL 和 MariaDB 没有这样的锁，所以它的工作原理类似于`lock_for_update`：
+
+```rust
+let credit: Option<i64> = db::table("customers")
+    .filter(col("id").eq(7))
+    .lock_for_no_key_update()
+    .value("credit")
     .await?;
 ```
 

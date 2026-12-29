@@ -67,12 +67,13 @@ use laravel::prelude::*;
 #[laravel::input]
 #[validate(anyone)]
 pub struct ForgotPassword {
+    #[transform(lowercase)]
     #[validate(required, email)]
     email: String,
 }
 
 pub async fn show_forgot_password() -> Page {
-    inertia::render("auth/ForgotPassword", props! {})
+    inertia::render("Auth/ForgotPassword", props! {})
 }
 
 pub async fn send_reset_link(
@@ -108,6 +109,7 @@ use laravel::prelude::*;
 pub struct ResetPassword {
     #[validate(required)]
     token: String,
+    #[transform(lowercase)]
     #[validate(required, email)]
     email: String,
     #[validate(required, password, confirmed)]
@@ -126,7 +128,7 @@ pub async fn show_reset_password(
     Query(ResetLink { email }): Query<ResetLink>,
 ) -> Page {
     inertia::render(
-        "auth/ResetPassword",
+        "Auth/ResetPassword",
         props! { "token" => token, "email" => email },
     )
 }
@@ -148,7 +150,7 @@ pub async fn reset_password(
 <a name="logging-in-after-a-reset"></a>
 ### 重置后让用户登录
 
-`reset`不让用户登录。要让他们登录而不是将他们发送到登录页面，请将`reset`返回的用户传递给`login`：
+`reset`不让用户登录。要让他们登录而不是将他们发送到登录页面，请将`reset`返回的用户传递给`login`。拨打`with_two_factor()`，所以启用[双因素认证](two-factor-authentication.md)的用户仍然需要输入密码：
 
 ```rust
 use laravel::auth::{Auth, Passwords};
@@ -161,7 +163,7 @@ pub async fn reset_password(
 ) -> laravel::Result<Redirect> {
     let user = passwords.reset(&form.email, &form.token, &form.password).await?;
 
-    auth.login(&user).await?;
+    auth.login(&user).with_two_factor().await?;
 
     Ok(redirect!(dashboard::show))
 }
@@ -184,11 +186,11 @@ pub async fn show_reset_password(
     Query(ResetLink { email }): Query<ResetLink>,
 ) -> laravel::Result<Page> {
     if passwords.validate(&email, &token).await?.is_none() {
-        return Ok(inertia::render("auth/ResetLinkExpired", props! {}));
+        return Ok(inertia::render("Auth/ResetLinkExpired", props! {}));
     }
 
     Ok(inertia::render(
-        "auth/ResetPassword",
+        "Auth/ResetPassword",
         props! { "token" => token, "email" => email },
     ))
 }

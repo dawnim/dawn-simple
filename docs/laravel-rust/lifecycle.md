@@ -70,7 +70,7 @@ fn main() -> ExitCode {
 
 匹配的路由运行其中间件，然后运行其处理函数：
 
-1. **路由文件的中间件组。** `src/routes/web.rs`中的路由运行`web`[中间件组](middleware.md#laravels-default-middleware)中的中间件，解密cookie，启动会话，并检查CSRF令牌。您的应用程序还将`HandleInertiaRequests`添加到`web`组，该组与您的Inertia页共享数据。 `src/routes/api.rs`中的路由改为运行`api`中间件组，在您添加一些中间件之前，该中间件组没有中间件，因此API路由没有会话或cookie。
+1. **路由文件的中间件组。**`src/routes/web.rs`中的路由运行`web`[中间件组](middleware.md#laravels-default-middleware)中的中间件，解密 cookie，启动会话，并检查 CSRF 令牌。你的应用还将`HandleInertiaRequests`添加到`web`组，该组与你的 Inertia 页共享数据。`src/routes/api.rs`中的路由改为运行`api`中间件组。
 2. **路由自己的中间件。** 这些是路由或包含它的路由组的[您分配的中间件](middleware.md#assigning-middleware-to-routes)，例如`Authenticate`。
 3. **处理函数。** 它执行应用程序的工作并返回响应。
 

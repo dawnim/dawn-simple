@@ -2,7 +2,7 @@
 
 本教程收录 Laravel PHP 13.x 官方文档。可在同一篇文章内切换英文原文和 Dawn 简体中文译文。
 
-[Laravel PHP](https://laravel.com/php) · [本版原文](https://github.com/laravel/docs/tree/dbb3ba7baa7fb6f646e0d183682182ffa92858af) · [MIT License](/licenses/laravel-php.txt) · © Taylor Otwell
+[Laravel PHP](https://laravel.com/php) · [本版原文](https://github.com/laravel/docs/tree/e53aa7b71f4c66be6412ee2f7c64c09819a607b6) · [MIT License](/licenses/laravel-php.txt) · © Taylor Otwell
 
 ## 序言
 
@@ -164,4 +164,4 @@
 | [Socialite](socialite.md) |
 | [Telescope](telescope.md) |
 | [Valet](valet.md) |
-| [API 参考](https://api.laravel.com/docs/13.x) |
+| [API 参考](https://api.laravel.com/docs/13.x/) |

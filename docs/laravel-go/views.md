@@ -50,7 +50,7 @@ func Show(r *web.Request) *web.Response {
 }
 ```
 
-第一个参数是视图的名称（其在`resources/views`内的路径，不带`.html`扩展名），第二个参数是要传递给视图的数据，视图将其读取为`.`。对于不需要数据的视图，传递`nil`，如`web.View("about", nil)`。
+第一个参数是视图的名称（其在`resources/views`内的路径，不带`.html`扩展名），第二个参数是要传递给视图的数据，视图将其读取为`.`。对于不需要数据的视图，传递`nil`：`web.View("about", nil)`。
 
 该视图在处理函数返回后立即呈现。如果视图不存在，或者读取其数据没有的字段，Laravel 会返回`500`错误。在[调试模式](errors.md#debug-mode)中，错误页面命名了失败的视图和行。
 
@@ -65,7 +65,7 @@ func Show(r *web.Request) *web.Response {
 return web.View("admin.profile", user)
 ```
 
-视图包括使用相同点符号的其他嵌套视图，例如`{{template "admin.sidebar" .}}`。因为点代表目录，所以不要将它们放在文件名中。
+视图包括使用相同点符号（`{{template "admin.sidebar" .}}`）的其他嵌套视图。因为点代表目录，所以不要将它们放在文件名中。
 
 <a name="determining-if-a-view-exists"></a>
 ### 判断视图是否存在
@@ -84,7 +84,7 @@ return web.View(name, plan)
 <a name="rendering-a-view-to-a-string"></a>
 ### 将视图渲染为字符串
 
-有时您需要视图呈现的 HTML 而不是 HTTP 响应，例如将生成的报告保存到[文件存储](filesystem.md)时。使用请求、视图名称及其数据调用`view.Render`，它会以字节形式返回 HTML：
+有时你需要视图呈现的 HTML 而不是 HTTP 响应（例如，将生成的报告保存到[文件存储](filesystem.md)时）。使用请求、视图名称及其数据调用`view.Render`，它会以字节形式返回 HTML：
 
 ```go
 package reports
@@ -114,7 +114,7 @@ func Store(r *web.Request) *web.Response {
 }
 ```
 
-在[任务](queues.md)或[命令](console.md)中，传递它收到的`ctx`而不是`r`。如果没有请求，视图仍然可以与`route`建立链接并读取`config`，但是读取请求的帮助器（例如`csrfField`、`auth`和`head`）将渲染失败。
+在[任务](queues.md)或[命令](console.md)中，传递它收到的`ctx`而不是`r`。如果没有请求，视图仍然可以与`route`建立链接并读取`config`，但是读取请求的帮助器（`csrfField`、`auth`和`head`）渲染失败。
 
 > [!WARNING]
 > 站点布局通常会调用`head`，因此继承该布局的视图无法在队列任务或命令中渲染。请为这些视图单独定义简单的布局，且不要调用依赖 HTTP 请求的辅助函数。
@@ -122,7 +122,7 @@ func Store(r *web.Request) *web.Response {
 <a name="passing-data-to-views"></a>
 ## 将数据传递给视图
 
-视图从处理函数接收一个值。大多数页面显示多个内容，例如标题和用户列表，因此传递一个结构，它的每个字段都成为视图按名称读取的值。例如，此处理函数加载用户并将它们与标题一起传递到视图，因此下面的视图可以循环`.Users`并渲染`{{.Title}}`：
+视图从处理函数接收一个值。大多数页面显示多个内容（例如标题和用户列表），因此传递一个结构，它的每个字段都成为视图按名称读取的值。例如，这里理函数加载用户并将它们与标题一起传递到视图，因此下面的视图可以循环`.Users`并渲染`{{.Title}}`：
 
 ```go
 package users
@@ -213,7 +213,7 @@ func ShareCurrent(r *web.Request, next web.Next) *web.Response {
 <a name="passing-markup"></a>
 ### 传递标记
 
-由于视图会转义它们输出的每个字符串，因此处理函数中内置的原始 HTML 将显示为文字文本。当您想要渲染可信的 HTML 标记时，例如从 Markdown 转换的帖子正文，请将其作为`template.HTML`传递到视图。这里，`renderMarkdown`是你自己的函数，用你选择的库转换Markdown：
+由于视图会转义它们输出的每个字符串，因这里理函数中内置的原始 HTML 将显示为文字文本。当你想要渲染可信的 HTML 标记（例如从 Markdown 转换的帖子正文）时，请将其作为`template.HTML`传递到视图。这里，`renderMarkdown`是你自己的函数，用你选择的库转换 Markdown：
 
 ```go
 package posts

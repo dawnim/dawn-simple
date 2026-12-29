@@ -88,9 +88,9 @@ laravel migrate
 
 ```rust
 // database/migrations/0001_01_01_000001_create_cache_table.rs
-use laravel::db::AnyTransaction;
+use laravel::db::Transaction;
 
-pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     tx.schema()
         .create("cache", |table| {
             table.string("key").primary();
@@ -131,7 +131,7 @@ CACHE_STORE=redis
 如果要将值或锁路由到不同的 Redis 连接，请使用`REDIS_CACHE_CONNECTION`和`REDIS_CACHE_LOCK_CONNECTION`。 Redis 会自动使键过期，因此不需要修剪。
 
 > [!WARNING]
-> 刷新`redis`存储会删除该连接的 Redis 数据库中的每个键，无论前缀如何。将`cache`连接保留在其自己的 Redis 数据库上，就像默认配置一样。当值和锁共享数据库时（例如在[集群](redis.md#clusters)上），缓存的值和同名的锁共享相同的 Redis 键，因此请为它们指定不同的名称。
+> 刷新`redis`存储会删除该连接的 Redis 数据库中的每个键，无论前缀如何。将`cache`连接保留在其自己的 Redis 数据库上，就像默认配置一样。当值和锁共享数据库时（例如，在[簇](redis.md#clusters)上），缓存的值和同名的锁共享相同的 Redis 键，因此请为它们指定不同的名称。
 
 <a name="failing-over"></a>
 ### 故障转移
@@ -348,7 +348,7 @@ laravel cache:clear reports
 <a name="memoizing-reads"></a>
 ### 缓存读取结果
 
-当单个请求多次读取相同的缓存键时，例如跨多个组件需要的配置值，`cache::memo()`可以避免到存储的冗余往返。它包装默认存储并将读取结果保留在内存中以供当前请求的其余部分使用：
+当单个请求多次读取相同的缓存键时（例如，需要跨多个组件的配置值），`cache::memo()`可以避免到存储的冗余往返。它包装默认存储并将读取结果保留在内存中以供当前请求的其余部分使用：
 
 ```rust
 use laravel::cache;
@@ -359,12 +359,12 @@ let theme: Option<String> = cache.get("settings:theme").await?; // Reads the sto
 let theme: Option<String> = cache.get("settings:theme").await?; // Served from memory...
 ```
 
-要记忆另一个存储后端，请对其调用`.memo()`，例如`cache::store("reports")?.memo()`。写入或忘记密钥会清除其记忆条目，因此请求始终会看到自己的写入。
+要记住另一个商店，请对其调用`.memo()`：`cache::store("reports")?.memo()`。写入或忘记密钥会清除其记忆条目，因此请求始终会看到自己的写入。
 
 <a name="atomic-locks"></a>
 ## 原子锁
 
-原子锁允许您协调分布式工作，因此一次只有一个进程执行关键部分，例如生成多个用户同时请求的昂贵报告。 `database`和`redis`存储上的锁在所有进程和服务器之间共享。 `memory`存储上的锁仅在单个进程内进行协调，而`discard`存储上的锁不强制执行锁定。
+原子锁可让你协调分布式工作，因此一次只有一个进程执行关键部分，例如同时生成多个用户请求的昂贵报告。`database`和`redis`存储上的锁在所有进程和服务器之间共享。`memory`存储上的锁仅在单个进程内进行协调，而`discard`存储上的锁不强制执行锁定。
 
 <a name="managing-locks"></a>
 ### 管理锁
@@ -637,7 +637,7 @@ cache.add_store("memcached", StoreConfig::custom("memcached"));
 CACHE_STORE=memcached
 ```
 
-如果多个存储后端共享一个具有不同设置的驱动程序，例如两台 Memcached 服务器，请使用`StoreConfig::custom("memcached").settings(..)`附加每个存储后端的设置，并通过`definition.settings::<T>()`在工厂内部读取它们。
+如果多个商店共享一个具有不同设置的驱动（例如两台 Memcached 服务器），请使用`StoreConfig::custom("memcached").settings(..)`附加每个商店的设置，并通过`definition.settings::<T>()`在工厂内部读取它们。
 
 <a name="testing"></a>
 ## 测试

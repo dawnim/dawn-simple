@@ -47,7 +47,7 @@ func Show(r *web.Request) *web.Response {
 }
 ```
 
-Laravel 在处理函数运行之前读取请求的正文，因此 JSON 和表单输入可供使用。 `web.Request`嵌入了Go的`*http.Request`，因此你从`net/http`中知道的字段和方法保留了它们通常的名称，例如`r.Method`，`r.URL`，`r.Header`和`r.PathValue`。如果图书馆接受标准请求，您可以通过`r.Request`。
+Laravel 在处理函数运行之前读取请求的正文，以便 JSON 和表单输入可供使用。`web.Request`嵌入了 Go 的`*http.Request`，因此你从`net/http`知道的字段和方法保留了它们通常的名称，包括`r.Method`，`r.URL`，`r.Header`和`r.PathValue`。如果图书馆接受标准请求，你可以通过`r.Request`。
 
 请求也是`context.Context`。当您运行查询、调用缓存或调用您自己的采用`ctx`的函数时，请传递`r`本身。
 
@@ -66,6 +66,7 @@ r.Host         // "example.com", with the port when the URL has one
 r.Hostname()   // "example.com", without the port
 r.IsSecure()   // Whether it was made over HTTPS
 r.IP()         // The client's IP address, such as "203.0.113.5"
+r.IPNetwork()  // The IPv4 address or IPv6 network, such as "2001:db8::/64"
 
 if r.Method == http.MethodPost {
 	// ...
@@ -82,7 +83,7 @@ if r.Is("admin/*") {
 
 如果您的应用程序在负载均衡器后面运行，则`r.IP`、`r.Host`和`r.IsSecure`描述负载均衡器对您的应用程序的请求，而不是客户端的原始请求。一旦您[信任负载均衡器作为代理](middleware.md#trusting-proxies)，他们就会描述客户的要求。
 
-有时您需要使用不同的查询字符串链接到当前页面，例如对列表进行排序或在页面之间移动。使用`r.FullURLWithQuery`添加或替换查询参数，使用`r.FullURLWithoutQuery`删除查询参数。例如`https://example.com/users?page=2`：
+有时你需要使用不同的查询字符串链接到当前页面，例如在对列表进行排序或在页面之间移动时。使用`r.FullURLWithQuery`添加或替换查询参数，使用`r.FullURLWithoutQuery`删除查询参数。例如`https://example.com/users?page=2`：
 
 ```go
 import "net/url"
@@ -91,12 +92,12 @@ r.FullURLWithQuery(url.Values{"sort": {"name"}}) // "https://example.com/users?p
 r.FullURLWithoutQuery("page")                    // "https://example.com/users"
 ```
 
-要读取路由参数，例如`/users/{user}`中的`{user}`，请使用`r.PathValue`或`r.PathInt`。要了解有关路由参数的更多信息，或检查哪条路由与`r.RouteIs`的请求匹配，请查看路由指南的[路由参数](routing.md#route-parameters)和[访问当前路由](routing.md#accessing-the-current-route)部分。
+要读取`/users/{user}`中的`{user}`等路径参数，请使用`r.PathValue`或`r.PathInt`。要了解有关路由参数的更多信息，或检查哪路由与`r.RouteIs`的请求匹配，请查看路由指南的[路由参数](routing.md#route-parameters)和[访问当前路由](routing.md#accessing-the-current-route)部分。
 
 <a name="request-headers"></a>
 ## 请求标头
 
-要读取客户端发送的标头，例如发出请求的浏览器的`User-Agent`，请使用标准`r.Header.Get`。当客户端没有发送 header 时，返回`""`。如果您的API使用令牌对客户端进行身份验证，`r.BearerToken`会从`Authorization: Bearer`标头中读取令牌，并且当没有令牌时也会返回`""`：
+要读取客户端发送的消息头，例如浏览器的`User-Agent`，请使用标准的`r.Header.Get`。当客户端没有发送 header 时，返回`""`。如果你的 API 使用令牌对客户端进行身份认证，`r.BearerToken`会从`Authorization: Bearer`消息头中读取令牌，并且当没有令牌时也会返回`""`：
 
 ```go
 agent := r.Header.Get("User-Agent")
@@ -190,7 +191,7 @@ if !r.IsPrefetch() {
 <a name="cookies"></a>
 ## Cookie
 
-要读取cookie的值，例如用户选择的颜色主题，请使用`r.CookieValue`。当浏览器没有发送cookie时，它会返回`""`，因此您可以将其与`cmp.Or`配对作为默认值：
+要读取 cookie 的值（例如，用户选择的颜色主题），请使用`r.CookieValue`。当浏览器没有发送 cookie 时，它会返回`""`，因此你可以将其与`cmp.Or`配对作为默认值：
 
 ```go
 theme := cmp.Or(r.CookieValue("theme"), "light")
@@ -240,7 +241,7 @@ func Store(r *web.Request) *web.Response {
 
 `r.Bind`按照字段要求的任何类型读取表单文本。例如，`age=42`填充`int`，选中复选框的`on`用`true`填充`bool`。嵌套表单字段填充嵌套结构和切片，因此`address[city]`填充`Address`结构的`City`字段，`items[0][sku]`填充`Items`切片中第一项的`SKU`。如果请求未发送字段，则结构体的字段将保持其零值。如果需要绑定到已经填充的结构体，请调用`r.BindInto(&input)`。
 
-如果值不适合字段的类型，例如`age=abc`，`r.Bind`将返回[无效输入](errors.md#invalid-input)错误，该错误会使用诸如“年龄字段必须是整数”之类的消息来命名每个错误字段。按原样将错误传递给`web.Fail`，Laravel 将按照验证失败的方式进行响应：它将浏览器重定向回表单，并为其他客户端提供`422`响应。要更改消息或为字段指定更友好的名称，请改用[`r.Validate`](#typed-validated-input)。
+如果值不适合字段的类型（如`age=abc`），`r.Bind`将返回[无效输入](errors.md#invalid-input)错误，该错误会使用诸如“年龄字段必须是整数”之类的消息来命名每个错误字段。按原样将错误传递给`web.Fail`，Laravel 按照验证失败的方式进行响应：它将浏览器重定向回表单，并向其他客户端提供`422`响应。要更改消息或为字段指定更友好的名称，请改用[`r.Validate`](#typed-validated-input)。
 
 Laravel 的默认中间件会修剪除密码之外的每个输入字符串中的空格，并将空字符串变成`nil`，因此用户留空的字段会被读取为缺失。他们对查询字符串和正文执行此操作。要了解有关关闭某个字段或免除某个字段的更多信息，请查看中间件指南的[自定义默认值](middleware.md#customizing-the-defaults)部分。
 
@@ -319,7 +320,7 @@ func Callback(r *web.Request) *web.Response {
 <a name="the-raw-body-and-json"></a>
 ### 原始主体和 JSON
 
-`r.Validate`和`r.Bind`仅读取命名字段，因此它们无法读取顶级为数组或单个值的JSON正文，例如`[{"sku": "A-1", "quantity": 2}]`。要将 JSON 正文直接解码为任何类型，请调用`r.JSON[T]()`，它会针对空或格式错误的 JSON 返回`400`错误，并让`r.Body`再次可读（使用`r.JSONInto(&dst)`解码为现有值）：
+`r.Validate`和`r.Bind`只读取命名字段，因此它们无法读取顶级为数组或单个值的 JSON 主体，例如`[{"sku": "A-1", "quantity": 2}]`。要将 JSON 正文直接解码为任何类型，请调用`r.JSON[T]()`，它会针对空或格式错误的 JSON 返回`400`错误，并让`r.Body`再次可读（使用`r.JSONInto(&dst)`解码为现有值）：
 
 ```go
 package orders
@@ -347,7 +348,7 @@ func Import(r *web.Request) *web.Response {
 }
 ```
 
-有时您需要客户端发送的确切字节，例如验证 Stripe 的 Webhook 上的签名。 Laravel 在处理函数运行之前读取表单或 JSON 主体，但将主体的字节保留在适当的位置，因此您可以像在任何 Go 程序中一样读取`r.Body`。在 Laravel 修剪任何空白之前，它会准确地保存客户端发送的正文。对于 JSON 正文，即 JSON 文本，例如`{"name":"  Taylor  "}`。对于 URL 编码表单，它是编码文本，例如`name=++Taylor++`。对于`multipart/form-data`主体，`r.Body`是空的，因为 Laravel 在读取主体时将上传的文件保存到磁盘，而不是将主体保留在内存中：
+有时你需要客户端发送的确切字节，例如验证来自 Stripe 的 Webhook 上的签名。Laravel 在处理函数运行之前读取表单或 JSON 主体，但将主体的字节保留在适当的位置，因此你可以像在任何 Go 程序中一样读取`r.Body`。在 Laravel 修剪任何空白之前，它完全按照客户端发送的内容保存正文。对于 JSON 正文，即 JSON 文本 (`{"name":"  Taylor  "}`)。对于 URL 编码表单，它是编码文本 (`name=++Taylor++`)。对于`multipart/form-data`的正文，`r.Body`是空的，因为 Laravel 在读取正文时将上传的文件保存到磁盘，而不是将正文保存在内存中：
 
 ```go
 import "io"
@@ -373,7 +374,7 @@ signature := r.Header.Get("Stripe-Signature")
 email, ok := r.Session().OldInput("email")
 ```
 
-要自己刷新输入，例如在您自己的检查失败后，请使用请求的输入重定向回来。 Laravel 从不保留旧输入中的`password`、`password_confirmation`和`current_password`字段：
+要自己刷新输入（例如，在你自己的检查失败后），请使用请求的输入重定向回来。Laravel 从不保留旧输入中的`password`、`password_confirmation`和`current_password`字段：
 
 ```go
 return web.Back().WithInput()
@@ -420,12 +421,12 @@ func Update(r *web.Request) *web.Response {
 
 要在使用前检查文件的类型和大小，请在`Rules()`中添加文件规则并调用`r.Validate`。要了解更多信息，请查看验证指南的[验证文件](validation.md#files)部分。
 
-默认情况下，上传的表单最大可为 16 MiB，并且最多可上传 20 个文件。如果某个路由接受较大的文件，请用`Limits`提高其限制，例如`.Limits(web.Limits{Uploads: 100 << 20})`为 100 MiB。要允许更多文件，请设置`SERVER_MAX_FILE_UPLOADS`环境变量。超过任一限制的表单在处理函数运行之前都会收到`413`响应。要了解更多信息，请查看路由指南的[请求限制](routing.md#request-limits)部分。
+默认情况下，上传的表单最大可为 16 MiB，并且最多可上传 20 个文件。如果路由接受较大的文件，请用`Limits`提高其限制，例如`.Limits(web.Limits{Uploads: 100 << 20})`为 100 MiB。要允许更多文件，请设置`SERVER_MAX_FILE_UPLOADS`环境变量。超过任一限制的表单在处理函数运行之前都会收到`413`响应。要了解更多信息，请查看路由指南的[请求限制](routing.md#request-limits)部分。
 
 <a name="file-names-types-and-extensions"></a>
 ### 文件名、类型和扩展名
 
-`*web.Upload`告诉您用户上传的文件，例如其大小和类型：
+`*web.Upload`告诉你用户上传的文件，包括其大小和类型：
 
 ```go
 avatar.Name          // "Taylor's photo.PNG"
@@ -521,7 +522,7 @@ path, err := avatar.Store(r, storage.Use("public"), "avatars")
 path, err := avatar.StoreAs(r, storage.Use("public"), "avatars", "profile.png")
 ```
 
-要了解有关存储上传的更多信息，例如首先验证上传，请查看文件存储指南的[文件上传](filesystem.md#file-uploads)部分。
+要了解有关存储上传的更多信息，包括首先验证上传，请查看文件存储指南的[文件上传](filesystem.md#file-uploads)部分。
 
 <a name="typed-validated-input"></a>
 ## 带类型且已验证的输入

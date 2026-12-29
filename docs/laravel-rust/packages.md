@@ -4,6 +4,8 @@
 - [创建包](#creating-a-package)
 - [服务提供商](#service-providers)
     - [提供商可以添加什么](#what-a-provider-can-add)
+    - [注册其他服务提供者](#registering-additional-providers)
+    - [自定义注册器构建器](#custom-registrar-builders)
 - [安装包](#installing-a-package)
     - [添加crate](#adding-the-crate)
     - [启用包功能](#enabling-package-features)
@@ -51,16 +53,20 @@ laravel-rust = { version = "0.1", default-features = false, features = ["databas
 <a name="service-providers"></a>
 ## 服务提供商
 
-服务提供者是一个实现`ServiceProvider`的结构，它作为包注册的所有内容的入口点：
+服务提供者是一个实现`ServiceProvider`的结构，并充当包注册的所有内容的入口点：
 
 ```rust
 use laravel::config::{Config, Env};
 use laravel::container::{Container, Registrar};
-use laravel::foundation::ServiceProvider;
+use laravel::foundation::{Providers, ServiceProvider};
 
 pub struct InspireServiceProvider;
 
 impl ServiceProvider for InspireServiceProvider {
+    fn providers(&self, providers: &mut Providers) {
+        // Register additional providers bundled with your package...
+    }
+
     fn config(&self, config: &mut Config, env: &Env) {
         // Register your package's default configuration...
     }
@@ -77,13 +83,14 @@ impl ServiceProvider for InspireServiceProvider {
 }
 ```
 
-所有三种方法都是可选的。 Laravel 按顺序调用它们：
+所有四种方法都是可选的。Laravel 按顺序调用它们：
 
-1. **`config`**在每个提供商上运行以注册默认[配置](#configuration)。应用程序配置随后运行，因此应用程序设置会覆盖包默认值。
-2. **`register`** 在每个提供者上运行以绑定服务、路由、视图、命令和其他钩子。此阶段配置是最终的，因此您可以检查`app.config()`来决定注册什么。
-3. **`boot`** 在应用程序启动期间运行一次，在服务请求或运行命令之前。用它来解决服务并执行[启动检查](#checks-at-boot)。
+1. **`providers`**登记你扩展包携带的[额外的服务提供者](#registering-additional-providers)。Laravel 在其父级之后运行每个添加的提供者的`config`、`register`和`boot`方法。
+2. **`config`**在每个服务商上运行以注册默认[配置](#configuration)。应用配置随后运行，因此应用设置会覆盖包默认值。
+3. **`register`**在每个提供者上运行以绑定服务、路由、视图、命令和其他挂钩。此阶段配置是最终的，因此你可以检查`app.config()`来决定注册什么。
+4. **`boot`**在应用启动期间运行一次，在处理请求或运行命令之前。用它来解决服务并执行[启动检查](#checks-at-boot)。
 
-`register`无法直接解析服务，因为服务是在首次使用时延迟构建的。当一项服务依赖于另一项服务时，请解决该服务工厂内的依赖关系。
+`register`无法直接解析服务，因为服务是在首次使用时延迟构建的。当一个服务依赖于另一个服务时，请在服务工厂内解决依赖关系，或者在`boot`中解决，该工厂在每个提供者完成注册后运行。
 
 <a name="what-a-provider-can-add"></a>
 ### 提供商可以添加什么
@@ -103,9 +110,123 @@ impl ServiceProvider for InspireServiceProvider {
 | `logging()` | 定制[`tracing`层](#logging) | `with_logging` |
 | `head()` | 默认[`<head>` 标签](head.md) | `with_head` |
 | `migrations()` | 套餐[迁移](#migrations) | `with_migrations` |
-| `sessions()`, `cache()`, `mail()`, `queue()`, `features()` | 自定义驱动程序，例如[会话存储](session.md#session-stores-of-your-own)或[缓存存储](cache.md#custom-drivers) | `with_services` |
+| `sessions()`, `cache()`, `mail()`, `queue()`, `features()` | 自定义驱动，例如[会话存储](session.md#session-stores-of-your-own)或[缓存存储](cache.md#custom-drivers) | `with_services` |
 
 包裹无法注册[认证守卫](authentication.md#registering-a-guard)；只有应用程序通过`with_auth`注册守卫。
+
+<a name="registering-additional-providers"></a>
+### 注册其他服务提供者
+
+大型包通常按功能分为较小的服务提供者，或者捆绑应用不必一一连接的支持提供者。例如，监控包可能会将其运行状况检查和正常运行时间跟踪拆分为单独的提供者，同时公开一个供应用注册的入口点。你可以通过你的包的`providers`方法附加这些子服务商：
+
+```rust
+use laravel::foundation::{Providers, ServiceProvider};
+
+pub struct MonitoringServiceProvider;
+
+impl ServiceProvider for MonitoringServiceProvider {
+    fn providers(&self, providers: &mut Providers) {
+        providers.add(HealthServiceProvider);
+        providers.add(UptimeServiceProvider);
+    }
+}
+```
+
+消费应用只需在`src/app.rs`中注册`MonitoringServiceProvider`即可。Laravel 在配置运行之前收集每个添加的提供者，然后按照添加的顺序在其父级之后调用每个添加的提供者的`config`、`register`和`boot`方法。子提供者也可以注册其他提供者，并且`app.providers()`按执行顺序列出每个注册的提供者。Laravel 跳过添加的类型已注册的提供者，因此如果两个包捆绑同一个共享提供者，或者应用也注册了它，则它只运行一次。
+
+<a name="custom-registrar-builders"></a>
+### 自定义注册器构建器
+
+有时，你正在构建一个包，其他包或使用应用需要在启动期间扩展该包。例如，健康检查包可能会让应用和其他包注册自己的检查，因为 Laravel 允许包通过`app.routing()`添加路由或通过`app.commands()`添加命令。
+
+在`register`或`with_services`内，调用`app.builder::<T>()`返回对类型`T`的构建器的可变引用，在第一次调用时使用`T::default()`创建它。建造者类型必须执行`Default + Send + Sync + 'static`。要为调用者提供`Registrar`上可读的方法名称，请在包中定义扩展特征：
+
+```rust
+use laravel::container::Registrar;
+
+pub struct HealthCheck {
+    pub name: String,
+    check: Box<dyn Fn() -> bool + Send + Sync>,
+}
+
+#[derive(Default)]
+pub struct HealthChecks {
+    checks: Vec<HealthCheck>,
+}
+
+impl HealthChecks {
+    pub fn add(
+        &mut self,
+        name: impl Into<String>,
+        check: impl Fn() -> bool + Send + Sync + 'static,
+    ) -> &mut Self {
+        self.checks.push(HealthCheck {
+            name: name.into(),
+            check: Box::new(check),
+        });
+
+        self
+    }
+
+    pub fn failing(&self) -> Vec<&str> {
+        self.checks
+            .iter()
+            .filter(|entry| !(entry.check)())
+            .map(|entry| entry.name.as_str())
+            .collect()
+    }
+}
+
+pub trait RegistersHealthChecks {
+    fn health_checks(&mut self) -> &mut HealthChecks;
+}
+
+impl RegistersHealthChecks for Registrar {
+    fn health_checks(&mut self) -> &mut HealthChecks {
+        self.builder()
+    }
+}
+```
+
+其他包和消费应用可以导入`RegistersHealthChecks`并在其`register`方法或`with_services`回调中注册检查：
+
+```rust
+use laravel::container::Registrar;
+use laravel::foundation::ServiceProvider;
+
+impl ServiceProvider for QueueServiceProvider {
+    fn register(&self, app: &mut Registrar) {
+        app.health_checks().add("queue", || true);
+    }
+}
+```
+
+```rust
+// src/app.rs (in the consuming application)
+use laravel::Application;
+
+Application::configure()
+    .with_services(|app| {
+        app.health_checks().add("disk", || true);
+    })
+```
+
+一旦每个服务提供者和`with_services`回调完成运行，Laravel 将容器中的每个构建器注册为其类型的单例服务（除非应用明确用`app.instance`，`app.singleton`或`app.bind`替换该类型）。你可以在服务工厂或`boot`内解析它，或者使用`Inject<HealthChecks>`将其注入到路由处理函数中：
+
+```rust
+use laravel::prelude::*;
+
+pub async fn health(checks: Inject<HealthChecks>) -> laravel::Result<&'static str> {
+    if !checks.failing().is_empty() {
+        return Err(laravel::abort(503));
+    }
+
+    Ok("OK")
+}
+```
+
+> [!NOTE]
+> Laravel 仅在注册期间调用`app.builder::<T>()`时绑定构建器。在包自己的`register`方法中调用`app.health_checks()`，以便当应用未注册任何检查时，`HealthChecks`在容器中仍然可用。
 
 <a name="installing-a-package"></a>
 ## 安装包
@@ -133,7 +254,7 @@ example-package = "0.1.0"
 <a name="enabling-package-features"></a>
 ### 启用包功能
 
-为了保持编译速度快和二进制文件小，软件包通常将可选功能（例如用于将报价导出为 PDF 的`pdf`功能）置于Cargo功能后面，以便应用程序仅编译它们实际使用的内容。您可以在添加包时启用可选功能：
+为了保持编译速度快和二进制文件小，包通常在 Cargo 功能后面放置可选功能（例如，用于将报价导出为 PDF 的`pdf`功能），以便应用仅编译它们实际使用的内容。你可以在添加包时启用可选功能：
 
 ```shell
 cargo add example-package --features pdf
@@ -281,7 +402,7 @@ pub async fn inspire(quotes: Inject<Quotes>) -> String {
 }
 ```
 
-将您的路由处理函数设置为`pub`。因为[路由由其处理函数识别](routing.md#routes-are-identified-by-their-handlers)，应用程序通过处理函数路径链接到包路由，例如`route!(example_package::inspire)?`。
+将你的路由处理函数设置为`pub`。因为[路由由其处理函数识别](routing.md#routes-are-identified-by-their-handlers)，应用通过处理函数路径链接到包路由（例如，`route!(example_package::inspire)?`）。
 
 <a name="middleware"></a>
 ## 中间件
@@ -414,9 +535,14 @@ cargo package --list
 
 ```rust
 use laravel::container::Registrar;
+use laravel::foundation::ServiceProvider;
 
-fn register(&self, app: &mut Registrar) {
-    app.migrations().add(laravel::db::migrations!("database/migrations"));
+laravel::db::migrations!(fn migrations = "database/migrations");
+
+impl ServiceProvider for InspireServiceProvider {
+    fn register(&self, app: &mut Registrar) {
+        app.migrations().add(migrations());
+    }
 }
 ```
 
@@ -568,7 +694,7 @@ async fn boot(&self, app: &Container) -> laravel::Result<()> {
 
 将包的集成测试放在包 crate 根目录的`tests/`目录中（例如`tests/package.rs`）。因为Cargo将`tests/`中的文件编译为单独的crate，所以您的测试通过其公共 API 来运行您的包，就像消费应用程序一样。
 
-如果您的测试需要您的包在`[dependencies]`中未启用的 Laravel 功能（例如用于渲染`.html`视图的`minijinja`），请将其添加到`Cargo.toml`中的`[dev-dependencies]`下，这样它就永远不会被拉入安装您的包的应用程序中：
+如果你的测试需要 Laravel 功能，你的软件包在`[dependencies]`中未启用（例如，`minijinja`用于渲染`.html`视图），请将其添加到`Cargo.toml`中的`[dev-dependencies]`下，这样它就永远不会被拉入安装你的软件包的应用中：
 
 ```toml
 # Cargo.toml

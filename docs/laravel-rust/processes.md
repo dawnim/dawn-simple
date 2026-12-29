@@ -54,7 +54,7 @@ result.see_in_output("Merge");
 result.see_in_error_output("warning");
 ```
 
-对于输出图像等二进制数据的程序，用`output_bytes()`和`error_output_bytes()`读取原始字节。
+对于输出二进制数据（如图像）的程序，用`output_bytes()`和`error_output_bytes()`读取原始字节。
 
 <a name="failed-processes"></a>
 ### 失败的进程
@@ -69,7 +69,7 @@ let result = process::run(["git", "pull"]).await?.ensure_successful()?;
 
 `ProcessFailed`在其消息中包含命令、退出代码和尾随输出，以便在日志中清楚地显示故障。从处理函数返回它会产生`500`响应；直接用`error.is::<ProcessFailed>()`检查。
 
-当二进制文件无法启动时（例如未安装程序时，`io::Error`和`ErrorKind::NotFound`）或进程[超时](#timeouts)（`ProcessTimedOut`）时，`run`本身会返回错误。可以检查返回的`laravel::Error`和`downcast_ref`来处理具体的故障：
+当二进制文件无法启动时（例如，未安装程序时，`io::Error`加`ErrorKind::NotFound`）或进程[超时](#timeouts)（`ProcessTimedOut`）时，`run`本身会返回错误。可以检查返回的`laravel::Error`和`downcast_ref`来处理具体的故障：
 
 ```rust
 use std::io;
@@ -217,7 +217,7 @@ let result = Process::new(["wc", "-l"])
 <a name="process-output"></a>
 ## 进程运行时读取输出
 
-对于长时间运行的构建或导入（例如在[控制台命令](console.md)内），将回调传递给`on_output`以在 stdout 和 stderr 块到达时接收它们：
+对于长时间运行的构建或导入（例如，在[控制台命令](console.md)内），将回调传递给`on_output`以在 stdout 和 stderr 块到达时接收它们：
 
 ```rust
 use laravel::process::{OutputKind, Process};
@@ -467,7 +467,7 @@ processes
 processes.assert_nothing_ran();
 ```
 
-`Invocation`暴露`command`、`program`、`arguments`、`path`、`timeout`、`env`和`input`。由于命令字符串引用包含空格的参数，例如`convert 'my photo.png' thumbnail.png`，因此在检查精确参数列表时直接比较`program()`和`arguments()`：
+`Invocation`曝光`command`、`program`、`arguments`、`path`、`timeout`、`env`和`input`。由于命令字符串引用包含空格的参数（如`convert 'my photo.png' thumbnail.png`），因此在检查精确参数列表时直接比较`program()`和`arguments()`：
 
 ```rust
 processes.assert_ran_where(|process| {

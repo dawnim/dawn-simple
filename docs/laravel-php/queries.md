@@ -47,6 +47,9 @@ Laravel查询生成器使用 PDO 参数绑定来保护您的应用程序免受 S
 > [!WARNING]
 > PDO 不支持绑定列名。因此，您绝不应该允许用户输入来指定查询引用的列名称，包括“排序依据”列。
 
+> [!WARNING]
+> 仅将 where 子句的值绑定为查询参数。当将用户输入传递给同时接受运算符和值（例如`whereNot`、`whereRelation`或`wherePivot`）的方法时，你应该始终显式指定运算符。例如，用`whereNot('email', '=', $email)`代替`whereNot('email', $email)`。当省略运算符时，这些方法可能会将诸如`<>`之类的值解释为运算符。
+
 <a name="running-database-queries"></a>
 ## 运行数据库查询
 
@@ -615,6 +618,14 @@ $products = DB::table('products')
         $query->where('clearance', true)
             ->orWhere('price', '<', 10);
         })
+    ->get();
+```
+
+`whereNot`和`orWhereNot`方法还接受列、运算符和值：
+
+```php
+$users = DB::table('users')
+    ->whereNot('email', '=', $email)
     ->get();
 ```
 
@@ -1587,6 +1598,15 @@ DB::table('users')
 DB::table('users')
     ->where('votes', '>', 100)
     ->lockForUpdate()
+    ->get();
+```
+
+在 PostgreSQL 中，可以用 `lockForNoKeyUpdate` 方法获取强度较低的 “FOR NO KEY UPDATE” 锁。它仍可阻止其他事务修改选中的记录，同时允许向其他表插入通过外键引用这些记录的行。在其他数据库上，此方法的行为与 `lockForUpdate` 相同：
+
+```php
+DB::table('users')
+    ->where('votes', '>', 100)
+    ->lockForNoKeyUpdate()
     ->get();
 ```
 

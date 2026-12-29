@@ -12,6 +12,7 @@
     - [关联现有帐户](#linking-existing-accounts)
     - [当用户取消时](#when-the-user-cancels)
     - [访问范围和可选参数](#access-scopes-and-optional-parameters)
+    - [动态客户端凭据](#dynamic-client-credentials)
 - [检索用户详细信息](#retrieving-user-details)
     - [限制登录您的组织](#restricting-logins-to-your-organization)
 - [添加提供商](#adding-providers)
@@ -41,7 +42,7 @@ MICROSOFT_CLIENT_ID=
 MICROSOFT_CLIENT_SECRET=
 ```
 
-创建应用程序时，控制台还会要求提供回调 URL。这是提供商批准您的申请后将用户发送到的地方。 Laravel 期望应用程序的 URL 包含`/auth/{provider}/callback`，例如`https://example.com/auth/google/callback`。为了本地发展，也请注册`http://localhost:8000/auth/google/callback`。
+创建应用时，控制台还会要求提供回调 URL。这是服务商批准你的申请后将用户发送到的地方。Laravel 需要应用 URL 上的`/auth/{provider}/callback`（例如，`https://example.com/auth/google/callback`）。为了本地发展，也请注册`http://localhost:8000/auth/google/callback`。
 
 要使用其他回调 URL，请将`GOOGLE_REDIRECT_URI`、`GITHUB_REDIRECT_URI`或`MICROSOFT_REDIRECT_URI`设置为您在提供商处注册的 URL，并将[回拨路由](#routing)设置为相同的路径。路径本身与应用程序的 URL 相关：
 
@@ -88,9 +89,9 @@ GITHUB_URL=https://github.example.com
 
 ```rust
 // database/migrations/2026_11_06_120000_add_social_login_to_users_table.rs
-use laravel::db::AnyTransaction;
+use laravel::db::Transaction;
 
-pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     tx.schema()
         .alter("users", |table| {
             table.string("password").nullable().change();
@@ -220,11 +221,11 @@ async fn find_or_create_user(profile: &social::User) -> laravel::Result<Option<U
         return Ok(linked);
     }
 
-    let Some(email) = profile.verified_email() else {
+    let Some(email) = profile.verified_email().map(str::to_lowercase) else {
         return Ok(None);
     };
 
-    if let Some(mut user) = User::first_where(User::email.eq(email)).await? {
+    if let Some(mut user) = User::first_where(User::email.eq(&email)).await? {
         if user.email_verified_at.is_none() {
             update!(user { password: None, email_verified_at: laravel::now() }).await?;
         }
@@ -237,8 +238,8 @@ async fn find_or_create_user(profile: &social::User) -> laravel::Result<Option<U
     }
 
     let user = create!(User {
-        name: profile.name.as_deref().unwrap_or(email),
-        email,
+        name: profile.name.as_deref().unwrap_or(&email),
+        email: &email,
         email_verified_at: laravel::now(),
         provider: &profile.provider,
         provider_id: &profile.id,
@@ -277,7 +278,7 @@ let profile = match social::user(provider).await {
 };
 ```
 
-用`?`传播剩余的错误。当回调状态与此会话中启动的登录不匹配时，例如重新打开旧的回调 URL，`Error::InvalidState`返回`403`。当提供者返回错误或不受信任的响应时，`Error::Provider`返回`502`，Laravel 会自动记录详细信息。
+用`?`传播剩余的错误。当回调状态与此会话中启动的登录不匹配时（例如，重新打开旧的回调 URL），`Error::InvalidState`返回`403`。当服务商返回错误或不受信任的响应时，`Error::Provider`返回`502`，并且 Laravel 自动记录详细信息。
 
 <a name="access-scopes-and-optional-parameters"></a>
 ### 访问范围和可选参数
@@ -300,6 +301,35 @@ social::provider(Provider::GOOGLE).with([("prompt", "select_account")]).redirect
 ```
 
 社交登录本身会设置`state`、`scope`、`redirect_uri`和其他一些参数，如果您传递其中之一，`with`就会出现panic。使用`scopes`询问范围。
+
+<a name="dynamic-client-credentials"></a>
+### 动态客户端凭据
+
+默认情况下，Laravel 从你的`.env`文件中读取每个服务商的 OAuth 凭据。如果你的应用需要在运行时动态加载凭据（例如，在多租户应用中，每个团队在数据库中存储自己的 OAuth 客户端），你可以在重定向和回调上将`Credentials`结构体传递给`client`方法：
+
+```rust
+use laravel::auth::social::{self, Provider};
+use laravel::config::social::Credentials;
+
+let credentials = Credentials {
+    client_id: team.google_client_id.clone(),
+    client_secret: team.google_client_secret.clone(),
+    redirect: Some(format!("/auth/google/callback?team={}", team.id)),
+};
+
+// Redirect...
+social::provider(Provider::GOOGLE)
+    .client(credentials)
+    .redirect()
+
+// Callback...
+let profile = social::provider(Provider::GOOGLE)
+    .client(credentials)
+    .user()
+    .await?;
+```
+
+当使用`client`时，Laravel 会忽略提供者的环境变量，因此你可以不设置它们。确保你提供的每个回调 URL 均已向 OAuth 服务商注册。
 
 <a name="retrieving-user-details"></a>
 ## 检索用户详细信息
@@ -373,7 +403,7 @@ laravel::abort_if(profile.provider == Provider::GOOGLE && profile.raw["hd"] != "
 <a name="adding-providers"></a>
 ## 添加提供商
 
-如果您的用户通过 Laravel 不包含的开箱即用服务（例如 GitLab、Okta 或 Keycloak）登录，您可以使用您选择的任何名称注册自己的 OAuth 2.0 提供商。注册后，`social::redirect`、`social::user`和`social::fake`接受该名称以及`google`，因此该页面上的路由、回调处理函数和测试无需更改即可工作。将`/auth/gitlab/callback`注册为提供商的回调 URL，就像在 Google 中一样。
+如果你的用户通过不包含开箱即用的服务 Laravel 登录（GitLab、Okta、Keycloak 等），你可以使用你选择的任何名称注册你自己的 OAuth 2.0 服务商。注册后，`social::redirect`、`social::user`和`social::fake`接受该名称以及`google`，因此该页面上的路由、回调处理函数和测试无需更改即可工作。与 Google 一样，将`/auth/gitlab/callback`注册为服务商的回调 URL。
 
 Laravel 自动处理自定义提供程序的 OAuth 状态、PKCE、会话验证和令牌交换。
 
@@ -406,7 +436,7 @@ impl Driver for GitLab {
 }
 ```
 
-`tokens.user_info`从 OpenID Connect 用户信息端点获取配置文件，GitLab、Okta、Keycloak 和 Auth0 都提供该端点。它将`sub`到`id`、`preferred_username`到`nickname`、`picture`到`avatar`、`name`、`email`和`email_verified`映射到同名字段，同时保留`raw`中的每个声明，以便您可以阅读额外内容，例如 GitLab 的`groups`。将`openid`范围包含在`scopes`中，以便提供者返回这些标准声明。
+`tokens.user_info`从 OpenID Connect 用户信息端点获取配置文件，GitLab、Okta、Keycloak 和 Auth0 都提供该端点。它将`sub`到`id`、`preferred_username`到`nickname`、`picture`到`avatar`、`name`、`email`和`email_verified`映射到同名字段，同时保留`raw`中的每个声明，以便你可以阅读额外的声明，例如 GitLab 的`groups`。将`openid`范围包含在`scopes`中，以便提供者返回这些标准声明。
 
 给服务器地址一个自己的[配置部分](configuration.md#your-own-config-sections)，放在你的其他服务旁边，这样每个环境都可以将其设置为`.env`：
 
@@ -544,7 +574,7 @@ async fn people_can_sign_up_with_google(app: Application) {
 }
 ```
 
-假用户的`raw`是`null`，因此读取它的代码（例如[`hd`检查](#restricting-logins-to-your-organization)）不会发现任何声明并拒绝该用户。向虚假用户提供提供商将通过`raw`发送的声明：
+假用户的`raw`是`null`，因此读取它的代码（如[`hd`检查](#restricting-logins-to-your-organization)）找不到任何声明并拒绝该用户。向虚假用户提供服务商将通过`raw`发送的声明：
 
 ```rust
 let _social = social::fake().with(
@@ -563,4 +593,4 @@ let _social = social::fake().denied(Provider::MICROSOFT);
 app.get("/auth/microsoft/callback").await.assert_redirect_to("/login");
 ```
 
-`social::fake()`也接受任何[您添加的提供商](#adding-providers)的名称，例如`.with("gitlab", social::User::fake("1234"))`。
+`social::fake()`也接受任意[你添加的服务商](#adding-providers)：`.with("gitlab", social::User::fake("1234"))`的名称。

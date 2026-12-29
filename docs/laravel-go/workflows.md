@@ -94,7 +94,7 @@ func (o OnboardUser) sendTips(ctx context.Context) error {
 <a name="setup"></a>
 ## 设置
 
-工作流程需要连接上的[队列工作进程](queues.md#running-the-worker)，这可能会延迟任务，例如`database`、`redis`或`sqs`。
+工作流需要连接上的[队列工作进程](queues.md#running-the-worker)，这可能会延迟任务（`database`、`redis`或`sqs`）。
 
 当工作人员前进时，Laravel 通过名称找到运行的工作流程，因此请在您的应用程序中注册每个工作流程类型的值。使用您的工作流程列表创建`workflows/workflows.go`：
 
@@ -170,7 +170,7 @@ return laravel.Options{
 
 `Handle`接收`*workflow.Run`，其方法是工作流的持久操作：步骤、睡眠和等待。它返回一个错误，或者一个值和一个错误。返回值是运行的输出，如[`workflow.Find`](#inspecting-and-cancelling-runs)和`workflow:show`所示。返回的错误使运行失败。
 
-Laravel 在运行开始时将工作流程的字段编码为 JSON，并在每次前进时对它们进行解码，因此给字段`json`标签并将它们保留为纯数据，例如 ID。在步骤内，通过步骤的`ctx`读取您的服务和数据库，如`services.From(ctx)`。例如，以下是一个完整的工作流程文件，它对订单收费、通过电子邮件发送收据并将收据作为运行的输出返回：
+Laravel 在运行开始时将工作流的字段编码为 JSON，并在每次前进时对其进行解码，因此为字段`json`标记并将它们保留为纯数据（例如 ID）。在步骤内，通过步骤的`ctx`读取你的服务和数据库，例如`services.From(ctx)`。例如，以下是一个完整的工作流文件，它对订单收费、通过邮件发送收据并将收据作为运行的输出返回：
 
 ```go
 // workflows/checkout.go
@@ -238,7 +238,7 @@ func (c Checkout) sendReceipt(receipt Receipt) func(context.Context) error {
 }
 ```
 
-Laravel 根据包路径和类型来命名工作流，例如`app/workflows.Checkout`，并在每次运行时存储该名称。重命名或移动类型会使其运行留下一个没有任何响应的名称，因此给一个工作流程，您可能会移动`WorkflowName`方法。要将工作流的任务发送到自己的队列，还需要添加`WorkflowOptions`方法：
+Laravel 按照包路径和类型命名工作流（例如`app/workflows.Checkout`），并在每次运行时存储该名称。重命名或移动类型会使其运行的名称无法响应，因此给一个工作流，你可能会移动`WorkflowName`方法。要将工作流的任务发送到自己的队列，还需要添加`WorkflowOptions`方法：
 
 ```go
 func (Checkout) WorkflowName() string {
@@ -250,7 +250,7 @@ func (Checkout) WorkflowOptions() workflow.Options {
 }
 ```
 
-工作流程还可能有一个`Failed`方法，Laravel 在运行永久失败后调用一次，例如将订单标记为失败，以便您的支持团队看到它：
+工作流还可能有一个`Failed`方法，该方法 Laravel 在运行永久失败后调用一次，例如将订单标记为失败，以便你的支持团队看到它：
 
 ```go
 func (c Checkout) Failed(ctx context.Context, err error) error {
@@ -460,7 +460,7 @@ func (c Checkout) chargeCard(ctx context.Context) (Receipt, error) {
 }
 ```
 
-`CurrentStep(ctx).Number`是尝试的编号，从1开始，例如更改该步骤在最后一次尝试时执行的操作。
+`CurrentStep(ctx).Number`是尝试的编号，从 1 开始，你可以检查该编号以更改该步骤在上次尝试时执行的操作。
 
 <a name="permanent-step-failures"></a>
 ### 永久步骤失败
@@ -691,7 +691,7 @@ if !decided {
 }
 ```
 
-要在恢复之前检查等待令牌的运行，例如读取其属性，请调用`workflow.WaitingFor`。当当前没有运行等待令牌时，它会报告`false`，包括具有[声称](#early-resumes)令牌但尚未达到其等待时间的运行：
+要在恢复之前检查等待令牌的运行（例如，读取其属性），请调用`workflow.WaitingFor`。当当前没有运行等待令牌时，它会报告`false`，包括具有[声称](#early-resumes)令牌但尚未达到其等待时间的运行：
 
 ```go
 run, found, err := workflow.WaitingFor(r, token)
@@ -763,7 +763,7 @@ _, err := workflow.Resume(r, workflows.DecisionFor(expenseID), workflows.Approve
 
 令牌是一个字符串，因此模型或工作流结构可以保留一个。
 
-如果应用代码无须知道令牌，例如只有[恢复 URL](#resume-urls)会到达这个等待点，`run.NewToken`会根据本次运行的 ID 生成令牌：
+当你的代码不需要知道令牌时（例如，只有[简历网址](#resume-urls)到达的等待），`run.NewToken`从运行的 ID 生成一个：
 
 ```go
 decision := run.NewToken[Decision]()
@@ -837,7 +837,7 @@ scan, err := run.WaitFor(token)
 <a name="customizing-the-resume-response"></a>
 #### 自定义响应
 
-要使用您自己的页面代替`202 Accepted`进行回答，例如“谢谢，费用已批准”视图，请使用`workflow.Through`将 URL 指向您的其中一条路由，并以名称和值的形式给出路由的参数。路由的处理函数使用`workflow.Accept`恢复运行，检查签名并返回值：
+要使用你自己的页面代替`202 Accepted`（例如，“谢谢，费用已批准”视图）进行回答，请使用`workflow.Through`将 URL 指向你的其中一路由，并以名称和值的形式给出路由的参数。路由的处理函数使用`workflow.Accept`恢复运行，检查签名并返回值：
 
 ```go
 approve, err := workflow.ResumeURL(ctx, token, Approved,
@@ -866,7 +866,7 @@ func Decided(r *web.Request) *web.Response {
 }
 ```
 
-当签名无效或过期时，`Accept`返回错误，并以`403`响应，因此`web.Fail`发送正确的响应。当没有未完成的运行拥有令牌时，例如当经理在运行完成后再次单击链接时，`resume.Outcome`是`workflow.ResumeNotFound`。路由中间件在处理函数之前运行，因此将`Authenticate`放在路由上可确保只有登录用户才能恢复运行。
+当签名无效或过期时，`Accept`返回错误，并以`403`响应，因此`web.Fail`发送正确的响应。当没有未完成的运行拥有该令牌时，例如当经理在运行完成后再次单击该链接时，`resume.Outcome`是`workflow.ResumeNotFound`。路由中间件在处理函数之前运行，因此将`Authenticate`放在路由上可确保只有登录用户才能恢复运行。
 
 签名仅证明您的应用程序创建了该 URL，而不证明是谁打开了该 URL，因此知道该链接的任何人都可以恢复运行，包括电子邮件提供商的链接扫描程序。对于敏感审批，请将路由放在`Authenticate`后面，或链接到表单调用`workflow.Resume`的页面。
 
@@ -956,6 +956,26 @@ func Show(r *web.Request) *web.Response {
 
 `RunInfo`具有运行的`Status`、其`Steps`及其尝试和时间、其`Output`（JSON）、其`Error`和其`Attributes`。它的`WaitingFor`方法返回运行等待的标记，而等待的`StepInfo.TimedOut`则告诉等待从恢复应答的等待中超时。
 
+你可以使用`workflow.Runs`来读取最近的所有运行，最新的在前。默认情况下，Laravel 最多返回 50 个匹配项。设置`Limit`以请求更多或更少的运行。例如，这里理函数返回租户最近十次失败的结帐：
+
+```go
+func FailedCheckouts(r *web.Request) *web.Response {
+	runs, err := workflow.Runs(r, workflow.Filter{
+		Workflow:   "orders.checkout",
+		Status:     workflow.Failed,
+		Attributes: map[string]string{"tenant": "acme"},
+		Limit:      10,
+	})
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	return web.JSON(runs)
+}
+```
+
+每个`workflow.RunSummary`包括运行的 ID、工作流名称、状态、属性和时间戳。当你需要详细信息时，将其 ID 传递给`workflow.Find`。
+
 要停止运行，请调用`workflow.Cancel`，`workflow:cancel`也会调用。正在运行的步骤结束，之后没有任何步骤开始。 Laravel 会根据你给出的原因调度`workflow.RunCancelled`，这也显示在`workflow:show`和`RunInfo.Error`中：
 
 ```go
@@ -964,7 +984,25 @@ cancelled, err := workflow.Cancel(ctx, id, "the customer closed their account")
 
 当运行不存在或已结束时，`Cancel`报告`false`。
 
-您可以在模型上保留运行的 ID，以便稍后查找或取消运行，例如每个用户的入职运行。在迁移中添加可为空的`onboarding_run_id`列，作为`uuid`列或 36 个字符的字符串，然后向模型添加`*workflow.RunID`字段：
+如果服务中断期间运行失败，你可以在服务恢复后重试。`workflow.Retry`再次对运行进行排队，重用已完成步骤的结果，并重置失败步骤的尝试计数：
+
+```go
+func Retry(r *web.Request) *web.Response {
+	retried, err := workflow.Retry(r, workflow.RunID(r.PathValue("run")))
+	if err != nil {
+		return web.Fail(err)
+	}
+	if !retried {
+		return web.Abort(http.StatusConflict)
+	}
+
+	return web.NoContent()
+}
+```
+
+如果运行不存在、未失败或 Laravel 已清除其数据，`Retry`返回`false`。
+
+你可以在模型上保留运行的 ID，以便稍后查找或取消运行，就像每个用户的入门运行一样。在迁移中添加可为空的`onboarding_run_id`列，作为`uuid`列或 36 个字符的字符串，然后向模型添加`*workflow.RunID`字段：
 
 ```go
 type User struct {
@@ -1000,7 +1038,7 @@ if user.OnboardingRunID != nil {
 | `workflow:show ID` | 显示运行的输入、状态、属性和输出或错误，以及每个步骤的尝试、时间和错误。 |
 | `workflow:retry ID` | 从失败的步骤继续失败的运行。之前的步骤会保留其结果，而失败的步骤则会恢复其尝试。 |
 | `workflow:cancel ID` | 取消未完成的运行。通过`--reason`说出原因。 |
-| `workflow:recover` | 睡眠、超时、重试或恢复到期但没有排队唤醒的队列运行。 |
+| `workflow:recover` | 启动、睡眠、超时或重试至少在 15 分钟前到期的队列运行，并恢复尚未继续的运行。|
 | `workflow:prune` | 删除超过 24 小时前完成的运行及其步骤和恢复值。按`--hours 72`更改年龄。 |
 
 将`--json`传递给`workflow:list`或`workflow:show`可打印一行 JSON，适用于脚本和仪表板。
@@ -1023,7 +1061,7 @@ func Schedule(ctx context.Context, s *schedule.Schedule) {
 <a name="events"></a>
 ## 事件
 
-Laravel 在运行结束时分派[事件](events.md)：当工作流返回时分派`workflow.RunCompleted`，在运行永久失败且其`Failed`方法已运行后分派`workflow.RunFailed`，当运行取消时分派`workflow.RunCancelled`及其`Reason`。 Laravel 还会向您的[错误报告](errors.md)报告运行失败的错误。监听器接收运行开始时的[上下文值](context.md#adding-to-the-context)，例如活动租户，因此他们的日志条目包括它们：
+Laravel 在运行结束时分派[事件](events.md)：`workflow.RunCompleted`在工作流返回时分派，`workflow.RunFailed`在运行永久失败且其`Failed`方法已运行后分派，`workflow.RunCancelled`在运行取消时分派`Reason`。Laravel 还会向你的[错误报告](errors.md)报告运行失败的错误。监听器收到运行开始时的[上下文值](context.md#adding-to-the-context)（包括活动租户），因此他们的日志条目包括它们：
 
 ```go
 // listeners/log_failed_workflow.go
@@ -1043,7 +1081,7 @@ func LogFailedWorkflow(ctx context.Context, e workflow.RunFailed) error {
 }
 ```
 
-每次运行都会获得一个以工作流程命名的[链路追踪](tracing.md)跨度，例如`workflow orders.checkout`，并且每次尝试步骤都会获得一个子跨度，例如`step charge card`。跨度记录运行的 ID、步骤的名称和尝试的编号。当跨度的前进或尝试失败时，它被标记为失败。当请求开始或恢复运行时，它排队的提前会继续请求的跟踪，因此请求和它启动的工作会出现在同一跟踪中。
+运行的每次进展都会获得一个以工作流命名的[追踪](tracing.md)范围（如`workflow orders.checkout`），并且每次尝试的步骤都会获得一个子范围（如`step charge card`）。跨度记录运行的 ID、步骤的名称和尝试的编号。当跨度的前进或尝试失败时，它被标记为失败。当请求开始或恢复运行时，它排队的提前会继续请求的跟踪，因此请求和它启动的工作会出现在同一跟踪中。
 
 <a name="writing-a-store"></a>
 ## 写一个存储后端
