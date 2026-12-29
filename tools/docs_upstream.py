@@ -185,6 +185,24 @@ def merge_article(current, old, new, work, path):
     return merged.stdout
 
 
+def adapt_goravel_article(content, path, tree, assets):
+    text = content.decode()
+    if path.endswith("/compare-with-laravel.md"):
+        text = re.sub(r"<Brand [^>]+/> ?", "", text)
+    if path.endswith("/upgrade/v1.15.md"):
+        # Match Dawn's original repair of the broken DSN link in both languages.
+        text = text.replace("](../orm/getting-started.md#dsn)", "](../database/getting-started.md)")
+
+    def asset(match):
+        lead, rel = match.groups()
+        if "public/" + rel not in tree:
+            return match[0]
+        assets.add(rel)
+        return lead + "/goravel-assets/" + rel
+
+    return re.sub(r'(src="|!\[[^\]]*\]\()/([^"\s)]+)', asset, text).encode()
+
+
 def sync(name, repo, base, target, tag, old, tree, delta, lock, work):
     # Prepare every changed file before writing. A missing translation or merge conflict stops the whole import.
     if name == "goravel" and (missing := unpaired(tree)):
@@ -221,22 +239,17 @@ def sync(name, repo, base, target, tag, old, tree, delta, lock, work):
             local = dest
             if previous != path and not local.exists():
                 local = dest.parent / Path(previous).name if name == "laravel-php" else (DOCS / ("en" if previous.startswith(("docs/", "en/")) else "") / name / previous.split("/", 1)[1])
+            goravel_article = name == "goravel" and dest.suffix == ".md"
+            # Merge the same site-ready Markdown on all three sides.
+            if goravel_article:
+                new = adapt_goravel_article(new, path, tree, assets)
             if local.is_file() and local.read_bytes() != new and dest.suffix == ".md":
                 if previous not in old:
                     raise ValueError(f"新增的上游文件与本地文件重名：{dest}")
-                new = merge_article(local.read_bytes(), git(repo, "show", base + ":" + previous), new, work, path)
-            if name == "goravel" and dest.suffix == ".md":
-                s = new.decode()
-                if dest.name == "compare-with-laravel.md":
-                    s = re.sub(r"<Brand [^>]+/> ?", "", s)
-                def asset(match):
-                    lead, rel = match.groups()
-                    if "public/" + rel in tree:
-                        assets.add(rel)
-                        return lead + "/goravel-assets/" + rel
-                    return match[0]
-                s = re.sub(r'(src="|!\[[^\]]*\]\()/([^"\s)]+)', asset, s)
-                new = s.encode()
+                original = git(repo, "show", base + ":" + previous)
+                if goravel_article:
+                    original = adapt_goravel_article(original, previous, old, set())
+                new = merge_article(local.read_bytes(), original, new, work, path)
             edits[dest] = new
     if name == "goravel":
         for p in asset_root.rglob("*"):

@@ -40,15 +40,24 @@ class UpstreamTest(unittest.TestCase):
         initial = {}
         for lang in ["en", "zh_CN"]:
             initial[f"{lang}/upgrade/v1.18.md"] = "# Upgrade\n\nOld paragraph\n\nMiddle paragraph\n\n[link](#old)\n"
+            initial[f"{lang}/upgrade/v1.15.md"] = "# Old upgrade\n\n[Database](../orm/getting-started.md#dsn)\n"
+            initial[f"{lang}/prologue/compare-with-laravel.md"] = "# Comparison\n\n| Notifications | <Brand goravel no /> Not yet |\n\n![Diagram](/diagram.png)\n"
             initial[f".vitepress/config/{lang}.ts"] = """{text:'Upgrade',base:'/upgrade/',items:sidebarUpgrade()}
+{text:'Prologue',base:'/prologue/',items:sidebarPrologue()}
 function sidebarUpgrade() { return [{text:'v1.18',link:'v1.18'}]
+}
+function sidebarPrologue() { return [{text:'Comparison',link:'compare-with-laravel'}]
 }"""
+        initial["public/diagram.png"] = "original image"
         base = self.commit(initial)
         for lang, folder in [("en", self.docs/"en/goravel"), ("zh_CN", self.docs/"goravel")]:
             (folder/"upgrade").mkdir(parents=True)
+            (folder/"prologue").mkdir()
             (folder/"index.md").write_text(f"# Goravel\n\nGoravel v1.18 {base}\n\n## Upgrade\n")
             (folder.parent/"README.md").write_text("| [Goravel](goravel/index.md) | Goravel v1.18 |\n")
             (folder/"upgrade/v1.18.md").write_text(initial[f"{lang}/upgrade/v1.18.md"].replace("#old", "#local"))
+            (folder/"upgrade/v1.15.md").write_text("# Old upgrade\n\n[Database](../database/getting-started.md)\n")
+            (folder/"prologue/compare-with-laravel.md").write_text("# Comparison\n\n| Notifications | Not yet |\n\n![Diagram](/goravel-assets/diagram.png)\n")
         old = upstream.files(self.repo, base, "goravel")
         newpage = "# New version\n\n![diagram](/diagram.png)\n"
         one = self.commit({"en/upgrade/v1.19.md": newpage})
@@ -61,6 +70,10 @@ function sidebarUpgrade() { return [{text:'v1.18',link:'v1.18'}]
         for lang in ["en", "zh_CN"]:
             path = f"{lang}/upgrade/v1.18.md"
             more[path] = initial[path].replace("Old paragraph", "New paragraph")
+            path = f"{lang}/upgrade/v1.15.md"
+            more[path] = initial[path].replace("../orm/getting-started.md#dsn", "../database/getting-started.md#hosted")
+            path = f"{lang}/prologue/compare-with-laravel.md"
+            more[path] = initial[path].replace("<Brand goravel no /> Not yet", "Supported").replace("![Diagram]", "![Updated diagram]")
         target = self.commit(more)
         tree = upstream.files(self.repo, target, "goravel")
         upstream.sync("goravel", self.repo, base, target, "", old, tree, upstream.changes(old, tree), lock, self.root)
@@ -68,7 +81,10 @@ function sidebarUpgrade() { return [{text:'v1.18',link:'v1.18'}]
             self.assertIn("v1.19", (folder/"index.md").read_text())
             self.assertIn("#local", (folder/"upgrade/v1.18.md").read_text())
             self.assertIn("New paragraph", (folder/"upgrade/v1.18.md").read_text())
+            self.assertIn("../database/getting-started.md#hosted", (folder/"upgrade/v1.15.md").read_text())
             self.assertIn("/goravel-assets/diagram.png", (folder/"upgrade/v1.19.md").read_text())
+            self.assertEqual((folder/"prologue/compare-with-laravel.md").read_text(),
+                             "# Comparison\n\n| Notifications | Supported |\n\n![Updated diagram](/goravel-assets/diagram.png)\n")
         self.assertEqual((self.docs/"public/goravel-assets/diagram.png").read_text(), "image")
         self.assertEqual(json.loads(self.lockfile.read_text()), {"goravel": target})
 
